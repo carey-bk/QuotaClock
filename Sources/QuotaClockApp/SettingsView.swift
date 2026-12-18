@@ -105,6 +105,7 @@ struct SettingsView: View {
             .id(selection)
             .navigationTitle(t((selection ?? .general).rawValue))
             .onReceive(NotificationCenter.default.publisher(for: .init("QuotaClockShowGeneralSettings"))) { _ in selection = .general }
+            .onReceive(NotificationCenter.default.publisher(for: .init("QuotaClockShowProviderSettings"))) { _ in selection = .providers }
             .onChange(of: model.signingIn) { _, active in
                 if active { selection = .providers }
             }
@@ -444,13 +445,16 @@ struct SettingsView: View {
                     Text(t("Center")).tag(MenuBarAlignment.center)
                     Text(t("Right")).tag(MenuBarAlignment.right)
                 }
-                Picker(t("Maximum Providers"), selection: providerDisplay(\.menuLimit)) {
-                    ForEach(1...8, id: \.self) { Text("\($0)").tag($0) }
-                }
-                Toggle(t("Use a large card for Hero"), isOn: Binding(get: { model.platform.menuBarHeroLarge }, set: {
+                Picker(t("Featured card"), selection: Binding(get: { model.platform.menuBarHeroLarge }, set: {
                     var next = model.platform; next.menuBarHeroLarge = $0; model.savePlatform(next)
-                }))
+                })) {
+                    Text(t("Standard")).tag(false)
+                    Text(t("Detailed")).tag(true)
+                }
                 Text(t("Provider order and Hero are managed in AI Services.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if model.platform.showMenuBar {
+                section("Keyboard") { GlobalShortcutRecorder(language: language, preview: model.onboardingPreview) }
             }
             visibleServices(.menuBar)
         }

@@ -40,9 +40,10 @@ import Network
         }
     }
     private var feedbackDismissTask: Task<Void, Never>?
-    @Published var menuAccountChooserOpen = false
+    @Published var menuNavigation = MenuPanelNavigation()
+    /// Set while one source is refreshed on request, so only its row shows progress.
+    @Published var refreshingSourceID: String?
     @Published var menuPresentationID = 0
-    @Published var menuCardViewportHeight: CGFloat = 182
     var signInRequestID: UUID?
     @Published var signInPrompt: CodexSignInPrompt?
     var signInTask: Task<Void, Never>?
@@ -311,9 +312,9 @@ import Network
     }
     func refresh(_ id: String) {
         guard let coordinator, !refreshing, switchingAccountID == nil else { return }
-        refreshing = true
+        refreshing = true; refreshingSourceID = id
         Task {
-            defer { refreshing = false }
+            defer { refreshing = false; refreshingSourceID = nil }
             let controller = self
             await coordinator.refresh(providerID: id) { next in
                 await MainActor.run { controller.show(next) }
@@ -407,33 +408,25 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
 
 #endif
 
+/// Feeds the panel from the live model. Navigation lives in the model because keyboard events
+/// arrive through the panel's event monitor.
 struct MenuSnapshotView: View {
     @ObservedObject private var updater = AppUpdater.shared
     @ObservedObject var model: SnapshotController
-    var showSettings: () -> Void
+    let actions: MenuPanelActions
     var body: some View {
-        MenuCardsView(choosingAccount: $model.menuAccountChooserOpen, snapshot: model.snapshot, language: model.preferences.effectiveMenuLanguage,
-            refreshing: model.refreshing,
-            retryReason: model.retryReason, retryDate: model.retryDate,
-            hasConfiguredProviders: !model.connectedSources.isEmpty,
-            hasAvailableUpdate: updater.hasAvailableUpdate,
-            accountOptions: model.accounts.filter { $0.providerID == "codex" }.map { $0.switchOption(currentIdentity: model.currentCodexIdentity) },
-            switchingAccountID: model.switchingAccountID,
-            switchingStatus: model.accountSwitchStage,
-            switchFeedback: model.accountSwitchFeedback,
-            accountActionsDisabled: model.signingIn,
-            switchAccount: { id in
-                if let account = model.accounts.first(where: { $0.id == id }) { model.switchCodexAccount(account) }
-            },
-            refresh: { Task { await model.refreshAll() } }, showSettings: {
-                showSettings()
-                if updater.hasAvailableUpdate {
-                    NotificationCenter.default.post(name: .init("QuotaClockShowGeneralSettings"), object: nil)
-                }
-            },
-            quit: { NSApp.terminate(nil) },
-            cardViewportHeight: model.menuCardViewportHeight, presentationID: model.menuPresentationID,
-            forceReducedMotion: model.previewReduceMotion, largeHero: model.platform.menuBarHeroLarge)
+        let others = model.accounts.filter { $0.providerID == "codex" && $0.identityKey != model.currentCodexIdentity }
+        let busy = model.signingIn || model.switchingAccountID != nil
+        MenuPanelView(snapshot: model.connectedSources.isEmpty ? nil : model.snapshot, language: model.preferences.effectiveMenuLanguage, navigation: model.menuNavigation,
+            status: MenuPanelStatus(refreshing: model.refreshing, refreshingSourceID: model.refreshingSourceID,
+                retryReason: model.retryReason, retryDate: model.retryDate,
+                hasConfiguredProviders: !model.connectedSources.isEmpty, hasAvailableUpdate: updater.hasAvailableUpdate,
+                switchableIDs: busy ? [] : Set(others.map(\.sourceID)),
+                signInIDs: Set(others.filter { !$0.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch }.map(\.sourceID)),
+                switchingSourceID: model.accounts.first { $0.id == model.switchingAccountID }?.sourceID,
+                switchingStage: model.accountSwitchStage, feedback: model.accountSwitchFeedback),
+            actions: actions, detailedFeature: model.platform.menuBarHeroLarge,
+            presentationID: model.menuPresentationID, forceReducedMotion: model.previewReduceMotion)
             // Reopening starts hidden, without a frame of the previous fully revealed cards.
             .id(model.menuPresentationID)
     }

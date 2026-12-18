@@ -96,6 +96,8 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
     public var balances: [BalanceAmount]?
     public var balanceAvailable: Bool?
     public var account: AccountPresentation?
+    /// Shortened sign-in name. See `AccountLabel`.
+    public var accountLabel: String?
     public init(id: String, providerID: String, displayName: String, meters: [Meter], at: Date,
                 defaultMeterID: String? = nil, planName: String? = nil) {
         self.id = id; self.providerID = providerID; self.displayName = displayName; self.meters = meters
@@ -195,7 +197,7 @@ public enum ProductMigration {
         var product = ProductQuota(id: definition?.id ?? ProviderCatalog.legacyProductID(old.id), providerID: old.id,
             displayName: definition?.displayName ?? old.displayName, meters: meters, at: old.quotaChangedAt,
             defaultMeterID: old.primaryLimit?.id ?? old.primaryBalance.map { "balance.\($0.currency)" }, planName: old.planName)
-        product.claudeExtraUsage = old.claudeExtraUsage
+        product.claudeExtraUsage = old.claudeExtraUsage; product.accountLabel = old.accountLabel
         product.health = old.health; product.bankResetCount = old.bankResetCount; product.usage = old.usage
         product.balances = old.balances; product.balanceAvailable = old.balanceAvailable
         return product

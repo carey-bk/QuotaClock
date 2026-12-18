@@ -92,7 +92,8 @@ public struct ProviderEngineAdapter: ProductAdapter {
             guard let count = Int(exactly: NSDecimalNumber(decimal: value).doubleValue), count >= 0 else { throw ProviderFetchError.invalidResponse }
             product.bankResetCount = count
         }
-        // Account emails, diagnostics, cookies, reset IDs and raw detail strings never enter the display snapshot.
+        product.accountLabel = AccountLabel.masked(identity?["accountEmail"] as? String ?? usage["accountEmail"] as? String)
+        // Full account emails, diagnostics, cookies, reset IDs and raw detail strings never enter the display snapshot.
         return try product.validated()
     }
 }

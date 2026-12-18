@@ -55,7 +55,7 @@ public struct ProviderAccount: Codable, Equatable, Identifiable, Sendable {
                           reliability: .officialCLI, connection: "account")
     }
 }
-/// The menu receives only display names and eligibility, never credentials or email.
+/// The menu receives only display names and eligibility, never credentials or a full email.
 public struct CodexAccountSwitchOption: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let name: String

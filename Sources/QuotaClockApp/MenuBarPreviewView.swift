@@ -6,10 +6,10 @@ import QuotaCore
 struct MenuBarPreviewView: View {
     @ObservedObject var model: SnapshotController
     var body: some View {
-        MenuCardsView(choosingAccount: .constant(false), snapshot: MenuPreviewProjection.snapshot(model.snapshot, platform: model.platform),
-            language: model.preferences.effectiveMenuLanguage, refreshing: false,
-            hasConfiguredProviders: !model.connectedSources.isEmpty,
-            refresh: {}, showSettings: {}, quit: {}, forceReducedMotion: true, largeHero: model.platform.menuBarHeroLarge, previewOnly: true)
+        MenuPanelView(snapshot: model.connectedSources.isEmpty ? nil : MenuPreviewProjection.snapshot(model.snapshot, platform: model.platform),
+            language: model.preferences.effectiveMenuLanguage,
+            status: MenuPanelStatus(hasConfiguredProviders: !model.connectedSources.isEmpty),
+            detailedFeature: model.platform.menuBarHeroLarge, forceReducedMotion: true)
             .allowsHitTesting(false)
     }
 }
@@ -22,7 +22,7 @@ private struct MenuBarPreviewStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
-            let scale = full ? 1.0 : min(0.8, (geometry.size.width / 2 - 16) / 372)
+            let scale = full ? 1.0 : min(0.8, (geometry.size.width / 2 - 16) / MenuPanelMetrics.outerWidth)
             let status = MenuBarStatusLabel(snapshot: model.connectedSources.isEmpty ? nil : model.snapshot,
                 language: model.preferences.effectiveMenuLanguage,
                 iconStyle: model.platform.effectiveMenuBarIconStyle(hasConfiguredProviders: !model.connectedSources.isEmpty),
@@ -31,21 +31,18 @@ private struct MenuBarPreviewStage: View {
             let anchorWidth = status.size.width + 14
             let anchorX = geometry.size.width / 2
             let x = model.platform.menuBarAlignment.origin(anchorMin: anchorX - anchorWidth / 2,
-                anchorMax: anchorX + anchorWidth / 2, width: 372 * scale,
+                anchorMax: anchorX + anchorWidth / 2, width: MenuPanelMetrics.outerWidth * scale,
                 screenMin: 0, screenMax: geometry.size.width)
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [QuotaClockColors.accentSoft, Color.primary.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 if full {
-                    MenuCardsView(choosingAccount: .constant(false), snapshot: MenuPreviewProjection.snapshot(model.snapshot, platform: model.platform),
-                        language: model.preferences.effectiveMenuLanguage, refreshing: false,
-                        hasConfiguredProviders: !model.connectedSources.isEmpty, refresh: {}, showSettings: {}, quit: {},
-                        forceReducedMotion: true, largeHero: model.platform.menuBarHeroLarge, previewOnly: true)
-                        .frame(width: 372, height: max(200, geometry.size.height - 44))
+                    MenuBarPreviewView(model: model)
+                        .frame(width: MenuPanelMetrics.outerWidth, height: max(200, geometry.size.height - 44))
                         .offset(x: x, y: 38)
                 } else {
-                    MenuBarPreviewView(model: model).frame(width: 372, height: 1000)
+                    MenuBarPreviewView(model: model).frame(width: MenuPanelMetrics.outerWidth, height: 1000)
                         .scaleEffect(scale, anchor: .topLeading)
-                        .frame(width: 372 * scale, height: 1000 * scale, alignment: .topLeading)
+                        .frame(width: MenuPanelMetrics.outerWidth * scale, height: 1000 * scale, alignment: .topLeading)
                         .offset(x: x, y: 38)
                 }
                 Rectangle().fill(.ultraThinMaterial).frame(height: 30)

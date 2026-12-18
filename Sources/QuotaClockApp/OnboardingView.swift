@@ -291,9 +291,6 @@ struct OnboardingView: View {
             Toggle(t("Show QuotaClock in Menu Bar"), isOn: Binding(get: { model.platform.showMenuBar }, set: {
                 var next = model.platform; next.showMenuBar = $0; model.savePlatform(next)
             }))
-            Picker(t("Menu bar cards"), selection: displayPreference(\.menuLimit)) {
-                ForEach(1...3, id: \.self) { Text(String($0)).tag($0) }
-            }
             Divider()
             Toggle("Auto Hero", isOn: displayPreference(\.autoHero))
             Text(t("Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order."))

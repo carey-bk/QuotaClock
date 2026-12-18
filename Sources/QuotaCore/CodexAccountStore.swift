@@ -369,9 +369,11 @@ public actor CodexAccountStore {
 public struct CodexAccountAdapter: ProductAdapter {
     public let descriptor: ProductDescriptor
     public let presentation: AccountPresentation
+    public let accountLabel: String?
     private let store: CodexAccountStore
     public init(account: ProviderAccount, currentIdentity: String?, store: CodexAccountStore) {
-        descriptor = account.descriptor; presentation = account.presentation(currentIdentity: currentIdentity); self.store = store
+        descriptor = account.descriptor; presentation = account.presentation(currentIdentity: currentIdentity)
+        accountLabel = AccountLabel.masked(account.email); self.store = store
     }
     public func fetchProduct(at date: Date) async throws -> ProductQuota {
         do { return try await store.fetch(presentation.id, at: date) }

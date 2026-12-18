@@ -3,7 +3,7 @@ import SwiftUI
 @testable import QuotaCore
 
 /// Renders production views for visual review. `cards` is offline and uses synthetic data;
-/// `panel` shows the real menu panel over the desktop, because live glass cannot be rendered offline.
+/// `menu` uses a real window, because live glass cannot be rendered offline.
 @main struct RenderRedesign {
     static let args = CommandLine.arguments
     static func option(_ name: String, _ fallback: String) -> String {
@@ -18,7 +18,7 @@ import SwiftUI
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let language = AppLanguage(rawValue: option("--language", "english")) ?? .english
         switch mode {
-        case "panel": try panel(output: output, language: language)
+        case "menu": try menu(output: output, language: language)
         default: try cards(output: output, language: language)
         }
     }
@@ -53,32 +53,44 @@ import SwiftUI
     }
     static func liveSnapshot() throws -> QuotaSnapshot { try SnapshotStore(url: SnapshotLocations.saverExport()).read() }
 
-    // MARK: Panel
+    // MARK: Menu panel
 
-    @MainActor static func panel(output: URL, language: AppLanguage) throws {
-        let dark = args.contains("--dark")
-        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
-        let height = Double(option("--height", "920")) ?? 920, margin = 18.0, width = 372.0
-        let view = MenuCardsView(choosingAccount: .constant(false), snapshot: snapshot, language: language, refreshing: false,
-            refresh: {}, showSettings: {}, quit: {}, presentationID: 1, forceReducedMotion: true, largeHero: true)
-            .frame(width: width, height: height).padding(margin)
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.level = .popUpMenu
-        panel.contentView = NSHostingView(rootView: view)
-        let screen = NSScreen.main!.frame
-        let rect = NSRect(x: screen.maxX - width - 300, y: screen.maxY - 30 - height, width: width, height: height)
-        panel.setFrame(rect.insetBy(dx: -margin, dy: -margin), display: true)
-        // A controlled backdrop keeps private desktop content out of review images.
-        let backdrop = NSWindow(contentRect: rect.insetBy(dx: -60, dy: -60), styleMask: .borderless, backing: .buffered, defer: false)
-        backdrop.level = .popUpMenu; backdrop.isReleasedWhenClosed = false
-        backdrop.contentView = NSHostingView(rootView: RedesignBackdrop(style: option("--backdrop", "wallpaper")))
-        backdrop.orderFrontRegardless(); panel.orderFrontRegardless()
-        let file = output.appendingPathComponent(option("--name", "panel") + ".png").path
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            let capture = Process(); capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            capture.arguments = ["-x", "-R\(Int(rect.minX) - 40),\(Int(screen.maxY - rect.maxY) - 20),\(Int(width) + 80),\(Int(height) + 40)", file]
-            try? capture.run(); capture.waitUntilExit(); NSApp.terminate(nil)
+    /// Shows the panel's states side by side: at rest, one row open, and confirming a switch.
+    @MainActor static func menu(output: URL, language: AppLanguage) throws {
+        NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
+        var snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
+        // The display export has no account names; stand in for them.
+        for i in snapshot.providers.indices where snapshot.providers[i].accountLabel == nil && snapshot.providers[i].baseProviderID != "deepseek" {
+            snapshot.providers[i].accountLabel = AccountLabel.masked("\(["anna", "robert", "chris", "dora", "emil"][i % 5])@\(i % 2 == 0 ? "gmail.com" : "outlook.com")")
+        }
+        let content = MenuPanelContent(snapshot: snapshot), listed = content.rows.compactMap(\.source)
+        let switchable = Set(listed.filter { $0.isCurrentLogin == false }.map(\.id)), account = listed.first { $0.isCurrentLogin == false }
+        var rest = MenuPanelNavigation(), open = MenuPanelNavigation(), confirm = MenuPanelNavigation()
+        if let account { for _ in 0...(listed.firstIndex { $0.id == account.id } ?? 0) { _ = rest.press(.down, in: content.sourceIDs) }; confirm.confirm(account.id) }
+        if let id = (listed.first { $0.familyID == "antigravity" } ?? listed.first)?.id { open.toggle(id) }
+        let height = Double(option("--height", "800")) ?? 800
+        func panel(_ navigation: MenuPanelNavigation, detailed: Bool) -> some View {
+            MenuPanelView(snapshot: snapshot, language: language, navigation: navigation, status: MenuPanelStatus(switchableIDs: switchable),
+                          detailedFeature: detailed, forceReducedMotion: true).frame(width: MenuPanelMetrics.outerWidth, height: height)
+        }
+        capture(HStack(alignment: .top, spacing: 20) { panel(rest, detailed: true); panel(open, detailed: false); panel(confirm, detailed: false) }.padding(24),
+                name: "menu", output: output)
+    }
+    /// Captures only this process's own window, so nothing from the desktop can end up in an image.
+    @MainActor static func capture(_ view: some View, name: String, output: URL) {
+        let content = view.background { RedesignBackdrop(style: option("--backdrop", "wallpaper")) }
+        let hosting = NSHostingView(rootView: content), size = hosting.fittingSize
+        let origin = NSScreen.main!.visibleFrame.origin
+        let window = NSWindow(contentRect: NSRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = hosting
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        window.orderBack(nil)
+        let file = output.appendingPathComponent(option("--name", name) + ".png").path
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-x", "-o", "-l\(window.windowNumber)", file]
+            try? process.run(); process.waitUntilExit()
+            print("\(file) \(Int(size.width))x\(Int(size.height))"); NSApp.terminate(nil)
         }
         NSApp.run()
     }

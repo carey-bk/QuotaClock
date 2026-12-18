@@ -36,11 +36,4 @@ final class SettingsPolishTests: XCTestCase {
         p.setLanguage(.french, for: .menuBar)
         XCTAssertEqual([p.effectiveWidgetLanguage, p.effectiveMenuLanguage, p.effectiveSaverLanguage], [.japanese, .french, .japanese])
     }
-    func testFourCardsAndLargeHeroRemainScrollableOnShortScreen() {
-        let layout = MenuPanelLayout(anchor: CGRect(x: 500, y: 780, width: 30, height: 20), screen: CGRect(x: 0, y: 0, width: 1200, height: 800), alignment: .center, cards: 4, accounts: 4, feedback: true, choosingAccount: false, largeHero: true)
-        XCTAssertLessThan(layout.cardHeight, MenuCardLayout.contentHeight(cards: 4, largeHero: true))
-        XCTAssertGreaterThanOrEqual(layout.main.minY, 4)
-        XCTAssertLessThan(layout.main.maxY, 780)
-        XCTAssertGreaterThanOrEqual(layout.main.height - layout.cardHeight, 102)
-    }
 }

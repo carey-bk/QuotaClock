@@ -61,7 +61,7 @@ public actor ProviderRefreshCoordinator {
                 products[id] = ProductQuota(id: id, providerID: adapter.descriptor.providerID,
                     displayName: adapter.descriptor.displayName, meters: [], at: .distantPast)
             }
-            products[id]?.account = account.presentation
+            products[id]?.account = account.presentation; products[id]?.accountLabel = account.accountLabel
         }
     }
     public func register(_ registrations: [any ProductAdapter]) {
@@ -177,7 +177,7 @@ public actor ProviderRefreshCoordinator {
         let completedAt = Date()
         switch result {
         case .success(var product):
-            if let account = adapters[id] as? CodexAccountAdapter { product.account = account.presentation }
+            if let account = adapters[id] as? CodexAccountAdapter { product.account = account.presentation; product.accountLabel = account.accountLabel }
             connectivityFailures.remove(id)
             failures[id] = 0; retryAfter[id] = nil
             product.health = ProviderHealth(state: .healthy, lastAttempt: attemptedAt, lastSuccess: completedAt)
@@ -203,7 +203,7 @@ public actor ProviderRefreshCoordinator {
             let descriptor = adapters[id]!.descriptor
             var product = products[id] ?? ProductQuota(id: id, providerID: descriptor.providerID,
                 displayName: descriptor.displayName, meters: [], at: .distantPast)
-            if let accountAdapter = adapters[id] as? CodexAccountAdapter { product.account = accountAdapter.presentation }
+            if let accountAdapter = adapters[id] as? CodexAccountAdapter { product.account = accountAdapter.presentation; product.accountLabel = accountAdapter.accountLabel }
             let success = product.health?.lastSuccess
             // A throttled poll on still-fresh data is not news: keep showing it as current
             // and let the normal freshness threshold decide when it goes stale.
@@ -238,7 +238,7 @@ public actor ProviderRefreshCoordinator {
                 return x == y ? a.id < b.id : x < y
             }
             var provider = ProviderQuota(id: id, displayName: ProviderCatalog.providers.first { $0.id == id }?.displayName ?? ordered.first?.displayName ?? id, planName: nil, limits: [], lastUpdated: date)
-            provider.account = ordered.first?.account
+            provider.account = ordered.first?.account; provider.accountLabel = ordered.first?.accountLabel
             provider.displayName = ProviderCatalog.providers.first { $0.id == ordered.first?.providerID }?.displayName ?? provider.displayName
             provider.products = ordered
             provider.displayPreference = preferences.preference(id)

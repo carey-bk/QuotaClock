@@ -1,38 +1,70 @@
 import CoreGraphics
 import Foundation
 
-public enum MenuCardLayout {
+/// Fixed sizes of the menu panel's pieces. Heights are computed, never measured,
+/// so expanding a row can animate without a layout pass in between.
+public enum MenuPanelMetrics {
     public static let width = 360.0
-    public static let regularHeight = 170.0
-    public static func height(large: Bool) -> Double { large ? width : regularHeight }
-    public static func contentHeight(cards: Int, largeHero: Bool) -> Double {
-        let count = max(0, min(8, cards))
-        return Double(count) * (regularHeight + 12) + (largeHero && count > 0 ? width - regularHeight : 0)
-    }
+    /// Content plus a small margin on both sides.
+    public static let outerWidth = 372.0
+    public static let margin = 4.0
+    public static let spacing = 12.0
+    public static let cardHeight = 170.0
+    public static let detailedHeight = 360.0
+    public static let headingsHeight = 22.0
+    public static let groupHeight = 30.0
+    public static let rowHeight = 46.0
+    public static let actionsHeight = 34.0
+    public static let confirmHeight = 70.0
+    /// Above and below an expanded row or a confirmation.
+    public static let insetGap = 4.0
+    public static let listPadding = 6.0
+    public static let footerHeight = 34.0
+    /// Shown instead of everything else when there is no source to list.
+    public static let emptyHeight = 230.0
+    static let minimumList = 120.0
 }
 
-/// Geometry shared with the native panel: the account chooser has no vertical layout cost.
-public struct MenuPanelLayout: Equatable {
-    public let main: CGRect
-    public let chooser: CGRect?
-    public let cardHeight: Double
-    public init(anchor: CGRect, screen: CGRect, alignment: MenuBarAlignment, cards: Int, accounts: Int,
-                feedback: Bool, choosingAccount: Bool, largeHero: Bool = false) {
-        let available = max(220, anchor.minY - screen.minY - 10)
-        // Keep square cards intact; on short displays the cards scroll above a fixed footer.
-        cardHeight = min(MenuCardLayout.contentHeight(cards: cards, largeHero: largeHero), max(70, available - 102))
-        let height = min((cards == 0 ? (accounts == 0 ? 220.0 : 264.0) : cardHeight + 54) + (feedback ? 48 : 0), available)
-        var x = alignment.origin(anchorMin: anchor.minX, anchorMax: anchor.maxX, width: 372, screenMin: screen.minX, screenMax: screen.maxX)
-        if choosingAccount {
-            // Shift only at the display edge, keeping the compact chooser fully to the left.
-            x = max(x, screen.minX + 4 + 252 + 8)
-            x = min(x, screen.maxX - 372 - 4)
+/// How tall each part is for the current content and state, within the height the screen offers.
+public struct MenuPanelLayout: Equatable, Sendable {
+    /// The large featured card, when the screen has room for it above a usable list.
+    public let detailed: Bool
+    public let listContent: Double
+    public let listViewport: Double
+    public let height: Double
+    public var listScrolls: Bool { listContent > listViewport + 0.5 }
+
+    public init(content: MenuPanelContent, navigation: MenuPanelNavigation = .init(), detailed wantsDetailed: Bool, available: Double) {
+        typealias M = MenuPanelMetrics
+        guard content.featured != nil else {
+            detailed = false; listContent = 0; listViewport = 0; height = M.emptyHeight + M.margin * 2
+            return
         }
-        main = CGRect(x: x, y: max(screen.minY + 4, anchor.minY - height - 6), width: 372, height: height)
-        if choosingAccount {
-            let chooserHeight = min(292, Double(accounts) * 38 + 110)
-            chooser = CGRect(x: max(screen.minX + 4, x - 260),
-                y: max(screen.minY + 4, min(main.minY + 4, screen.maxY - chooserHeight - 4)), width: 252, height: chooserHeight)
-        } else { chooser = nil }
+        let list = Self.listHeight(content, navigation: navigation)
+        let fixed = M.margin * 2 + M.footerHeight + M.spacing + (list > 0 ? M.spacing : 0)
+        let smallestList = min(list, M.minimumList)
+        detailed = wantsDetailed && available >= fixed + M.detailedHeight + smallestList
+        let featured = detailed ? M.detailedHeight : M.cardHeight
+        listContent = list
+        listViewport = min(list, max(smallestList, available - fixed - featured))
+        height = fixed + featured + listViewport
+    }
+    public static func listHeight(_ content: MenuPanelContent, navigation: MenuPanelNavigation = .init()) -> Double {
+        typealias M = MenuPanelMetrics
+        guard !content.rows.isEmpty else { return 0 }
+        return content.rows.reduce(M.listPadding * 2 + (content.showsColumns ? M.headingsHeight : 0)) { total, row in
+            guard let source = row.source else { return total + M.groupHeight }
+            if source.id == navigation.confirmingID { return total + M.confirmHeight + M.insetGap * 2 }
+            if source.id == navigation.expandedID { return total + M.cardHeight + M.actionsHeight + M.insetGap * 2 }
+            return total + M.rowHeight
+        }
+    }
+    /// The panel window spans everything below the menu bar. Its empty part is transparent and
+    /// passes clicks through, so growing content never has to resize a window.
+    public static func frame(anchor: CGRect, screen: CGRect, alignment: MenuBarAlignment) -> CGRect {
+        let height = max(220, anchor.minY - screen.minY - 10)
+        let x = alignment.origin(anchorMin: anchor.minX, anchorMax: anchor.maxX, width: MenuPanelMetrics.outerWidth,
+                                 screenMin: screen.minX, screenMax: screen.maxX)
+        return CGRect(x: x, y: anchor.minY - 6 - height, width: MenuPanelMetrics.outerWidth, height: height)
     }
 }

@@ -48,8 +48,7 @@ import QuotaCore
         window.isReleasedWhenClosed = false
         window.title = "Phase 5 — Synthetic Menu Preview"
         window.appearance = NSAppearance(named: .darkAqua)
-        let host = NSHostingView(rootView: MenuCardsView(choosingAccount: .constant(false), snapshot: snapshot, language: .english, refreshing: false,
-            refresh: {}, showSettings: {}, quit: { NSApp.terminate(nil) }).frame(width: 380, height: 610))
+        let host = NSHostingView(rootView: MenuPanelView(snapshot: snapshot, language: .english, actions: MenuPanelActions(quit: { NSApp.terminate(nil) })).frame(width: 380, height: 610))
         host.frame = NSRect(origin: .zero, size: frame.size); window.contentView = host
         host.layoutSubtreeIfNeeded()
         window.makeKeyAndOrderFront(nil)

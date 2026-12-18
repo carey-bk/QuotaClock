@@ -518,5 +518,22 @@
   "At this pace, %1$@ runs out around %2$@.": "按当前速度，%1$@额度约在 %2$@ 用完。",
   "%@ limit reset": "%@ 额度已重置",
   "%@ balance is low": "%@ 余额不足",
-  "%@ left.": "还剩 %@。"
+  "%@ left.": "还剩 %@。",
+  "%d accounts": "%d 个账户",
+  "Details": "详情",
+  "Feature": "设为主卡",
+  "Switch to %@?": "切换到 %@？",
+  "Switch": "切换",
+  "This restarts Codex and interrupts running tasks.": "会重启 Codex，正在运行的任务会中断。",
+  "Featured card": "主卡",
+  "Standard": "标准",
+  "Detailed": "详细",
+  "Keyboard": "键盘",
+  "Open panel with": "打开面板的快捷键",
+  "Record Shortcut": "录制快捷键",
+  "Press a shortcut…": "请按下快捷键…",
+  "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板内：方向键选择和展开，⌘R 刷新，Esc 关闭。",
+  "macOS already uses this shortcut. Choose another.": "macOS 已经占用这个快捷键，请换一个。",
+  "Another app already uses this shortcut. Choose another.": "其他 App 已经占用这个快捷键，请换一个。",
+  "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。"
 }

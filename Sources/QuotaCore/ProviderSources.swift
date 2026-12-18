@@ -297,6 +297,7 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
                 quota.planName = account.plan
                 if localUsageEnabled {
                     let scope: LocalTokenScope = loginSource == "desktop" ? .claudeDesktop : .claudeCLI
+                    quota.accountLabel = AccountLabel.claude(desktop: loginSource == "desktop")
                     quota.usage = await ClaudeLocalUsage.shared.statistics(scope: scope, at: date)
                     guard (UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code") == loginSource else { throw CancellationError() }
                 }

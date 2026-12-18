@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Usage: render-redesign.sh cards|panel [--live] [--dark] [--language chinese] [--backdrop wallpaper|white|black]
+# Usage: render-redesign.sh cards|menu [--live] [--dark] [--language chinese] [--backdrop wallpaper|white|black]
 #        [--name file] [--output folder]
 # BUILD_ONLY=1 compiles without rendering. WORK overrides the build folder.
 set -euo pipefail

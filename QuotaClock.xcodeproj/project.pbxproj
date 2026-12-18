@@ -8,10 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		00FD23662084857DEFD4974E /* WidgetCardContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4139B783CEC0DBF43D17638 /* WidgetCardContent.swift */; };
+		02C4603EEA854251D592AE5B /* MenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */; };
 		054B522D47EBD5CDC5C74D7F /* SourceHanSansCN-Regular.otf in Resources */ = {isa = PBXBuildFile; fileRef = 815E26EBE2A19FD43F7FE0CF /* SourceHanSansCN-Regular.otf */; };
 		0A70B06FE2AC34F4780B19DA /* ProviderCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3094127B259C8261E821C4B1 /* ProviderCard.swift */; };
 		0AEAA7FB603B9C3A7AAFEDDA /* Sparkle.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A116996DC60F4A6FDCD28F42 /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		0BA1A69FF2BA20917D325CDF /* GenericAPIController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D076CB5EEF8B2E3C1E9AD43 /* GenericAPIController.swift */; };
+		0D6F20D085784D2A4D155297 /* MenuSourceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB69A34B5ED7BA00FEECCA9 /* MenuSourceRow.swift */; };
 		13BABC329B82AE8994D0AECD /* QuotaClockSaverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41EFF6DFA5D2EEF652CD6524 /* QuotaClockSaverView.swift */; };
 		13DC22F957FECBC91AB23395 /* ProviderCardStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5D96DA72B8C39EEFBF28C9 /* ProviderCardStats.swift */; };
 		15D555699CA39C8C2007B828 /* QuotaClock.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5BDA09CD3F31073CD8AF44D1 /* QuotaClock.xcassets */; };
@@ -26,12 +28,12 @@
 		24913AF9E156DD13D2C2F2AA /* AppText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78560832C7F18655036E2F79 /* AppText.swift */; };
 		27DC36D1C4B3AAFE0DEBD7AE /* CodexAccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC59C28C3B70C3ED04671D07 /* CodexAccountsView.swift */; };
 		297B10F5ADAC5635CD281CB1 /* ProviderCardStandard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1903652A9E73DEFC4800C9 /* ProviderCardStandard.swift */; };
-		306681CA7B9B0713EFA5DA05 /* MenuCardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9DBDE79DFF468F3EB8A1549 /* MenuCardsView.swift */; };
 		32B40CFA31BF54EB5A4C202B /* MenuBarPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 569286E699D4D3795774F08B /* MenuBarPreviewView.swift */; };
 		32BB26E7AE806D9F7422B0DC /* BrandWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC84F3815ABE399762AE1D71 /* BrandWordmark.swift */; };
 		3351E9BC8EF43CA2C8A3D144 /* AmbientPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A599BEAFEC634A040E9D7B /* AmbientPreviewView.swift */; };
 		3DF7DB00FCC3B68CD5875BF0 /* ProviderNicknameField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04A803CA8FA1D62E2880649 /* ProviderNicknameField.swift */; };
 		3E4E82FB9C0E53CC22ED9EC2 /* ProviderAccountHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90D142EA7D525AD41E77D48 /* ProviderAccountHeader.swift */; };
+		40811E21F81B36E4A248CA6D /* MenuSourceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB69A34B5ED7BA00FEECCA9 /* MenuSourceRow.swift */; };
 		45D6CFE3AD31C3986CF4A172 /* ProviderSetupState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C23A8EA2284250209C59EAC /* ProviderSetupState.swift */; };
 		45E308EF89CECB0E4A33021C /* Sparkle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A116996DC60F4A6FDCD28F42 /* Sparkle.framework */; };
 		46E356E0572C972B85237BEE /* ProviderCardParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD4177896D5D66117B454B1 /* ProviderCardParts.swift */; };
@@ -40,8 +42,10 @@
 		55C0AEB827071DAA65CB8A21 /* QuotaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3F8B3005FFD164EB74C6D121 /* QuotaCore */; };
 		5AF5ADFAE500F95AF2A6172A /* thumbnail@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = D1A4863BBE1C0A3B62BAAA34 /* thumbnail@2x.png */; };
 		608BA61122F1107DE1A668B4 /* MenuBarStatusLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7BD9A0E2103D4BB2E33920 /* MenuBarStatusLabel.swift */; };
+		62BA882309DB56402EE3DC50 /* GlobalHotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A8EBE8BC7E8224A08E1B38 /* GlobalHotKey.swift */; };
 		655293C859E49C4D0FAECA1F /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9DB8754A348AECCA10E26E /* AppUpdater.swift */; };
 		685BB5FFAD3C4631C8879F67 /* QuotaNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3D9C6D000A3BE77BA175B7 /* QuotaNotifications.swift */; };
+		6A3391C3B6A18206EC81BEAA /* MenuSourceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB69A34B5ED7BA00FEECCA9 /* MenuSourceRow.swift */; };
 		6B79014B5B1232D5E67EC817 /* ProviderCardParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD4177896D5D66117B454B1 /* ProviderCardParts.swift */; };
 		6CC54C28490255182B91CE40 /* ProviderCardStandard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1903652A9E73DEFC4800C9 /* ProviderCardStandard.swift */; };
 		717CBAF03463EA0802678F39 /* ProviderCardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78497B86709144AC737F434 /* ProviderCardGlass.swift */; };
@@ -72,6 +76,7 @@
 		AF39D48B1C59F83ED647205C /* CodexDesktopSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996AB6523227D97461F078EB /* CodexDesktopSwitch.swift */; };
 		B0EA6C404F3DFB24AD26E89E /* thumbnail.png in Resources */ = {isa = PBXBuildFile; fileRef = C395FCB91715607C00321711 /* thumbnail.png */; };
 		B233E434056A69A2651C6D0B /* ProviderCardStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5D96DA72B8C39EEFBF28C9 /* ProviderCardStats.swift */; };
+		B494B5DF36D88618E7B0E844 /* MenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */; };
 		B6ED9C4DB0DF108A6C954701 /* SourceHanSans-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E5C5E07CCE15D3752786C4C6 /* SourceHanSans-LICENSE.txt */; };
 		B72BB9B75DCCBA6D9FD411F2 /* ProviderQuotaSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5EC5A8970A11A063C8F38FF /* ProviderQuotaSummary.swift */; };
 		B9523A8B818F162424C5DDD6 /* QuotaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8AF990CC3FD8C3F4451F28F1 /* QuotaCore */; };
@@ -79,7 +84,6 @@
 		BA0A826D097E34D749473C12 /* ProviderCardStandard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1903652A9E73DEFC4800C9 /* ProviderCardStandard.swift */; };
 		BB17FBF5F103E0F7F6F9DF43 /* ProviderEngine-LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 12F8B20823BE9F3D611E6C71 /* ProviderEngine-LICENSES.txt */; };
 		C126EFEC8CB16D9B8F1D067C /* ProviderCardStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5D96DA72B8C39EEFBF28C9 /* ProviderCardStats.swift */; };
-		C178A61D40972B877F1A6491 /* MenuCardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9DBDE79DFF468F3EB8A1549 /* MenuCardsView.swift */; };
 		C2121365A6315DEB044A7FEE /* AmbientDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583D8A46280A502813CF2B24 /* AmbientDisplay.swift */; };
 		D378464470748F86F78A9C11 /* ProviderCardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78497B86709144AC737F434 /* ProviderCardGlass.swift */; };
 		D6233A06AD7D17561D84F831 /* AppLogoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD4F9D24ACB9989CE9BAA58 /* AppLogoView.swift */; };
@@ -91,10 +95,10 @@
 		DF639AF326814962AE61425E /* AccountsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13143DC5DFD40302CBF6849A /* AccountsController.swift */; };
 		E0CC3788F7F7A4CAA9B13E5A /* LobeIcons-LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 127E57F9251FA97DBB919C0A /* LobeIcons-LICENSE */; };
 		E61A9E34B99D6FFBD40A2B72 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA0F65A985BBDE775C3DB36 /* OnboardingView.swift */; };
+		E6BA3BDDBA4C81AE63BE6895 /* MenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */; };
 		E97D577DFD0746C662F5B970 /* AmbientBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDC9C2D16C94E9CBC512E55A /* AmbientBackdrop.swift */; };
 		E9C4DE60210A95D41285D25F /* GenericAPIForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C3B1AB3DADC9A371B3D6C1 /* GenericAPIForm.swift */; };
 		F1475CFF39FB93F74B0CF0B5 /* LanguageSelectionRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335D311144CB1E14FDDC8A4C /* LanguageSelectionRows.swift */; };
-		F5D0049A567D7EB1FC9B8CF7 /* MenuCardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9DBDE79DFF468F3EB8A1549 /* MenuCardsView.swift */; };
 		F6E88229142A0E1E07EDD6D9 /* OnboardingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941EFB8F59A526CE887E2C5F /* OnboardingController.swift */; };
 		F8FBACD957487BCA45C26D85 /* ProviderCardGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78497B86709144AC737F434 /* ProviderCardGlass.swift */; };
 /* End PBXBuildFile section */
@@ -158,6 +162,7 @@
 		41EFF6DFA5D2EEF652CD6524 /* QuotaClockSaverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaClockSaverView.swift; sourceTree = "<group>"; };
 		4774CA1536F9E8BC703E46E2 /* ProviderCardGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardGallery.swift; sourceTree = "<group>"; };
 		48F6C98BD93E61E7D8D9894A /* SettingsDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDesign.swift; sourceTree = "<group>"; };
+		4AB69A34B5ED7BA00FEECCA9 /* MenuSourceRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuSourceRow.swift; sourceTree = "<group>"; };
 		4DBDD153E1E4988337E312FC /* QuotaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaWidget.swift; sourceTree = "<group>"; };
 		51A599BEAFEC634A040E9D7B /* AmbientPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientPreviewView.swift; sourceTree = "<group>"; };
 		536BB20B5E265E6B2EB3DEAF /* CompactSwitchStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactSwitchStyle.swift; sourceTree = "<group>"; };
@@ -180,15 +185,16 @@
 		A116996DC60F4A6FDCD28F42 /* Sparkle.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Sparkle.framework; path = "build.noindex/sparkle-tools/Sparkle.framework"; sourceTree = "<group>"; };
 		A2C3B1AB3DADC9A371B3D6C1 /* GenericAPIForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenericAPIForm.swift; sourceTree = "<group>"; };
 		A74A92C4ABB43D9C7D9AC574 /* ProviderEngineSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderEngineSettingsView.swift; sourceTree = "<group>"; };
+		A7A8EBE8BC7E8224A08E1B38 /* GlobalHotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKey.swift; sourceTree = "<group>"; };
 		A9E992771E3359F3D6E09E5B /* ReleaseVersionComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseVersionComparison.swift; sourceTree = "<group>"; };
 		AB5FCAC45804CD62C59C31CB /* QuotaClockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaClockApp.swift; sourceTree = "<group>"; };
 		AC59C28C3B70C3ED04671D07 /* CodexAccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexAccountsView.swift; sourceTree = "<group>"; };
 		AD1903652A9E73DEFC4800C9 /* ProviderCardStandard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardStandard.swift; sourceTree = "<group>"; };
+		B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPanelView.swift; sourceTree = "<group>"; };
 		B9C86566DC93A5E31587B5AA /* QuotaWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuotaWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BE7BD9A0E2103D4BB2E33920 /* MenuBarStatusLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarStatusLabel.swift; sourceTree = "<group>"; };
 		C395FCB91715607C00321711 /* thumbnail.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = thumbnail.png; sourceTree = "<group>"; };
 		C78497B86709144AC737F434 /* ProviderCardGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardGlass.swift; sourceTree = "<group>"; };
-		C9DBDE79DFF468F3EB8A1549 /* MenuCardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuCardsView.swift; sourceTree = "<group>"; };
 		CC84F3815ABE399762AE1D71 /* BrandWordmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandWordmark.swift; sourceTree = "<group>"; };
 		CF02681219A783FEC4A8EF83 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		D04A803CA8FA1D62E2880649 /* ProviderNicknameField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderNicknameField.swift; sourceTree = "<group>"; };
@@ -268,6 +274,7 @@
 				536BB20B5E265E6B2EB3DEAF /* CompactSwitchStyle.swift */,
 				8D076CB5EEF8B2E3C1E9AD43 /* GenericAPIController.swift */,
 				A2C3B1AB3DADC9A371B3D6C1 /* GenericAPIForm.swift */,
+				A7A8EBE8BC7E8224A08E1B38 /* GlobalHotKey.swift */,
 				335D311144CB1E14FDDC8A4C /* LanguageSelectionRows.swift */,
 				2E4566153C04161B1A0CE0B4 /* LogoSelection.swift */,
 				569286E699D4D3795774F08B /* MenuBarPreviewView.swift */,
@@ -383,7 +390,8 @@
 				583D8A46280A502813CF2B24 /* AmbientDisplay.swift */,
 				2D284F7B18B29EC09758312C /* AppAppearance.swift */,
 				78560832C7F18655036E2F79 /* AppText.swift */,
-				C9DBDE79DFF468F3EB8A1549 /* MenuCardsView.swift */,
+				B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */,
+				4AB69A34B5ED7BA00FEECCA9 /* MenuSourceRow.swift */,
 				F90D142EA7D525AD41E77D48 /* ProviderAccountHeader.swift */,
 				3094127B259C8261E821C4B1 /* ProviderCard.swift */,
 				C78497B86709144AC737F434 /* ProviderCardGlass.swift */,
@@ -599,7 +607,8 @@
 				83A7723F9E87BED0F749A8B2 /* AmbientDisplay.swift in Sources */,
 				D79094E47B07CD0EF84A7D3C /* AppAppearance.swift in Sources */,
 				A8F87FE0D8D976697908EE23 /* AppText.swift in Sources */,
-				306681CA7B9B0713EFA5DA05 /* MenuCardsView.swift in Sources */,
+				B494B5DF36D88618E7B0E844 /* MenuPanelView.swift in Sources */,
+				40811E21F81B36E4A248CA6D /* MenuSourceRow.swift in Sources */,
 				3E4E82FB9C0E53CC22ED9EC2 /* ProviderAccountHeader.swift in Sources */,
 				0A70B06FE2AC34F4780B19DA /* ProviderCard.swift in Sources */,
 				717CBAF03463EA0802678F39 /* ProviderCardGlass.swift in Sources */,
@@ -620,7 +629,8 @@
 				C2121365A6315DEB044A7FEE /* AmbientDisplay.swift in Sources */,
 				1D2483812E7C576A40050F80 /* AppAppearance.swift in Sources */,
 				9BCF5FBED0C6ED6A6363DA78 /* AppText.swift in Sources */,
-				C178A61D40972B877F1A6491 /* MenuCardsView.swift in Sources */,
+				E6BA3BDDBA4C81AE63BE6895 /* MenuPanelView.swift in Sources */,
+				6A3391C3B6A18206EC81BEAA /* MenuSourceRow.swift in Sources */,
 				4B50DCA5FA2F15317501895C /* ProviderAccountHeader.swift in Sources */,
 				5148AAECB8976A7E98851C17 /* ProviderCard.swift in Sources */,
 				D378464470748F86F78A9C11 /* ProviderCardGlass.swift in Sources */,
@@ -651,11 +661,13 @@
 				88138D49A4AEC4FE598069B8 /* CompactSwitchStyle.swift in Sources */,
 				0BA1A69FF2BA20917D325CDF /* GenericAPIController.swift in Sources */,
 				E9C4DE60210A95D41285D25F /* GenericAPIForm.swift in Sources */,
+				62BA882309DB56402EE3DC50 /* GlobalHotKey.swift in Sources */,
 				F1475CFF39FB93F74B0CF0B5 /* LanguageSelectionRows.swift in Sources */,
 				830FC9DF19842FFBD5DBC40C /* LogoSelection.swift in Sources */,
 				32B40CFA31BF54EB5A4C202B /* MenuBarPreviewView.swift in Sources */,
 				608BA61122F1107DE1A668B4 /* MenuBarStatusLabel.swift in Sources */,
-				F5D0049A567D7EB1FC9B8CF7 /* MenuCardsView.swift in Sources */,
+				02C4603EEA854251D592AE5B /* MenuPanelView.swift in Sources */,
+				0D6F20D085784D2A4D155297 /* MenuSourceRow.swift in Sources */,
 				F6E88229142A0E1E07EDD6D9 /* OnboardingController.swift in Sources */,
 				A072594DEBF8EC74E51EA947 /* OnboardingSurfacesView.swift in Sources */,
 				E61A9E34B99D6FFBD40A2B72 /* OnboardingView.swift in Sources */,
@@ -755,7 +767,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 116;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -843,7 +855,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 116;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;

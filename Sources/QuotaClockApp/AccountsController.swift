@@ -49,6 +49,15 @@ extension SnapshotController {
         let saved = displayConfiguration.heroProviderID
         return heroProviderIDs.first { $0 == saved } ?? heroProviderIDs.first ?? ""
     }
+    /// Featured services follow their signed-in account, so this stores the service, not the account.
+    func featureSource(_ id: String) {
+        var next = platform, configuration = displayConfiguration
+        configuration.autoHero = true
+        configuration.heroProviderID = accounts.first { $0.sourceID == id }?.providerID ?? id
+        next.providerDisplay = configuration
+        savePlatform(next)
+        menuNavigation = .init()
+    }
     var displayConfiguration: ProviderDisplayConfiguration { platform.providerDisplay ?? .init() }
     func cancelAddingProvider(_ id: String) {
         if id == "codex", let task = signInTask {
@@ -214,7 +223,6 @@ extension SnapshotController {
         guard !onboardingPreview, !signingIn, switchingAccountID == nil,
               account.identityKey != currentCodexIdentity else { return }
         guard account.switchOption(currentIdentity: currentCodexIdentity).canSwitch else {
-            menuAccountChooserOpen = false
             providerSetup.expandedID = account.sourceID
             signInCodex(signature: account.signature, replacing: account, switchAfterSignIn: true)
             openSettings?()

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The bundled engine reads the running Antigravity language server first (local, no
 /// network credentials leave the Mac) and falls back to the app's own stored login.
-/// QuotaClock never stores Antigravity credentials, and account emails stay out of snapshots.
+/// QuotaClock never stores Antigravity credentials, and only shortened account names reach snapshots.
 public struct AntigravityProvider: ProductAdapter {
     public static let productID = "antigravity.local"
     public static let engineID = "antigravity"

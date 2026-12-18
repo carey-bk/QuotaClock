@@ -518,5 +518,22 @@
   "At this pace, %1$@ runs out around %2$@.": "依目前速度，%1$@額度約在 %2$@ 用完。",
   "%@ limit reset": "%@ 額度已重置",
   "%@ balance is low": "%@ 餘額不足",
-  "%@ left.": "還剩 %@。"
+  "%@ left.": "還剩 %@。",
+  "%d accounts": "%d 個帳戶",
+  "Details": "詳細資料",
+  "Feature": "設為主卡",
+  "Switch to %@?": "切換到 %@？",
+  "Switch": "切換",
+  "This restarts Codex and interrupts running tasks.": "會重新啟動 Codex，正在執行的任務會中斷。",
+  "Featured card": "主卡",
+  "Standard": "標準",
+  "Detailed": "詳細",
+  "Keyboard": "鍵盤",
+  "Open panel with": "開啟面板的快速鍵",
+  "Record Shortcut": "錄製快速鍵",
+  "Press a shortcut…": "請按下快速鍵…",
+  "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板內：方向鍵選取和展開，⌘R 重新整理，Esc 關閉。",
+  "macOS already uses this shortcut. Choose another.": "macOS 已經使用這個快速鍵，請換一個。",
+  "Another app already uses this shortcut. Choose another.": "其他 App 已經使用這個快速鍵，請換一個。",
+  "Use at least two modifier keys, such as ⌃⌥, or a function key.": "請至少使用兩個輔助鍵（例如 ⌃⌥），或使用功能鍵。"
 }

@@ -79,6 +79,8 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var account: AccountPresentation?
     /// Recent values of the headline figure, for sparklines.
     public var trend: QuotaTrend?
+    /// Shortened sign-in name, such as "p***n@example.com". Kept out of the screen saver export.
+    public var accountLabel: String?
     public var primaryLimit: LimitWindow? { limits.first(where: \.isPrimary) ?? limits.first }
     public var primaryBalance: BalanceAmount? { balances?.first(where: { $0.currency == "CNY" }) ?? balances?.first }
     public var hasMetric: Bool { products != nil ? primaryMeter != nil : (primaryLimit != nil || primaryBalance != nil) }

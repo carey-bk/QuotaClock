@@ -543,7 +543,24 @@ enum AppText {
         "At this pace, %1$@ runs out around %2$@.": "按当前速度，%1$@额度约在 %2$@ 用完。",
         "%@ limit reset": "%@ 额度已重置",
         "%@ balance is low": "%@ 余额不足",
-        "%@ left.": "还剩 %@。"
+        "%@ left.": "还剩 %@。",
+        "%d accounts": "%d 个账户",
+        "Details": "详情",
+        "Feature": "设为主卡",
+        "Switch to %@?": "切换到 %@？",
+        "Switch": "切换",
+        "This restarts Codex and interrupts running tasks.": "会重启 Codex，正在运行的任务会中断。",
+        "Featured card": "主卡",
+        "Standard": "标准",
+        "Detailed": "详细",
+        "Keyboard": "键盘",
+        "Open panel with": "打开面板的快捷键",
+        "Record Shortcut": "录制快捷键",
+        "Press a shortcut…": "请按下快捷键…",
+        "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板内：方向键选择和展开，⌘R 刷新，Esc 关闭。",
+        "macOS already uses this shortcut. Choose another.": "macOS 已经占用这个快捷键，请换一个。",
+        "Another app already uses this shortcut. Choose another.": "其他 App 已经占用这个快捷键，请换一个。",
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1065,7 +1082,24 @@ enum AppText {
         "At this pace, %1$@ runs out around %2$@.": "依目前速度，%1$@額度約在 %2$@ 用完。",
         "%@ limit reset": "%@ 額度已重置",
         "%@ balance is low": "%@ 餘額不足",
-        "%@ left.": "還剩 %@。"
+        "%@ left.": "還剩 %@。",
+        "%d accounts": "%d 個帳戶",
+        "Details": "詳細資料",
+        "Feature": "設為主卡",
+        "Switch to %@?": "切換到 %@？",
+        "Switch": "切換",
+        "This restarts Codex and interrupts running tasks.": "會重新啟動 Codex，正在執行的任務會中斷。",
+        "Featured card": "主卡",
+        "Standard": "標準",
+        "Detailed": "詳細",
+        "Keyboard": "鍵盤",
+        "Open panel with": "開啟面板的快速鍵",
+        "Record Shortcut": "錄製快速鍵",
+        "Press a shortcut…": "請按下快速鍵…",
+        "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板內：方向鍵選取和展開，⌘R 重新整理，Esc 關閉。",
+        "macOS already uses this shortcut. Choose another.": "macOS 已經使用這個快速鍵，請換一個。",
+        "Another app already uses this shortcut. Choose another.": "其他 App 已經使用這個快速鍵，請換一個。",
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "請至少使用兩個輔助鍵（例如 ⌃⌥），或使用功能鍵。"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1587,7 +1621,24 @@ enum AppText {
         "At this pace, %1$@ runs out around %2$@.": "このペースでは %1$@ は %2$@ ごろになくなります。",
         "%@ limit reset": "%@ の上限がリセットされました",
         "%@ balance is low": "%@ の残高がわずかです",
-        "%@ left.": "残り %@ です。"
+        "%@ left.": "残り %@ です。",
+        "%d accounts": "%d アカウント",
+        "Details": "詳細",
+        "Feature": "メインに設定",
+        "Switch to %@?": "%@ に切り替えますか？",
+        "Switch": "切り替え",
+        "This restarts Codex and interrupts running tasks.": "Codex を再起動します。実行中のタスクは中断されます。",
+        "Featured card": "メインカード",
+        "Standard": "標準",
+        "Detailed": "詳細",
+        "Keyboard": "キーボード",
+        "Open panel with": "パネルを開くショートカット",
+        "Record Shortcut": "ショートカットを記録",
+        "Press a shortcut…": "キーを押してください…",
+        "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "パネル内：矢印キーで選択と展開、⌘R で更新、Esc で閉じます。",
+        "macOS already uses this shortcut. Choose another.": "このショートカットは macOS が使用中です。別のものを選んでください。",
+        "Another app already uses this shortcut. Choose another.": "このショートカットは別のアプリが使用中です。別のものを選んでください。",
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥ のような修飾キーを 2 つ以上、またはファンクションキーを使ってください。"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2109,7 +2160,24 @@ enum AppText {
         "At this pace, %1$@ runs out around %2$@.": "이 속도라면 %1$@ 한도가 %2$@쯤 소진됩니다.",
         "%@ limit reset": "%@ 한도가 초기화되었습니다",
         "%@ balance is low": "%@ 잔액이 부족합니다",
-        "%@ left.": "%@ 남았습니다."
+        "%@ left.": "%@ 남았습니다.",
+        "%d accounts": "계정 %d개",
+        "Details": "세부 정보",
+        "Feature": "메인 카드로",
+        "Switch to %@?": "%@(으)로 전환할까요?",
+        "Switch": "전환",
+        "This restarts Codex and interrupts running tasks.": "Codex가 재시작되며 실행 중인 작업이 중단됩니다.",
+        "Featured card": "메인 카드",
+        "Standard": "표준",
+        "Detailed": "자세히",
+        "Keyboard": "키보드",
+        "Open panel with": "패널 열기 단축키",
+        "Record Shortcut": "단축키 기록",
+        "Press a shortcut…": "단축키를 누르세요…",
+        "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "패널에서: 화살표 키로 선택하고 펼치기, ⌘R 새로 고침, Esc 닫기.",
+        "macOS already uses this shortcut. Choose another.": "macOS에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.",
+        "Another app already uses this shortcut. Choose another.": "다른 앱에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.",
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥처럼 보조 키를 두 개 이상 쓰거나 기능 키를 사용하세요."
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -2631,6 +2699,23 @@ enum AppText {
         "At this pace, %1$@ runs out around %2$@.": "À ce rythme, %1$@ sera épuisé vers %2$@.",
         "%@ limit reset": "%@ : quota réinitialisé",
         "%@ balance is low": "%@ : solde faible",
-        "%@ left.": "Il reste %@."
+        "%@ left.": "Il reste %@.",
+        "%d accounts": "%d comptes",
+        "Details": "Détails",
+        "Feature": "Mettre en avant",
+        "Switch to %@?": "Passer à %@ ?",
+        "Switch": "Changer",
+        "This restarts Codex and interrupts running tasks.": "Codex redémarrera et les tâches en cours seront interrompues.",
+        "Featured card": "Carte principale",
+        "Standard": "Standard",
+        "Detailed": "Détaillée",
+        "Keyboard": "Clavier",
+        "Open panel with": "Raccourci d’ouverture",
+        "Record Shortcut": "Enregistrer un raccourci",
+        "Press a shortcut…": "Appuyez sur les touches…",
+        "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "Dans le panneau : flèches pour choisir et ouvrir, ⌘R pour actualiser, Échap pour fermer.",
+        "macOS already uses this shortcut. Choose another.": "macOS utilise déjà ce raccourci. Choisissez-en un autre.",
+        "Another app already uses this shortcut. Choose another.": "Une autre app utilise déjà ce raccourci. Choisissez-en un autre.",
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "Utilisez au moins deux touches de modification, comme ⌃⌥, ou une touche de fonction."
     ]
 }

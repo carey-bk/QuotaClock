@@ -138,17 +138,13 @@ final class ArtworkWindow: NSWindow {
                 } else if scene < 7 {
                     let current = scene == 4 ? 0 : 1, success = scene == 6
                     window.styleMask = [.borderless]
-                    window.title = scene == 4 ? "menu-alpha-idle" : success ? "menu-beta-success" : "menu-beta-idle"
+                    window.title = scene == 4 ? "menu-alpha-idle" : success ? "menu-beta-success" : "menu-beta-confirm"
                     window.backgroundColor = NSColor(calibratedWhite: 0.15, alpha: 1)
-                    host(MenuCardsView(choosingAccount: .constant(false), snapshot: snapshot(current: current), language: .english, refreshing: false,
-                        accountOptions: accounts.map { $0.switchOption(currentIdentity: accounts[current].identityKey) }, switchFeedback: success ? "Codex login switched." : nil,
-                        refresh: {}, showSettings: {}, quit: {}, cardViewportHeight: 546, forceReducedMotion: true)
-                        .frame(width: 372, height: success ? 648 : 600), width: 372, height: success ? 648 : 600, dark: true)
-                } else if scene < 9 {
-                    let current = scene == 7 ? 0 : 1
-                    window.title = "chooser-\(current == 0 ? "alpha" : "beta")"
-                    host(CodexAccountChooserView(language: .english, options: accounts.map { $0.switchOption(currentIdentity: accounts[current].identityKey) }, choose: {_ in}, dismiss: {})
-                        .frame(width: 252, height: 186), width: 252, height: 186, dark: true)
+                    var navigation = MenuPanelNavigation()
+                    if scene == 5 { navigation.confirm(accounts[0].sourceID) }
+                    host(MenuPanelView(snapshot: snapshot(current: current), language: .english, navigation: navigation,
+                        status: MenuPanelStatus(switchableIDs: [accounts[1 - current].sourceID], feedback: success ? "Codex login switched." : nil),
+                        forceReducedMotion: true).frame(width: MenuPanelMetrics.outerWidth, height: 600), width: MenuPanelMetrics.outerWidth, height: 600, dark: true)
                 } else { NSApp.terminate(nil) }
             }
             director.advance()

@@ -3,7 +3,7 @@ import SwiftUI
 
 // Clip the original native capture without repainting any UI pixels.
 // Coordinates are logical points from the 372 × 600 website capture fixture:
-// MenuCardsView padding/spacing + MenuCardLayout's 360 × 170 cards.
+// the 1.x menu's padding and spacing with 360 × 170 cards.
 func outline(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, radius: CGFloat) -> String {
     let path = RoundedRectangle(cornerRadius: radius, style: .continuous)
         .path(in: CGRect(x: x, y: y, width: width, height: height)).cgPath

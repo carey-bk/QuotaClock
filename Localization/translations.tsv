@@ -519,3 +519,20 @@ At this pace, %1$@ runs out around %2$@.|このペースでは %1$@ は %2$@ ご
 %@ limit reset|%@ の上限がリセットされました|%@ 한도가 초기화되었습니다|%@ : quota réinitialisé
 %@ balance is low|%@ の残高がわずかです|%@ 잔액이 부족합니다|%@ : solde faible
 %@ left.|残り %@ です。|%@ 남았습니다.|Il reste %@.
+%d accounts|%d アカウント|계정 %d개|%d comptes
+Details|詳細|세부 정보|Détails
+Feature|メインに設定|메인 카드로|Mettre en avant
+Switch to %@?|%@ に切り替えますか？|%@(으)로 전환할까요?|Passer à %@ ?
+Switch|切り替え|전환|Changer
+This restarts Codex and interrupts running tasks.|Codex を再起動します。実行中のタスクは中断されます。|Codex가 재시작되며 실행 중인 작업이 중단됩니다.|Codex redémarrera et les tâches en cours seront interrompues.
+Featured card|メインカード|메인 카드|Carte principale
+Standard|標準|표준|Standard
+Detailed|詳細|자세히|Détaillée
+Keyboard|キーボード|키보드|Clavier
+Open panel with|パネルを開くショートカット|패널 열기 단축키|Raccourci d’ouverture
+Record Shortcut|ショートカットを記録|단축키 기록|Enregistrer un raccourci
+Press a shortcut…|キーを押してください…|단축키를 누르세요…|Appuyez sur les touches…
+In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.|パネル内：矢印キーで選択と展開、⌘R で更新、Esc で閉じます。|패널에서: 화살표 키로 선택하고 펼치기, ⌘R 새로 고침, Esc 닫기.|Dans le panneau : flèches pour choisir et ouvrir, ⌘R pour actualiser, Échap pour fermer.
+macOS already uses this shortcut. Choose another.|このショートカットは macOS が使用中です。別のものを選んでください。|macOS에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.|macOS utilise déjà ce raccourci. Choisissez-en un autre.
+Another app already uses this shortcut. Choose another.|このショートカットは別のアプリが使用中です。別のものを選んでください。|다른 앱에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.|Une autre app utilise déjà ce raccourci. Choisissez-en un autre.
+Use at least two modifier keys, such as ⌃⌥, or a function key.|⌃⌥ のような修飾キーを 2 つ以上、またはファンクションキーを使ってください。|⌃⌥처럼 보조 키를 두 개 이상 쓰거나 기능 키를 사용하세요.|Utilisez au moins deux touches de modification, comme ⌃⌥, ou une touche de fonction.

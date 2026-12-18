@@ -26,7 +26,7 @@ import QuotaCore
                     ForEach(Array(cards.enumerated()), id: \.offset) { index, provider in
                         let large = largeHero && index == 0
                         ProviderCard(provider: provider, density: large ? .full : .medium, drawsPanel: false, language: language)
-                            .frame(width: MenuCardLayout.width, height: MenuCardLayout.height(large: large))
+                            .frame(width: MenuPanelMetrics.width, height: large ? MenuPanelMetrics.detailedHeight : MenuPanelMetrics.cardHeight)
                             .background(RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.13, green: 0.14, blue: 0.15)))
                     }
                 }

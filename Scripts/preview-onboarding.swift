@@ -85,8 +85,8 @@ import QuotaCore
         }
         let host = NSHostingView(rootView: args.contains("--full-menu") ? AnyView(FullMenuBarPreview(model: model)) : AnyView(QuotaClockRootView(model: model, flow: flow)))
         if args.contains("--full-menu") {
-            let count = model.snapshot?.forSurface(.menuBar).providers.count ?? 0
-            let height = max(280, min(626, MenuCardLayout.contentHeight(cards: count, largeHero: model.platform.menuBarHeroLarge) + 54))
+            let layout = MenuPanelLayout(content: MenuPanelContent(snapshot: model.snapshot), detailed: model.platform.menuBarHeroLarge, available: 900)
+            let height = max(280, layout.height + 10)
             window.setContentSize(NSSize(width: 780, height: height + 44))
         }
         window.contentView = host

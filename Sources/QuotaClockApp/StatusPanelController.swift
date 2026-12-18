@@ -2,17 +2,14 @@ import AppKit
 import SwiftUI
 import Combine
 import QuotaCore
-import QuartzCore
 
 private final class StatusGlassPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-    var capturesMenuScroll = false
     override func sendEvent(_ event: NSEvent) {
-        // A transparent gap or footer still belongs to the menu. Route wheel
-        // and momentum events to the cards once, independent of the hit view.
-        if capturesMenuScroll, event.type == .scrollWheel, let contentView,
-           contentView.bounds.contains(contentView.convert(event.locationInWindow, from: nil)) {
+        // A gap between cards or the toolbar still belongs to the menu. Route wheel
+        // and momentum events to the list once, independent of the hit view.
+        if event.type == .scrollWheel, containsContent(at: event.locationInWindow), let contentView {
             func scrollView(in view: NSView) -> NSScrollView? {
                 if let scroll = view as? NSScrollView { return scroll }
                 return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
@@ -22,45 +19,38 @@ private final class StatusGlassPanel: NSPanel {
         }
         super.sendEvent(event)
     }
+    /// False in the shadow margin and in the empty space under the panel's content.
+    func containsContent(at location: NSPoint) -> Bool {
+        guard let contentView else { return false }
+        return contentView.hitTest(contentView.superview?.convert(location, from: nil) ?? location) != nil
+    }
 }
 
 /// Transparent room around the menu content, so card shadows fade out instead of
 /// being cut off at the window edge. Clicks there fall through to the app behind.
 private let menuShadowMargin: CGFloat = 18
 
-/// Keep the content rectangle in AppKit's input region without introducing a
-/// visible background behind the individual glass cards.
+/// The window is as tall as the screen allows, so only the current content takes clicks.
 private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> {
+    var contentHeight: () -> Double = { 0 }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        guard bounds.insetBy(dx: menuShadowMargin, dy: menuShadowMargin).contains(local) else { return nil }
+        let content = CGRect(x: menuShadowMargin, y: menuShadowMargin, width: MenuPanelMetrics.outerWidth, height: contentHeight())
+        guard content.contains(local) else { return nil }
         return super.hitTest(point) ?? self
-    }
-}
-
-/// WindowServer excludes fully transparent pixels from pointer targeting. A single
-/// alpha step under the content (not the shadow margin) keeps gaps between cards clickable.
-private struct MenuPanelRoot<Content: View>: View {
-    let content: Content
-    var body: some View {
-        content.background(Color.black.opacity(1.0 / 255.0)).padding(menuShadowMargin)
     }
 }
 
 @MainActor final class StatusPanelController: NSObject {
     private weak var model: SnapshotController?
     private var item: NSStatusItem?
-    private var panel: NSPanel?
-    private var chooserPanel: NSPanel?
-    private var targetFrame: NSRect?
-    private var chooserGeneration = 0
-    private var chooserClosing = false
+    private var panel: StatusGlassPanel?
     private var observation: AnyCancellable?
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private var menuTracking = false
     private var menuObservations: [AnyCancellable] = []
-    private var reducedMotion: Bool { model?.previewReduceMotion == true || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     #if ONBOARDING_PREVIEW
     var previewSwitchAccount: ((UUID) -> Void)?
     var previewAnchor: NSRect?
@@ -76,10 +66,17 @@ private struct MenuPanelRoot<Content: View>: View {
             NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification).sink { [weak self] _ in self?.menuTracking = true },
             NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification).sink { [weak self] _ in self?.menuTracking = false }
         ]
+        GlobalHotKey.shared.action = { [weak self] in self?.toggle() }
+        GlobalHotKey.shared.isActive = model.platform.showMenuBar && !model.onboardingPreview
         update()
     }
+    private var visibleInMenuBar = true
     private func update() {
         guard let model else { return }
+        if visibleInMenuBar != model.platform.showMenuBar {
+            visibleInMenuBar = model.platform.showMenuBar
+            GlobalHotKey.shared.isActive = visibleInMenuBar && !model.onboardingPreview
+        }
         if !model.platform.showMenuBar {
             close()
             if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil }
@@ -88,7 +85,8 @@ private struct MenuPanelRoot<Content: View>: View {
         if item == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             item.button?.setAccessibilityLabel("QuotaClock")
-            item.button?.target = self; item.button?.action = #selector(toggle)
+            item.button?.target = self; item.button?.action = #selector(statusItemClicked)
+            item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
             self.item = item
         }
         let unconfigured = model.connectedSources.isEmpty
@@ -99,52 +97,152 @@ private struct MenuPanelRoot<Content: View>: View {
         item?.button?.setAccessibilityLabel(unconfigured ? "QuotaClock — \(emptyLabel)" : "QuotaClock")
         if panel?.isVisible == true { position() }
     }
-    private func makePanel() -> NSPanel {
+
+    // MARK: Status item
+
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { showContextMenu() } else { toggle() }
+    }
+    private func showContextMenu() {
+        guard let button = item?.button else { return }
+        close()
+        button.highlight(true)
+        contextMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 6), in: button)
+        button.highlight(false)
+    }
+    private func contextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let language = model?.preferences.effectiveMenuLanguage ?? .english
+        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
+            let entry = NSMenuItem(title: AppText.value(title, language), action: action, keyEquivalent: "")
+            entry.target = self; entry.isEnabled = enabled; menu.addItem(entry)
+        }
+        let switching = model?.switchingAccountID != nil
+        add("Open QuotaClock", #selector(openWindow))
+        add("Refresh", #selector(refreshAll), enabled: model?.refreshing == false && !switching)
+        add("Check for Updates…", #selector(checkForUpdates), enabled: AppUpdater.shared.canCheckForUpdates)
+        menu.addItem(.separator())
+        add("Quit", #selector(quit), enabled: !switching)
+        return menu
+    }
+    @objc private func openWindow() { showWindow() }
+    @objc private func refreshAll() { if let model { Task { await model.refreshAll() } } }
+    @objc private func checkForUpdates() { NSApp.activate(ignoringOtherApps: true); AppUpdater.shared.checkForUpdates() }
+    @objc private func quit() { NSApp.terminate(nil) }
+    private func showWindow(section: String? = nil) {
+        close()
+        NSApp.activate(ignoringOtherApps: true)
+        model?.openSettings?()
+        if let section { NotificationCenter.default.post(name: .init(section), object: nil) }
+    }
+
+    // MARK: Panel
+
+    private func makePanel(_ model: SnapshotController) -> StatusGlassPanel {
         let panel = StatusGlassPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
-        // Input coverage comes from MenuPanelRoot's content fill; the shadow margin stays clear.
+        // Input coverage comes from the content's own fill; the rest of the window stays clear.
+        // Leave ignoresMouseEvents unset: assigning even false makes clear pixels take clicks.
         panel.backgroundColor = .clear
-        panel.ignoresMouseEvents = false
         panel.hasShadow = false
         panel.level = .popUpMenu; panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.setAccessibilityLabel("QuotaClock")
+        let view = MenuPanelHostingView(rootView: MenuSnapshotView(model: model, actions: actions(model)).padding(menuShadowMargin))
+        view.sizingOptions = []
+        view.contentHeight = { [weak self] in self?.contentHeight ?? 0 }
+        panel.contentView = view
         return panel
     }
+    private func actions(_ model: SnapshotController) -> MenuPanelActions {
+        MenuPanelActions(
+            toggle: { model.menuNavigation.toggle($0) },
+            refreshAll: { Task { await model.refreshAll() } },
+            refresh: { model.refresh($0) },
+            details: { [weak self] id in
+                model.providerSetup.expandedID = id
+                self?.showWindow(section: "QuotaClockShowProviderSettings")
+            },
+            feature: { model.featureSource($0) },
+            requestSwitch: { model.menuNavigation.confirm($0) },
+            cancelSwitch: { model.menuNavigation.cancelConfirmation() },
+            confirmSwitch: { [weak self] id in
+                model.menuNavigation.cancelConfirmation()
+                guard let account = model.accounts.first(where: { $0.sourceID == id }) else { return }
+                #if ONBOARDING_PREVIEW
+                if let previewSwitchAccount = self?.previewSwitchAccount { previewSwitchAccount(account.id); return }
+                #endif
+                // Signing in again continues in the settings window.
+                if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { self?.showWindow() }
+                model.switchCodexAccount(account)
+            },
+            settings: { [weak self] in
+                self?.showWindow(section: AppUpdater.shared.hasAvailableUpdate ? "QuotaClockShowGeneralSettings" : nil)
+            },
+            quit: { NSApp.terminate(nil) })
+    }
+    private var contentHeight: Double {
+        guard let model, let panel else { return 0 }
+        return MenuPanelLayout(content: MenuPanelContent(snapshot: model.snapshot), navigation: model.menuNavigation,
+            detailed: model.platform.menuBarHeroLarge, available: panel.frame.height - menuShadowMargin * 2).height
+    }
     @objc private func toggle() {
-        guard let model else { return }
+        guard let model, item != nil else { return }
         if panel?.isVisible == true { close(); return }
-        if panel == nil {
-            let panel = makePanel()
-            (panel as? StatusGlassPanel)?.capturesMenuScroll = true
-            panel.contentView = MenuPanelHostingView(rootView: MenuPanelRoot(content: MenuSnapshotView(model: model, showSettings: { [weak self] in
-                self?.close()
-                NSApp.activate(ignoringOtherApps: true)
-                self?.model?.openSettings?()
-            })))
-            self.panel = panel
-        }
+        let panel = self.panel ?? makePanel(model)
+        self.panel = panel
+        model.menuNavigation = .init()
         model.menuPresentationID += 1
-        position(); panel?.makeKeyAndOrderFront(nil)
+        position()
+        #if ONBOARDING_PREVIEW
+        panel.becomesKeyOnlyIfNeeded = true; panel.orderFrontRegardless()
+        #else
+        panel.makeKeyAndOrderFront(nil)
+        #endif
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in if self?.menuTracking != true { self?.close() } }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-            guard let self, !self.menuTracking else { return event }
-            if event.type == .keyDown && event.keyCode == 53 {
-                if self.model?.menuAccountChooserOpen == true { self.model?.menuAccountChooserOpen = false }
-                else { self.close() }
-                return nil
+            guard let self, !self.menuTracking, let panel = self.panel else { return event }
+            if event.type == .keyDown { return event.window === panel && self.handleKey(event) ? nil : event }
+            if event.window === panel {
+                guard !panel.containsContent(at: event.locationInWindow) else { return event }
+                self.close(); return nil
             }
-            if event.type != .keyDown && event.window != self.panel && event.window != self.chooserPanel && event.window != self.item?.button?.window { self.close() }
+            if event.window != self.item?.button?.window { self.close() }
             return event
         }
     }
-    private func animate(_ changes: () -> Void, completion: (() -> Void)? = nil) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = reducedMotion ? 0 : 0.32
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.8, 0.25, 1)
-            changes()
-        } completionHandler: { completion?() }
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard let model else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command {
+            switch event.charactersIgnoringModifiers {
+            case "r": Task { await model.refreshAll() }
+            case ",": showWindow()
+            default: return false
+            }
+            return true
+        }
+        guard modifiers.isEmpty else { return false }
+        let key: MenuPanelNavigation.Key
+        switch event.keyCode {
+        case 126: key = .up
+        case 125: key = .down
+        case 124: key = .expand
+        case 36, 76: key = .toggle
+        case 123: key = .collapse
+        case 53: key = .escape
+        default: return false
+        }
+        // Work on a copy, so one key press publishes at most one change.
+        var navigation = model.menuNavigation
+        let outcome = navigation.press(key, in: MenuPanelContent(snapshot: model.snapshot).sourceIDs)
+        if navigation != model.menuNavigation { model.menuNavigation = navigation }
+        if outcome == .closePanel { close() }
+        return outcome != .ignored
     }
     private func position() {
         guard let button = item?.button, let window = button.window, let panel, let model else { return }
@@ -153,109 +251,25 @@ private struct MenuPanelRoot<Content: View>: View {
         #if ONBOARDING_PREVIEW
         anchor = previewAnchor ?? anchor; screen = previewScreen ?? screen
         #endif
-        let layout = MenuPanelLayout(anchor: anchor, screen: screen, alignment: model.platform.menuBarAlignment,
-            cards: model.snapshot?.forSurface(.menuBar).providers.count ?? 0,
-            accounts: model.accounts.filter { $0.providerID == "codex" }.count,
-            feedback: model.accountSwitchStage != nil || model.accountSwitchFeedback != nil,
-            choosingAccount: model.menuAccountChooserOpen,
-            largeHero: model.platform.menuBarHeroLarge && model.snapshot?.forSurface(.menuBar).providers.prefix(8).contains { $0.id == model.snapshot?.hero?.id } == true)
-        if model.menuCardViewportHeight != layout.cardHeight { model.menuCardViewportHeight = layout.cardHeight }
-        let frame = layout.main.insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
-        if targetFrame != frame {
-            targetFrame = frame
-            if panel.isVisible && !reducedMotion {
-                animate { panel.animator().setFrame(frame, display: true) }
-            } else { panel.setFrame(frame, display: true) }
-        }
-        if let frame = layout.chooser { showChooser(at: frame) }
-        else { hideChooser() }
-    }
-    private func showChooser(at layoutFrame: NSRect) {
-        guard let model, let panel else { return }
-        let frame = layoutFrame.insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
-        if chooserPanel == nil {
-            let child = makePanel()
-            child.setAccessibilityLabel(AppText.value("Switch Codex Account", model.preferences.effectiveMenuLanguage))
-            child.contentView = MenuPanelHostingView(rootView: MenuPanelRoot(content: AccountChooserSnapshotView(model: model, choose: { [weak self] id in
-                guard let self else { return }
-                model.menuAccountChooserOpen = false
-                #if ONBOARDING_PREVIEW
-                if let previewSwitchAccount = self.previewSwitchAccount { previewSwitchAccount(id); return }
-                #endif
-                if let account = model.accounts.first(where: { $0.id == id }) { model.switchCodexAccount(account) }
-            })))
-            chooserPanel = child
-        }
-        guard let child = chooserPanel else { return }
-        let opening = !child.isVisible || chooserClosing
-        if opening {
-            chooserGeneration += 1; chooserClosing = false
-            child.setFrame(frame.offsetBy(dx: reducedMotion ? 0 : 8, dy: 0), display: true)
-            child.alphaValue = reducedMotion ? 1 : 0
-            panel.addChildWindow(child, ordered: .above)
-            child.makeKeyAndOrderFront(nil)
-            if reducedMotion { child.alphaValue = 1; child.setFrame(frame, display: true) }
-            else { animate { child.animator().alphaValue = 1; child.animator().setFrame(frame, display: true) } }
-        } else if child.frame != frame {
-            if reducedMotion { child.setFrame(frame, display: true) }
-            else { animate { child.animator().setFrame(frame, display: true) } }
-        }
-    }
-    private func hideChooser() {
-        guard let child = chooserPanel, child.isVisible, !chooserClosing else { return }
-        if reducedMotion {
-            chooserGeneration += 1; chooserClosing = false
-            panel?.removeChildWindow(child); child.orderOut(nil)
-            return
-        }
-        chooserClosing = true; chooserGeneration += 1
-        let generation = chooserGeneration
-        animate { child.animator().alphaValue = 0 } completion: { [weak self] in
-            guard let self, self.chooserGeneration == generation else { return }
-            self.panel?.removeChildWindow(child); child.orderOut(nil); self.chooserClosing = false
-        }
+        let frame = MenuPanelLayout.frame(anchor: anchor, screen: screen, alignment: model.platform.menuBarAlignment)
+            .insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
     #if ONBOARDING_PREVIEW
-    func previewWindowTargetAtGap() -> Bool {
-        guard let panel else { return false }
-        let point = NSPoint(x: panel.frame.midX, y: panel.frame.maxY - menuShadowMargin - 372)
-        let target = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
-        print("WindowServer gap target=\(target), menu=\(panel.windowNumber), point=\(point)")
-        return target == panel.windowNumber
+    var previewPanel: NSPanel? { panel }
+    /// The content rectangle in screen coordinates, without shadows or the empty part of the window.
+    var previewContentFrame: NSRect? {
+        guard let panel, panel.isVisible else { return nil }
+        let height = contentHeight
+        return NSRect(x: panel.frame.minX + menuShadowMargin, y: panel.frame.maxY - menuShadowMargin - height,
+                      width: MenuPanelMetrics.outerWidth, height: height)
     }
-    func previewUseTransparentBackground() { panel?.backgroundColor = .clear }
-    var previewFrame: NSRect? { panel?.frame }
-    var previewChooserFrame: NSRect? { chooserPanel?.isVisible == true ? chooserPanel?.frame : nil }
-    func showPreview() { if panel?.isVisible != true { toggle() } }
-    func hidePreview() { close() }
-    func exportPreview(to directory: URL, name: String) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for (suffix, window) in [("cards", panel), ("accounts", chooserPanel)] {
-            guard let window, window.isVisible, let view = window.contentView,
-                  let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
-            view.layoutSubtreeIfNeeded(); view.cacheDisplay(in: view.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])!.write(to: directory.appendingPathComponent("\(name)-\(suffix).png"))
-        }
-    }
-
+    var previewContextMenu: NSMenu { contextMenu() }
+    func previewToggle() { toggle() }
     #endif
     private func close() {
-        chooserGeneration += 1; chooserClosing = false
-        if let chooserPanel { panel?.removeChildWindow(chooserPanel); chooserPanel.orderOut(nil) }
         panel?.orderOut(nil)
-        model?.menuAccountChooserOpen = false
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor); self.outsideMonitor = nil }
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
-    }
-}
-
-private struct AccountChooserSnapshotView: View {
-    @ObservedObject var model: SnapshotController
-    let choose: (UUID) -> Void
-    var body: some View {
-        CodexAccountChooserView(language: model.preferences.effectiveMenuLanguage,
-            options: model.accounts.filter { $0.providerID == "codex" }.map { $0.switchOption(currentIdentity: model.currentCodexIdentity) },
-            disabled: model.signingIn || model.switchingAccountID != nil, choose: choose,
-            dismiss: { model.menuAccountChooserOpen = false })
     }
 }

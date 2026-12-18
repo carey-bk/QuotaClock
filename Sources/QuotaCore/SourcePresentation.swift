@@ -37,6 +37,8 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     public let familyID: String
     public let title: String
     public let nickname: String?
+    /// Shortened sign-in name, when the service has one.
+    public let accountLabel: String?
     public let plan: String?
     /// Signed in on this Mac right now. Nil for sources without saved accounts.
     public let isCurrentLogin: Bool?
@@ -52,7 +54,7 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     public init(_ provider: ProviderQuota, now: Date = Date()) {
         id = provider.id; familyID = provider.baseProviderID
         title = Self.title(provider)
-        nickname = provider.nickname; plan = provider.planName
+        nickname = provider.nickname; accountLabel = provider.accountLabel; plan = provider.planName
         isCurrentLogin = provider.account?.isCurrent
         updatedAt = provider.successfulQuotaUpdate
         let stale = provider.isQuotaStale(at: now)
