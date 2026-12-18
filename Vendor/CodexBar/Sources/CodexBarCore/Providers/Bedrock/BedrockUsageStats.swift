@@ -43,14 +43,9 @@ public struct BedrockUsageSnapshot: Codable, Sendable {
 
 extension BedrockUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        let primary: RateWindow? = if let usedPercent = self.budgetUsedPercent {
-            RateWindow(
-                usedPercent: usedPercent,
-                windowMinutes: nil,
-                resetsAt: Self.endOfCurrentMonth(),
-                resetDescription: "Monthly budget")
-        } else {
-            nil
+        let reset = Self.endOfCurrentMonth()
+        let primary = self.budgetUsedPercent.map {
+            RateWindow(usedPercent: $0, windowMinutes: nil, resetsAt: reset, resetDescription: "Monthly budget")
         }
 
         let cost = ProviderCostSnapshot(
@@ -58,11 +53,10 @@ extension BedrockUsageSnapshot {
             limit: self.monthlyBudget ?? 0,
             currencyCode: "USD",
             period: "Monthly",
-            resetsAt: Self.endOfCurrentMonth(),
+            resetsAt: reset,
             updatedAt: self.updatedAt)
 
-        var loginParts: [String] = []
-        loginParts.append(String(format: "Spend: $%.2f", self.monthlySpend))
+        var loginParts = [String(format: "Spend: $%.2f", self.monthlySpend)]
         if let budget = self.monthlyBudget {
             loginParts.append(String(format: "Budget: $%.2f", budget))
         }
@@ -106,16 +100,23 @@ extension BedrockUsageSnapshot {
     }
 }
 
+final class BedrockCostExplorerCache: Sendable {
+    struct Key: Equatable, Sendable {
+        let accessKeyID: String
+        let region: String
+        let endpoint: String?
+        let start: String
+        let end: String
+    }
+
+    static let shared = BedrockCostExplorerCache()
+    let monthly = ExpiringValueCache<(key: Key, amount: Double, updatedAt: Date)>(ttl: 6 * 60 * 60)
+    let daily = ExpiringValueCache<(key: Key, report: CostUsageDailyReport, updatedAt: Date)>(ttl: 6 * 60 * 60)
+}
+
 enum BedrockUsageFetcher {
     private static let log = CodexBarLog.logger(LogCategories.provider(.bedrock, scope: "usage"))
     private static let requestTimeoutSeconds: TimeInterval = 15
-
-    private struct CostExplorerQuery {
-        let startDate: String
-        let endDate: String
-        let granularity: String
-        let nextPageToken: String?
-    }
 
     static func fetchUsage(
         credentials: BedrockAWSSigner.Credentials,
@@ -123,12 +124,16 @@ enum BedrockUsageFetcher {
         budget: Double?,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = Date(),
-        cloudWatchTransport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws
+        cloudWatchTransport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        cache: BedrockCostExplorerCache? = nil) async throws
         -> BedrockUsageSnapshot
     {
         let spend = try await Self.fetchMonthlyCost(
             credentials: credentials,
-            environment: environment)
+            region: region,
+            environment: environment,
+            now: now,
+            cache: cache)
 
         var activity: BedrockClaudeActivity?
         let cloudWatchOverride = environment[BedrockSettingsReader.cloudWatchAPIURLKey]
@@ -148,119 +153,143 @@ enum BedrockUsageFetcher {
         }
 
         return BedrockUsageSnapshot(
-            monthlySpend: spend,
+            monthlySpend: spend.amount,
             monthlyBudget: budget,
             inputTokens: activity?.inputTokens,
             outputTokens: activity?.outputTokens,
             requestCount: activity?.requestCount,
             region: region,
-            updatedAt: now)
+            updatedAt: spend.updatedAt)
     }
 
     static func fetchDailyReport(
         credentials: BedrockAWSSigner.Credentials,
+        region: String,
         since: Date,
         until: Date,
-        environment: [String: String] = ProcessInfo.processInfo.environment) async throws
-        -> CostUsageDailyReport
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        forceRefresh: Bool = false,
+        cache: BedrockCostExplorerCache? = nil) async throws
+        -> (report: CostUsageDailyReport, updatedAt: Date)
     {
+        try Task.checkCancellation()
         let (startDate, endDate) = Self.dailyRange(since: since, until: until)
-
-        let pages = try await Self.callCostExplorerPages(
-            startDate: startDate,
-            endDate: endDate,
-            granularity: "DAILY",
-            credentials: credentials,
-            environment: environment)
-
-        let entries = try Self.parseDailyResponses(pages)
-        return CostUsageDailyReport(data: entries, summary: nil)
+        let key = BedrockCostExplorerCache.Key(
+            accessKeyID: credentials.accessKeyID,
+            region: region,
+            endpoint: environment[BedrockSettingsReader.apiURLKey],
+            start: startDate,
+            end: endDate)
+        if !forceRefresh, let entry = cache?.daily.load(now: until),
+           entry.key == key, entry.updatedAt <= until
+        {
+            return (entry.report, entry.updatedAt)
+        }
+        let buckets = try await Self.costBuckets(key: key, granularity: "DAILY", credentials: credentials)
+        let entries = CostUsageDailyReport.mergedEntries(from: buckets.compactMap(\.dailyEntry), calendar: .current)
+        let report = CostUsageDailyReport(data: entries, summary: nil)
+        // Retain one parsed report, never raw billing responses or unbounded account history.
+        if let cache, let bytes = try? JSONEncoder().encode(report), bytes.count <= 1_048_576 {
+            cache.daily.store((key, report, until), now: until)
+        }
+        return (report, until)
     }
 
     private static func fetchMonthlyCost(
         credentials: BedrockAWSSigner.Credentials,
-        environment: [String: String]) async throws -> Double
+        region: String,
+        environment: [String: String],
+        now: Date,
+        cache: BedrockCostExplorerCache?) async throws -> (amount: Double, updatedAt: Date)
     {
-        let (startDate, endDate) = Self.currentMonthRange()
-
-        let pages = try await Self.callCostExplorerPages(
-            startDate: startDate,
-            endDate: endDate,
-            granularity: "MONTHLY",
-            credentials: credentials,
-            environment: environment)
-
-        return try Self.parseTotalCost(pages)
+        try Task.checkCancellation()
+        let (startDate, endDate) = Self.currentMonthRange(now: now)
+        let key = BedrockCostExplorerCache.Key(
+            accessKeyID: credentials.accessKeyID,
+            region: region,
+            endpoint: environment[BedrockSettingsReader.apiURLKey],
+            start: startDate,
+            end: endDate)
+        if ProviderInteractionContext.current != .userInitiated,
+           let entry = cache?.monthly.load(now: now), entry.key == key, entry.updatedAt <= now
+        {
+            return (entry.amount, entry.updatedAt)
+        }
+        let buckets = try await Self.costBuckets(key: key, granularity: "MONTHLY", credentials: credentials)
+        // Monthly spend includes adjustments, even for buckets without a start date.
+        let amount = buckets.lazy.flatMap(\.charges).reduce(0.0) { $0 + $1.amount }
+        guard amount.isFinite else { throw BedrockUsageError.parseFailed("Invalid Cost Explorer response") }
+        cache?.monthly.store((key, amount, now), now: now)
+        return (amount, now)
     }
 
-    private static func callCostExplorerPages(
-        startDate: String,
-        endDate: String,
+    private static func costBuckets(
+        key: BedrockCostExplorerCache.Key,
         granularity: String,
-        credentials: BedrockAWSSigner.Credentials,
-        environment: [String: String]) async throws -> [Data]
+        credentials: BedrockAWSSigner.Credentials) async throws -> [CostBucket]
     {
-        var pages: [Data] = []
+        var buckets: [CostBucket] = []
+        var missingResults = false
         var nextPageToken: String?
         var seenPageTokens: Set<String> = []
-
         repeat {
-            let page = try await Self.callCostExplorerPage(
-                query: CostExplorerQuery(
-                    startDate: startDate,
-                    endDate: endDate,
-                    granularity: granularity,
-                    nextPageToken: nextPageToken),
-                credentials: credentials,
-                environment: environment)
-            pages.append(page)
-            nextPageToken = try Self.nextPageToken(from: page)
+            let data = try await Self.callCostExplorerPage(
+                key: key, granularity: granularity, nextPageToken: nextPageToken, credentials: credentials)
+            guard let page = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw BedrockUsageError.parseFailed("Invalid Cost Explorer response")
+            }
+            nextPageToken = SettingsValue.cleaned(page["NextPageToken"] as? String)
             if let nextPageToken, !seenPageTokens.insert(nextPageToken).inserted {
                 throw BedrockUsageError.parseFailed("Cost Explorer returned repeated NextPageToken")
             }
+            // Pagination and transport errors take precedence over missing results.
+            if let results = page["ResultsByTime"] as? [[String: Any]] {
+                buckets.append(contentsOf: results.map(CostBucket.init))
+            } else {
+                missingResults = true
+            }
         } while nextPageToken != nil
-
-        return pages
+        guard !missingResults else {
+            throw BedrockUsageError.parseFailed("Missing ResultsByTime in Cost Explorer response")
+        }
+        return buckets
     }
 
     private static func callCostExplorerPage(
-        query: CostExplorerQuery,
-        credentials: BedrockAWSSigner.Credentials,
-        environment: [String: String]) async throws -> Data
+        key: BedrockCostExplorerCache.Key,
+        granularity: String,
+        nextPageToken: String?,
+        credentials: BedrockAWSSigner.Credentials) async throws -> Data
     {
         let ceRegion = "us-east-1"
-        let baseURL: URL = if environment[BedrockSettingsReader.apiURLKey] != nil {
-            if let override = SettingsValue.cleaned(environment[BedrockSettingsReader.apiURLKey]),
-               let url = ProviderEndpointOverrideValidator().validatedURLAllowingLoopbackHTTP(override)
-            {
-                url
-            } else {
-                throw BedrockUsageError.parseFailed("invalid endpoint override")
-            }
+        let baseURL: URL
+        if let endpoint = key.endpoint {
+            guard let override = SettingsValue.cleaned(endpoint),
+                  let url = ProviderEndpointOverrideValidator().validatedURLAllowingLoopbackHTTP(override)
+            else { throw BedrockUsageError.parseFailed("invalid endpoint override") }
+            baseURL = url
         } else {
-            URL(string: "https://ce.\(ceRegion).amazonaws.com")!
+            baseURL = URL(string: "https://ce.\(ceRegion).amazonaws.com")!
         }
 
         var requestBody: [String: Any] = [
             "TimePeriod": [
-                "Start": query.startDate,
-                "End": query.endDate,
+                "Start": key.start,
+                "End": key.end,
             ],
-            "Granularity": query.granularity,
+            "Granularity": granularity,
             "Metrics": ["UnblendedCost"],
             "GroupBy": [
                 ["Type": "DIMENSION", "Key": "SERVICE"],
             ],
         ]
-        if let nextPageToken = query.nextPageToken {
+        if let nextPageToken {
             requestBody["NextPageToken"] = nextPageToken
         }
 
-        let bodyData = try JSONSerialization.data(withJSONObject: requestBody)
-
         var request = URLRequest(url: baseURL)
         request.httpMethod = "POST"
-        request.httpBody = bodyData
+        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
         request.setValue("application/x-amz-json-1.1", forHTTPHeaderField: "Content-Type")
         request.setValue(
             "AWSInsightsIndexService.GetCostAndUsage",
@@ -276,8 +305,7 @@ enum BedrockUsageFetcher {
         let response = try await ProviderHTTPClient.shared.response(for: request)
         guard response.statusCode == 200 else {
             if Self.isDataUnavailableResponse(statusCode: response.statusCode, data: response.data) {
-                Self.log.info("AWS Cost Explorer data unavailable, assuming zero usage.")
-                return Data(#"{"ResultsByTime":[]}"#.utf8)
+                throw ProviderFetchClassifiedError(kind: .providerUnavailable, message: "Spend unavailable")
             }
             let summary = Self.sanitizedResponseBody(response.data)
             Self.log.error("AWS Cost Explorer returned \(response.statusCode): \(summary)")
@@ -287,117 +315,37 @@ enum BedrockUsageFetcher {
         return response.data
     }
 
-    private static func nextPageToken(from data: Data) throws -> String? {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw BedrockUsageError.parseFailed("Invalid Cost Explorer response")
-        }
-        return SettingsValue.cleaned(json["NextPageToken"] as? String)
-    }
+    private struct CostBucket {
+        let date: String?
+        let charges: [(service: String, amount: Double)]
 
-    private static func parseTotalCost(_ pages: [Data]) throws -> Double {
-        var total = 0.0
-        for page in pages {
-            total += try Self.parseTotalCost(page)
-        }
-        return total
-    }
-
-    private static func parseTotalCost(_ data: Data) throws -> Double {
-        var total = 0.0
-        for (_, cost, _) in try Self.parseGroupedResults(data) {
-            total += cost
-        }
-        return total
-    }
-
-    private static func parseDailyResponses(_ pages: [Data]) throws -> [CostUsageDailyReport.Entry] {
-        let reports = try pages.map { page in
-            try CostUsageDailyReport(data: Self.parseDailyResponse(page), summary: nil)
-        }
-        return CostUsageDailyReport.merged(reports).data
-    }
-
-    private static func parseDailyResponse(_ data: Data) throws -> [CostUsageDailyReport.Entry] {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let results = json["ResultsByTime"] as? [[String: Any]]
-        else {
-            throw BedrockUsageError.parseFailed("Missing ResultsByTime in Cost Explorer response")
-        }
-
-        var entries: [CostUsageDailyReport.Entry] = []
-        for result in results {
-            guard let timePeriod = result["TimePeriod"] as? [String: String],
-                  let dateStr = timePeriod["Start"]
-            else { continue }
-
-            var dayCost = 0.0
-            var breakdowns: [CostUsageDailyReport.ModelBreakdown] = []
-
-            if let groups = result["Groups"] as? [[String: Any]] {
-                for group in groups {
-                    guard let keys = group["Keys"] as? [String],
-                          let serviceName = keys.first,
-                          serviceName.localizedCaseInsensitiveContains("Bedrock")
-                    else { continue }
-
-                    if let metrics = group["Metrics"] as? [String: Any],
-                       let unblended = metrics["UnblendedCost"] as? [String: Any],
-                       let amountStr = unblended["Amount"] as? String,
-                       let amount = Double(amountStr),
-                       amount > 0
-                    {
-                        dayCost += amount
-                        breakdowns.append(CostUsageDailyReport.ModelBreakdown(
-                            modelName: serviceName,
-                            costUSD: amount))
-                    }
-                }
+        init(_ result: [String: Any]) {
+            self.date = (result["TimePeriod"] as? [String: String])?["Start"]
+            let groups = result["Groups"] as? [[String: Any]] ?? []
+            self.charges = groups.compactMap { group in
+                guard let service = (group["Keys"] as? [String])?.first,
+                      service.localizedCaseInsensitiveContains("Bedrock"),
+                      let metrics = group["Metrics"] as? [String: Any],
+                      let cost = metrics["UnblendedCost"] as? [String: Any],
+                      let raw = cost["Amount"] as? String, let amount = Double(raw)
+                else { return nil }
+                return (service, amount)
             }
+        }
 
-            guard dayCost > 0 else { continue }
-
-            entries.append(CostUsageDailyReport.Entry(
-                date: dateStr,
+        var dailyEntry: CostUsageDailyReport.Entry? {
+            guard let date else { return nil }
+            let measured = self.charges.filter { $0.amount >= 0 }
+            guard !measured.isEmpty else { return nil }
+            return .init(
+                date: date,
                 inputTokens: nil,
                 outputTokens: nil,
                 totalTokens: nil,
-                costUSD: dayCost,
-                modelsUsed: breakdowns.map(\.modelName),
-                modelBreakdowns: breakdowns.isEmpty ? nil : breakdowns))
+                costUSD: measured.reduce(0.0) { $0 + $1.amount },
+                modelsUsed: measured.map(\.service),
+                modelBreakdowns: measured.map { .init(modelName: $0.service, costUSD: $0.amount) })
         }
-
-        return entries
-    }
-
-    private static func parseGroupedResults(_ data: Data) throws
-        -> [(service: String, cost: Double, date: String)]
-    {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let results = json["ResultsByTime"] as? [[String: Any]]
-        else {
-            throw BedrockUsageError.parseFailed("Missing ResultsByTime in Cost Explorer response")
-        }
-
-        var items: [(service: String, cost: Double, date: String)] = []
-        for result in results {
-            let dateStr = (result["TimePeriod"] as? [String: String])?["Start"] ?? ""
-            guard let groups = result["Groups"] as? [[String: Any]] else { continue }
-            for group in groups {
-                guard let keys = group["Keys"] as? [String],
-                      let serviceName = keys.first,
-                      serviceName.localizedCaseInsensitiveContains("Bedrock")
-                else { continue }
-
-                if let metrics = group["Metrics"] as? [String: Any],
-                   let unblended = metrics["UnblendedCost"] as? [String: Any],
-                   let amountStr = unblended["Amount"] as? String,
-                   let amount = Double(amountStr)
-                {
-                    items.append((serviceName, amount, dateStr))
-                }
-            }
-        }
-        return items
     }
 
     private static func dateFormatter() -> DateFormatter {
@@ -458,8 +406,7 @@ enum BedrockUsageFetcher {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         if trimmed.count > 240 {
-            let index = trimmed.index(trimmed.startIndex, offsetBy: 240)
-            return "\(trimmed[..<index])... [truncated]"
+            return "\(trimmed.prefix(240))... [truncated]"
         }
 
         return trimmed

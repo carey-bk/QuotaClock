@@ -14,7 +14,7 @@ import json,re,sys
 from pathlib import Path
 rows=json.loads(Path(sys.argv[1]).read_text())
 ids=re.findall(r'\.init\(id: "([^"]+)"',Path('Sources/QuotaCore/ProviderEngineCatalog.swift').read_text())
-assert len(rows)==len(ids)==100
+assert len(rows)==len(ids)
 assert {r['provider'] for r in rows}==set(ids)
-print('Bundled engine: both architectures; 100 provider IDs match; isolated no-network registry probe passed.')
+print(f'Bundled engine: both architectures; {len(ids)} provider IDs match; isolated no-network registry probe passed.')
 PY

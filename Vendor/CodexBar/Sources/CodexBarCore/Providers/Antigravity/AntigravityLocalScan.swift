@@ -17,7 +17,10 @@ extension AntigravityLocalReader {
             AntigravityOfflineStore.geminiHomeDirectories(
                 home: self.home, env: self.environment, additionalProfileHomes: self.additionalProfileHomes)
                 .flatMap { home in
-                    ["antigravity-cli/conversations", "antigravity", "antigravity/conversations"].map {
+                    [
+                        "antigravity-cli/conversations", "antigravity", "antigravity/conversations",
+                        "antigravity-acp/conversations",
+                    ].map {
                         home.appendingPathComponent($0, isDirectory: true)
                     }
                 }
@@ -29,20 +32,31 @@ extension AntigravityLocalReader {
                 ?? self.home.appendingPathComponent(".config/tokscale", isDirectory: true)
             return config.appendingPathComponent("antigravity-cache/sessions", isDirectory: true)
         }
+
+        var scanCacheURL: URL {
+            #if os(macOS)
+            let directory = "Library/Caches"
+            #else
+            let directory = ".cache"
+            #endif
+            return self.home.appendingPathComponent(directory)
+                .appendingPathComponent("CodexBar/cost-usage/antigravity-v1.json")
+                .standardizedFileURL.resolvingSymlinksInPath()
+        }
     }
 
-    struct Limits: Sendable {
+    struct Limits: Sendable, Codable, Equatable {
         var databases = 500
         var directoryEntries = 10000
         var rowsPerDatabase = 10000
-        var rows = 50000
+        var rows = 100_000
         var blobBytes = 16 * 1024 * 1024
         var databaseBytes = 64 * 1024 * 1024
-        var bytes = 128 * 1024 * 1024
+        var bytes = 512 * 1024 * 1024
         var schemaEntries = 128
         var schemaColumns = 64
         var schemaBytes = 64 * 1024
-        var duration: TimeInterval = 5
+        var duration: TimeInterval = 30
     }
 
     struct Statistics: Sendable {
@@ -166,7 +180,8 @@ extension AntigravityLocalReader {
                     throw ScanFailure.exhausted
                 }
                 guard !url.lastPathComponent.hasPrefix("."), url.pathExtension.lowercased() == suffix else { continue }
-                guard result.paths.count < budget.limits.databases else {
+                // SQLite limits bound new reads, not the lifetime inventory of cached conversations.
+                guard suffix == "db" || result.paths.count < budget.limits.databases else {
                     throw ScanFailure.exhausted
                 }
                 do {

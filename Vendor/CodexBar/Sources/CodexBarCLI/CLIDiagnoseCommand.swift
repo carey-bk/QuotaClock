@@ -7,8 +7,7 @@ extension CodexBarCLI {
         let output = CLIOutputPreferences.from(values: values)
         let config = Self.loadConfig(output: output)
 
-        let format = Self.decodeFormat(from: values)
-        guard format == .json else {
+        guard output.format == .json else {
             Self.exit(
                 code: .failure,
                 message: "Error: only JSON format is supported for diagnose",
@@ -16,21 +15,7 @@ extension CodexBarCLI {
                 kind: .args)
         }
 
-        let providerSelection: ProviderSelection
-        if let rawProvider = values.options["provider"]?.last {
-            guard let parsed = ProviderSelection(argument: rawProvider) else {
-                Self.exit(
-                    code: .failure,
-                    message: "Error: unknown provider '\(rawProvider)'",
-                    output: output,
-                    kind: .args)
-            }
-            providerSelection = parsed
-        } else {
-            providerSelection = Self.providerSelection(
-                rawOverride: nil,
-                enabled: config.enabledProviders().compactMap(\.firstPartyProvider))
-        }
+        let providerSelection = Self.decodeProvider(from: values, config: config, output: output)
 
         let providers = providerSelection.asList
         let pretty = values.flags.contains("pretty")
@@ -175,22 +160,3 @@ extension CodexBarCLI {
             settings: settings)
     }
 }
-
-#if DEBUG
-extension CodexBarCLI {
-    static func _diagnosticAuthSummaryForTesting(
-        provider: UsageProvider,
-        account: ProviderTokenAccount?,
-        config: ProviderConfig?,
-        environment: [String: String],
-        settings: ProviderSettingsSnapshot?) -> ProviderDiagnosticAuthSummary
-    {
-        self.diagnosticAuthSummary(
-            provider: provider,
-            account: account,
-            config: config,
-            environment: environment,
-            settings: settings)
-    }
-}
-#endif

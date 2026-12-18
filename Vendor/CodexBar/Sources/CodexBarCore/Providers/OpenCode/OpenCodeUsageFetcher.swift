@@ -25,24 +25,7 @@ public enum OpenCodeUsageError: LocalizedError {
 
 public struct OpenCodeUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger(LogCategories.provider(.opencode, scope: "usage"))
-    private static let baseURL = URL(string: "https://opencode.ai")!
-    private static let serverURL = URL(string: "https://opencode.ai/_server")!
-    private static let workspacesServerID = "def39973159c7f0483d8793a822b8dbb10d067e12c65455fcb4608459ba0234f"
     private static let subscriptionServerID = "7abeebee372f304e050aaaf92be863f4a86490e382f8c79db68fd94040d691b4"
-    /// Customer/billing server function, the same one `OpenCodeGoUsageFetcher` reads the Zen
-    /// balance from. It carries the monthly spend fields pay-as-you-go workspaces bill against.
-    private static let billingServerID = "c83b78a614689c38ebee981f9b39a8b377716db85c1fd7dbab604adc02d3313d"
-    private static let userAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-
-    private struct ServerRequest {
-        let serverID: String
-        let args: [Any]?
-        let method: String
-        let referer: URL
-    }
-
     public static func fetchUsage(
         cookieHeader: String,
         timeout: TimeInterval,
@@ -149,19 +132,16 @@ extension OpenCodeUsageFetcher {
         now: Date,
         transport: any ProviderHTTPTransport) async throws -> OpenCodeUsageSnapshot?
     {
-        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)") ?? self.baseURL
+        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)") ?? OpenCodeServerRequest.baseURL
         let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.billingServerID,
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.billingServerID,
                 args: [workspaceID],
                 method: "GET",
                 referer: referer),
             cookieHeader: cookieHeader,
             timeout: timeout,
             transport: transport)
-        if OpenCodeWebParsing.looksSignedOut(text: text) {
-            throw OpenCodeUsageError.invalidCredentials
-        }
         guard let billing = OpenCodeZenBillingParser.parse(text: text) else {
             Self.log.error("OpenCode billing payload did not contain monthly usage fields.")
             return nil
@@ -171,7 +151,7 @@ extension OpenCodeUsageFetcher {
             return nil
         }
         Self.log.info(
-            "OpenCode billing usage resolved (subscription \(billing.hasSubscription ? "present" : "null"), " +
+            "OpenCode billing usage resolved (subscription null, " +
                 "limit \(billing.monthlyLimitUSD == nil ? "unset" : "set")).")
         return .payAsYouGo(
             OpenCodeUsageSnapshot.PayAsYouGoUsage(
@@ -186,47 +166,16 @@ extension OpenCodeUsageFetcher {
         timeout: TimeInterval,
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.workspacesServerID,
-                args: nil,
-                method: "GET",
-                referer: self.baseURL),
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
-        if OpenCodeWebParsing.looksSignedOut(text: text) {
-            throw OpenCodeUsageError.invalidCredentials
-        }
-        var ids = OpenCodeWebParsing.parseWorkspaceIDs(text: text)
-        if ids.isEmpty {
-            ids = OpenCodeWebParsing.parseWorkspaceIDsFromJSON(text: text)
-        }
-        if ids.isEmpty {
-            Self.log.error("OpenCode workspace ids missing after GET; retrying with POST.")
-            let fallback = try await self.fetchServerText(
-                request: ServerRequest(
-                    serverID: self.workspacesServerID,
-                    args: [],
-                    method: "POST",
-                    referer: self.baseURL),
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                transport: transport)
-            if OpenCodeWebParsing.looksSignedOut(text: fallback) {
-                throw OpenCodeUsageError.invalidCredentials
+        try await OpenCodeServerRequest.legacyWorkspaceID { request in
+            if request.method == "POST" {
+                Self.log.error("OpenCode workspace ids missing after GET; retrying with POST.")
             }
-            ids = OpenCodeWebParsing.parseWorkspaceIDs(text: fallback)
-            if ids.isEmpty {
-                ids = OpenCodeWebParsing.parseWorkspaceIDsFromJSON(text: fallback)
-            }
-            if ids.isEmpty {
-                self.logParseSummary(text: fallback)
-                throw OpenCodeUsageError.parseFailed("Missing workspace id.")
-            }
-            return ids[0]
+            return try await self.fetchServerText(
+                request: request, cookieHeader: cookieHeader, timeout: timeout, transport: transport)
+        } missing: { text in
+            self.logParseSummary(text: text)
+            return OpenCodeUsageError.parseFailed("Missing workspace id.")
         }
-        return ids[0]
     }
 
     private static func fetchSubscriptionInfo(
@@ -235,41 +184,29 @@ extension OpenCodeUsageFetcher {
         timeout: TimeInterval,
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)/billing") ?? self.baseURL
-        let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.subscriptionServerID,
-                args: [workspaceID],
-                method: "GET",
-                referer: referer),
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            transport: transport)
-        if OpenCodeWebParsing.looksSignedOut(text: text) {
-            throw OpenCodeUsageError.invalidCredentials
+        let referer = URL(string: "https://opencode.ai/workspace/\(workspaceID)/billing") ?? OpenCodeServerRequest
+            .baseURL
+        func fetch(_ method: String) async throws -> String {
+            try await self.fetchServerText(
+                request: OpenCodeServerRequest(
+                    serverID: self.subscriptionServerID,
+                    args: [workspaceID],
+                    method: method,
+                    referer: referer),
+                cookieHeader: cookieHeader,
+                timeout: timeout,
+                transport: transport)
         }
+        let text = try await fetch("GET")
         if self.isExplicitNullPayload(text: text) {
             Self.log.warning("OpenCode subscription GET returned null; skipping POST fallback.")
             throw self.missingSubscriptionDataError(workspaceID: workspaceID)
         }
         if self.parseSubscriptionJSON(text: text, now: Date()) == nil,
-           OpenCodeWebParsing.extractDouble(
-               pattern: #"rollingUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-               text: text) == nil
+           OpenCodeWebParsing.legacyPercent("rollingUsage", in: text) == nil
         {
             Self.log.error("OpenCode subscription payload missing after GET; retrying with POST.")
-            let fallback = try await self.fetchServerText(
-                request: ServerRequest(
-                    serverID: self.subscriptionServerID,
-                    args: [workspaceID],
-                    method: "POST",
-                    referer: referer),
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                transport: transport)
-            if OpenCodeWebParsing.looksSignedOut(text: fallback) {
-                throw OpenCodeUsageError.invalidCredentials
-            }
+            let fallback = try await fetch("POST")
             if self.isExplicitNullPayload(text: fallback) {
                 Self.log.warning("OpenCode subscription POST returned null.")
                 throw self.missingSubscriptionDataError(workspaceID: workspaceID)
@@ -287,13 +224,9 @@ extension OpenCodeUsageFetcher {
         // A server function that resolves to null answers with the seeded payload
         // `…["server-fn:<uuid>"]=[],null)`. Treating it as a null payload avoids a POST retry that
         // opencode.ai answers with HTTP 500 for workspaces without a subscription.
-        if trimmed.range(
+        return trimmed.range(
             of: #"\]\s*=\s*\[\s*\]\s*,\s*null\s*\)\s*$"#,
             options: .regularExpression) != nil
-        {
-            return true
-        }
-        return false
     }
 
     private static func missingSubscriptionDataError(workspaceID: String) -> OpenCodeUsageError {
@@ -303,40 +236,18 @@ extension OpenCodeUsageFetcher {
     }
 
     private static func fetchServerText(
-        request serverRequest: ServerRequest,
+        request serverRequest: OpenCodeServerRequest,
         cookieHeader: String,
         timeout: TimeInterval,
         transport: any ProviderHTTPTransport) async throws -> String
     {
-        let url = self.serverRequestURL(
-            serverID: serverRequest.serverID,
-            args: serverRequest.args,
-            method: serverRequest.method)
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = serverRequest.method
-        urlRequest.timeoutInterval = timeout
-        urlRequest.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        urlRequest.setValue(serverRequest.serverID, forHTTPHeaderField: "X-Server-Id")
-        urlRequest.setValue("server-fn:\(UUID().uuidString)", forHTTPHeaderField: "X-Server-Instance")
-        urlRequest.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
-        urlRequest.setValue(self.baseURL.absoluteString, forHTTPHeaderField: "Origin")
-        urlRequest.setValue(serverRequest.referer.absoluteString, forHTTPHeaderField: "Referer")
-        urlRequest.setValue("text/javascript, application/json;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
-        if serverRequest.method.uppercased() != "GET",
-           let args = serverRequest.args
-        {
-            let body = try JSONSerialization.data(withJSONObject: args, options: [])
-            urlRequest.httpBody = body
-            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
+        let urlRequest = try serverRequest.urlRequest(cookieHeader: cookieHeader, timeout: timeout)
 
         let response: ProviderHTTPResponse
         do {
             response = try await transport.response(for: urlRequest)
         } catch let error as URLError where error.code == .badServerResponse {
             throw OpenCodeUsageError.networkError("Invalid response")
-        } catch {
-            throw error
         }
 
         guard response.statusCode == 200 else {
@@ -344,10 +255,9 @@ extension OpenCodeUsageFetcher {
             let contentType = response.response.value(forHTTPHeaderField: "Content-Type") ?? "unknown"
             Self.log
                 .error("OpenCode returned \(response.statusCode) (type=\(contentType) length=\(response.data.count))")
-            if OpenCodeWebParsing.looksSignedOut(text: bodyText) {
-                throw OpenCodeUsageError.invalidCredentials
-            }
-            if response.statusCode == 401 || response.statusCode == 403 {
+            if OpenCodeWebParsing.looksSignedOut(text: bodyText) || response.statusCode == 401 || response
+                .statusCode == 403
+            {
                 throw OpenCodeUsageError.invalidCredentials
             }
             if let message = OpenCodeWebParsing.extractServerErrorMessage(from: bodyText) {
@@ -359,6 +269,9 @@ extension OpenCodeUsageFetcher {
         guard let text = String(data: response.data, encoding: .utf8) else {
             throw OpenCodeUsageError.parseFailed("Response was not UTF-8.")
         }
+        if OpenCodeWebParsing.looksSignedOut(text: text) {
+            throw OpenCodeUsageError.invalidCredentials
+        }
         return text
     }
 }
@@ -369,18 +282,10 @@ extension OpenCodeUsageFetcher {
             return snapshot
         }
 
-        guard let rollingPercent = OpenCodeWebParsing.extractDouble(
-            pattern: #"rollingUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-            text: text),
-            let rollingReset = OpenCodeWebParsing.extractInt(
-                pattern: #"rollingUsage[^}]*?resetInSec\s*:\s*([0-9]+)"#,
-                text: text),
-            let weeklyPercent = OpenCodeWebParsing.extractDouble(
-                pattern: #"weeklyUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-                text: text),
-            let weeklyReset = OpenCodeWebParsing.extractInt(
-                pattern: #"weeklyUsage[^}]*?resetInSec\s*:\s*([0-9]+)"#,
-                text: text)
+        guard let rollingPercent = OpenCodeWebParsing.legacyPercent("rollingUsage", in: text),
+              let rollingReset = OpenCodeWebParsing.legacyReset("rollingUsage", in: text),
+              let weeklyPercent = OpenCodeWebParsing.legacyPercent("weeklyUsage", in: text),
+              let weeklyReset = OpenCodeWebParsing.legacyReset("weeklyUsage", in: text)
         else {
             self.logParseSummary(text: text)
             throw OpenCodeUsageError.parseFailed("Missing usage fields.")
@@ -399,23 +304,6 @@ extension OpenCodeUsageFetcher {
             .parseSubscriptionJSON(text: text, now: now)
         else { return nil }
         return OpenCodeUsageSnapshot(quota: quota)
-    }
-
-    private static func serverRequestURL(serverID: String, args: [Any]?, method: String) -> URL {
-        guard method.uppercased() == "GET" else {
-            return self.serverURL
-        }
-
-        var components = URLComponents(url: self.serverURL, resolvingAgainstBaseURL: false)
-        var queryItems = [URLQueryItem(name: "id", value: serverID)]
-        if let args, !args.isEmpty,
-           let data = try? JSONSerialization.data(withJSONObject: args, options: []),
-           let encodedArgs = String(data: data, encoding: .utf8)
-        {
-            queryItems.append(URLQueryItem(name: "args", value: encodedArgs))
-        }
-        components?.queryItems = queryItems
-        return components?.url ?? self.serverURL
     }
 
     private static func logParseSummary(text: String) {
@@ -459,5 +347,46 @@ extension OpenCodeUsageFetcher {
         case is Int, is Double, is NSNumber: return "number"
         default: return "value"
         }
+    }
+}
+
+extension OpenCodeServerRequest {
+    static func legacyWorkspaceID(
+        fetch: (OpenCodeServerRequest) async throws -> String,
+        missing: (String) -> any Error) async throws -> String
+    {
+        func firstID(_ text: String) -> String? {
+            OpenCodeWebParsing.parseWorkspaceIDs(text: text).first
+                ?? OpenCodeWebParsing.parseWorkspaceIDsFromJSON(text: text).first
+        }
+        let text = try await fetch(Self(
+            serverID: self.workspacesServerID,
+            args: nil,
+            method: "GET",
+            referer: self.baseURL))
+        if let id = firstID(text) { return id }
+        let fallback = try await fetch(Self(
+            serverID: self.workspacesServerID,
+            args: [],
+            method: "POST",
+            referer: self.baseURL))
+        guard let id = firstID(fallback) else { throw missing(fallback) }
+        return id
+    }
+}
+
+extension OpenCodeWebParsing {
+    static func legacyPercent(_ window: String, in text: String) -> Double? {
+        self.extractDouble(pattern: #"\#(window)[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#, text: text)
+    }
+
+    static func legacyReset(_ window: String, in text: String) -> Int? {
+        self.extractInt(pattern: #"\#(window)[^}]*?resetInSec\s*:\s*([0-9]+)"#, text: text)
+    }
+
+    static func isNullConsoleStatus(_ text: String) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
+        else { return false }
+        return object is NSNull || (object as? [String: Any])?["access"] is NSNull
     }
 }

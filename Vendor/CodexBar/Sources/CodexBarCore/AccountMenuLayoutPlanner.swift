@@ -60,6 +60,7 @@ public enum AccountMenuLayoutPlanner {
         case compact(CompactRow)
         /// Healthy accounts folded behind one summary row; `count` is how many are hidden.
         case collapsedHealthy(count: Int)
+        case collapseHealthy
     }
 
     public struct Plan: Equatable, Sendable {
@@ -100,7 +101,9 @@ public enum AccountMenuLayoutPlanner {
                 rows.append(.compact(row))
             }
         }
-        if !collapsedIDs.isEmpty {
+        if healthyTailExpanded {
+            rows.append(.collapseHealthy)
+        } else if !collapsedIDs.isEmpty {
             rows.append(.collapsedHealthy(count: collapsedIDs.count))
         }
         return Plan(rows: rows, usesCompactLayout: true)
@@ -190,7 +193,8 @@ public enum AccountMenuLayoutPlanner {
         if let primary = snapshot.primary, !primary.isSyntheticPlaceholder {
             windows.append(WindowDetail(
                 metricID: "primary",
-                label: metadata?.sessionLabel ?? "Session",
+                label: (account.provider == .cursor ? CursorProviderDescriptor.primaryLabel(snapshot: snapshot) : nil)
+                    ?? metadata?.sessionLabel ?? "Session",
                 window: primary,
                 resetPresentation: self.primaryResetPresentation(for: account, window: primary)))
         }

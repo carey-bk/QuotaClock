@@ -22,99 +22,26 @@ enum CodexPATUsageFetcher {
     static func fetchUsage(
         credentials: CodexPATCredentials,
         cliVersion: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment) async throws -> CodexPATUsageFetch
-    {
-        try await self.fetchUsage(
-            credentials: credentials,
-            cliVersion: cliVersion,
-            env: env,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    static func fetchUsage(
-        credentials: CodexPATCredentials,
-        cliVersion: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
-        session transport: any ProviderHTTPTransport) async throws -> CodexPATUsageFetch
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexPATUsageFetch
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         let userAgent = CodexCLIUserAgent.make(cliVersion: cliVersion)
-        let whoami = try await self.fetchWhoami(
-            token: credentials.token,
-            userAgent: userAgent,
-            session: transport)
-        // PAT identity comes from the token's whoami payload. A stale managed-workspace
-        // ChatGPT-Account-Id would query the wrong account after CODEX_HOME fail-closes.
-        let usage = try await self.fetchUsage(
-            token: credentials.token,
-            accountId: Self.firstNonEmpty(whoami.accountId),
-            userAgent: userAgent,
-            env: env,
-            session: transport)
+        func request(_ url: URL, accountId: String? = nil) -> URLRequest {
+            var request = CodexOAuthUsageFetcher.request(
+                url: url, accessToken: credentials.token, accountId: accountId, timeout: 30, userAgent: userAgent)
+            request.setValue(CodexCLIUserAgent.originator, forHTTPHeaderField: "originator")
+            return request
+        }
+
+        // Only whoami can supply the PAT workspace. A managed OAuth selection may belong to another account.
+        let response: WhoamiResponse = try await CodexAuthenticatedHTTPTransport.decode(
+            request: request(Self.whoamiURL), transport: transport)
+        let whoami = response.model
+        let usage: CodexUsageResponse = try await CodexAuthenticatedHTTPTransport.decode(
+            request: request(CodexOAuthUsageFetcher.resolveUsageURL(env: env), accountId: whoami.accountId),
+            transport: transport)
         return CodexPATUsageFetch(usage: usage, whoami: whoami)
-    }
-
-    private static func fetchWhoami(
-        token: String,
-        userAgent: String,
-        session transport: any ProviderHTTPTransport) async throws -> CodexPATWhoami
-    {
-        var request = URLRequest(
-            url: Self.whoamiURL,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 30)
-        request.httpMethod = "GET"
-        Self.applyPATHeaders(to: &request, token: token, userAgent: userAgent)
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(WhoamiResponse.self, from: data).model
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
-    }
-
-    private static func fetchUsage(
-        token: String,
-        accountId: String?,
-        userAgent: String,
-        env: [String: String],
-        session transport: any ProviderHTTPTransport) async throws -> CodexUsageResponse
-    {
-        var request = URLRequest(
-            url: CodexOAuthUsageFetcher.chatGPTUsageURL(env: env),
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 30)
-        request.httpMethod = "GET"
-        Self.applyPATHeaders(to: &request, token: token, userAgent: userAgent)
-        if let accountId, !accountId.isEmpty {
-            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-        }
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
-    }
-
-    private static func applyPATHeaders(
-        to request: inout URLRequest, token: String, userAgent: String)
-    {
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(CodexCLIUserAgent.originator, forHTTPHeaderField: "originator")
-    }
-
-    private static func firstNonEmpty(_ candidates: String?...) -> String? {
-        for candidate in candidates {
-            let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let trimmed, !trimmed.isEmpty {
-                return trimmed
-            }
-        }
-        return nil
     }
 
     private struct WhoamiResponse: Decodable {
@@ -141,15 +68,3 @@ enum CodexPATUsageFetcher {
         }
     }
 }
-
-#if DEBUG
-extension CodexPATUsageFetcher {
-    static func _userAgentForTesting(cliVersion: String?) -> String {
-        CodexCLIUserAgent.make(cliVersion: cliVersion)
-    }
-
-    static func _normalizedCLIVersionForTesting(_ versionString: String?) -> String? {
-        CodexCLIUserAgent.normalizedCLIVersion(versionString)
-    }
-}
-#endif

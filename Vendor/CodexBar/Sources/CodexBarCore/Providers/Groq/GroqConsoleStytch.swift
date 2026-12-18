@@ -36,11 +36,9 @@ enum GroqConsoleStytch {
         let token = sessionToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw GroqConsoleError.missingSession }
 
-        let publicToken = environment[self.publicTokenEnvironmentKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? self.defaultPublicToken
-        let base = environment[self.baseURLEnvironmentKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? self.defaultBaseURL
-
+        let publicToken = GroqConsoleSession.trimmed(environment[self.publicTokenEnvironmentKey]) ?? self
+            .defaultPublicToken
+        let base = GroqConsoleSession.trimmed(environment[self.baseURLEnvironmentKey]) ?? self.defaultBaseURL
         guard let url = URL(string: base + "/sdk/v1/b2b/sessions/authenticate") else {
             throw GroqConsoleError.invalidSession("invalid Stytch URL")
         }
@@ -69,12 +67,24 @@ enum GroqConsoleStytch {
             throw GroqConsoleError.apiError("Stytch HTTP \(response.statusCode): \(summary)")
         }
 
-        guard let jwt = (try? JSONDecoder().decode(AuthenticateResponse.self, from: response.data))?
-            .data?.sessionJWT?.trimmingCharacters(in: .whitespacesAndNewlines), !jwt.isEmpty
-        else {
+        guard let jwt = self.sessionJWT(from: response, url: url) else {
             throw GroqConsoleError.parseFailed("Stytch response missing session_jwt")
         }
         return jwt
+    }
+
+    /// Stytch now returns an empty `session_jwt` in the body and delivers the
+    /// JWT only as a `stytch_session_jwt` Set-Cookie, so fall back to that.
+    static func sessionJWT(from response: ProviderHTTPResponse, url: URL) -> String? {
+        let body = try? JSONDecoder().decode(AuthenticateResponse.self, from: response.data)
+        if let jwt = GroqConsoleSession.trimmed(body?.data?.sessionJWT) { return jwt }
+
+        let headers = response.response.allHeaderFields.reduce(into: [String: String]()) { result, field in
+            if let key = field.key as? String, let value = field.value as? String { result[key] = value }
+        }
+        let cookieJWT = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
+            .first { $0.name == GroqConsoleSession.jwtCookieName }?.value
+        return GroqConsoleSession.trimmed(cookieJWT)
     }
 
     /// Base64 telemetry blob the Stytch SDK expects; identifies the calling app
@@ -83,11 +93,5 @@ enum GroqConsoleStytch {
         let blob = "{\"app\":{\"identifier\":\"console.groq.com\"}," +
             "\"sdk\":{\"identifier\":\"Stytch.js Javascript SDK\",\"version\":\"\(self.sdkVersion)\"}}"
         return Data(blob.utf8).base64EncodedString()
-    }
-}
-
-extension String {
-    fileprivate var nonEmpty: String? {
-        self.isEmpty ? nil : self
     }
 }

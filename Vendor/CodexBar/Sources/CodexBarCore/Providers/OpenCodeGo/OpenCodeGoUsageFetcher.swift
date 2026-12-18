@@ -28,12 +28,8 @@ public enum OpenCodeGoUsageError: LocalizedError {
 
 public struct OpenCodeGoUsageFetcher: Sendable {
     private static let log = CodexBarLog.logger(LogCategories.provider(.opencodego, scope: "usage"))
-    private static let baseURL = URL(string: "https://opencode.ai")!
     private static let authURL = URL(string: "https://opencode.ai/auth")!
-    private static let serverURL = URL(string: "https://opencode.ai/_server")!
     private static let usageAPIURL = URL(string: "https://opencode.ai/zen/go/v1/usage")!
-    private static let workspacesServerID = "def39973159c7f0483d8793a822b8dbb10d067e12c65455fcb4608459ba0234f"
-    private static let billingServerID = "c83b78a614689c38ebee981f9b39a8b377716db85c1fd7dbab604adc02d3313d"
     /// Cookie-authenticated Console workspace list, fetched without a workspace header.
     static let consoleWorkspacesURL = URL(string: "https://opencode.ai/console/api/orgs")!
     /// Go subscription meters for the workspace named by `consoleWorkspaceHeaderField`.
@@ -42,10 +38,6 @@ public struct OpenCodeGoUsageFetcher: Sendable {
     static let consoleBillingStatusURL = URL(string: "https://opencode.ai/console/api/billing/status")!
     /// The console answers HTTP 400 when this header is missing.
     static let consoleWorkspaceHeaderField = "x-org-id"
-
-    private static let userAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
     private final class RedirectGuardDelegate: NSObject, URLSessionTaskDelegate {
         func urlSession(
@@ -64,13 +56,6 @@ public struct OpenCodeGoUsageFetcher: Sendable {
             }
             completionHandler(request)
         }
-    }
-
-    private struct ServerRequest {
-        let serverID: String
-        let args: String?
-        let method: String
-        let referer: URL
     }
 
     // swiftformat:disable:next redundantSendable
@@ -129,38 +114,25 @@ public struct OpenCodeGoUsageFetcher: Sendable {
         let zenBalanceStart = clockNow()
         let zenBalanceTask = includeZenBalance ? Task {
             try await Task.sleep(for: self.optionalZenBalanceStartDelay)
-            return try await self.fetchZenBalance(
-                workspaceID: workspaceID,
-                cookieHeader: requestCookieHeader,
-                timeout: timeout,
-                session: session)
+            return try await self.fetchZenBalance(zenBalanceRequest)
         } : nil
         defer {
             subscriptionTask.cancel()
             zenBalanceTask?.cancel()
         }
-        let subscriptionText: String
+        let snapshot: OpenCodeGoUsageSnapshot
         do {
-            subscriptionText = try await withTaskCancellationHandler {
+            let subscriptionText = try await withTaskCancellationHandler {
                 try await subscriptionTask.value
             } onCancel: {
                 subscriptionTask.cancel()
                 zenBalanceTask?.cancel()
             }
+            snapshot = try self.parseSubscription(text: subscriptionText, now: now)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
-        } catch let error as OpenCodeGoUsageError {
-            return try await self.requiredZenBalanceFallback(
-                from: zenBalanceTask,
-                for: error,
-                request: zenBalanceRequest,
-                now: now)
-        }
-        let snapshot: OpenCodeGoUsageSnapshot
-        do {
-            snapshot = try self.parseSubscription(text: subscriptionText, now: now)
         } catch let error as OpenCodeGoUsageError {
             return try await self.requiredZenBalanceFallback(
                 from: zenBalanceTask,
@@ -199,19 +171,7 @@ public struct OpenCodeGoUsageFetcher: Sendable {
         request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
 
         let response = try await (session ?? self.redirectGuardSession).response(for: request)
-        guard response.statusCode == 200 else {
-            if response.statusCode == 401 || response.statusCode == 403 {
-                throw OpenCodeGoUsageError.invalidCredentials
-            }
-            let body = String(data: response.data, encoding: .utf8) ?? ""
-            if let message = OpenCodeWebParsing.extractServerErrorMessage(from: body) {
-                throw OpenCodeGoUsageError.apiError("HTTP \(response.statusCode): \(message)")
-            }
-            throw OpenCodeGoUsageError.apiError("HTTP \(response.statusCode)")
-        }
-        guard let text = String(data: response.data, encoding: .utf8) else {
-            throw OpenCodeGoUsageError.parseFailed("Response was not UTF-8.")
-        }
+        let text = try self.responseText(response, source: .api)
         return try self.parseAPIUsage(text: text, now: now)
     }
 
@@ -229,17 +189,11 @@ public struct OpenCodeGoUsageFetcher: Sendable {
         default:
             throw error
         }
-        let task = task ?? Task {
-            try await self.fetchZenBalance(
-                workspaceID: request.workspaceID,
-                cookieHeader: request.cookieHeader,
-                timeout: request.timeout,
-                session: request.session)
-        }
+        let task = task ?? Task { try await self.fetchZenBalance(request) }
         defer {
             task.cancel()
         }
-        let zenBalance = try await self.completedRequiredZenBalance(from: task)
+        let zenBalance = try await self.completedZenBalance(from: task, timeout: nil)
         guard let zenBalance else {
             throw error
         }
@@ -265,11 +219,16 @@ public struct OpenCodeGoUsageFetcher: Sendable {
                 timeout: requestTimeout,
                 session: session)
         }
-        return try await self.fetchOptionalZenBalance(
-            workspaceID: workspaceID,
-            cookieHeader: requestCookieHeader,
-            timeout: requestTimeout,
-            session: session)
+        let request = ZenBalanceRequest(
+            workspaceID: workspaceID, cookieHeader: requestCookieHeader, timeout: requestTimeout, session: session)
+        do {
+            let balance = try await self.fetchZenBalance(request)
+            try Task.checkCancellation()
+            return balance
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            return nil
+        }
     }
 
     static func allowsRedirect(from sourceURL: URL?, to destinationURL: URL?) -> Bool {
@@ -285,7 +244,7 @@ public struct OpenCodeGoUsageFetcher: Sendable {
     /// to the console login screen, so it is no longer a usable destination.
     public static func dashboardURL(workspaceID raw: String?) -> URL {
         guard let workspaceID = self.normalizeWorkspaceID(raw),
-              let url = URL(string: "\(self.baseURL.absoluteString)/console/\(workspaceID)/go")
+              let url = URL(string: "\(OpenCodeServerRequest.baseURL.absoluteString)/console/\(workspaceID)/go")
         else {
             return self.authURL
         }
@@ -294,25 +253,16 @@ public struct OpenCodeGoUsageFetcher: Sendable {
 }
 
 extension OpenCodeGoUsageFetcher {
-    static func fetchZenBillingText(
-        workspaceID: String,
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> String
-    {
-        let argsData = try JSONSerialization.data(withJSONObject: [workspaceID])
-        guard let args = String(data: argsData, encoding: .utf8) else {
-            throw OpenCodeGoUsageError.parseFailed("Could not encode billing request.")
-        }
-        return try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.billingServerID,
-                args: args,
+    static func fetchZenBillingText(_ request: ZenBalanceRequest) async throws -> String {
+        try await self.fetchServerText(
+            request: OpenCodeServerRequest(
+                serverID: OpenCodeServerRequest.billingServerID,
+                args: [request.workspaceID],
                 method: "GET",
-                referer: self.zenDashboardURL(workspaceID: workspaceID)),
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
+                referer: self.zenDashboardURL(workspaceID: request.workspaceID)),
+            cookieHeader: request.cookieHeader,
+            timeout: request.timeout,
+            session: request.session)
     }
 
     private static func fetchWorkspaceID(
@@ -323,55 +273,14 @@ extension OpenCodeGoUsageFetcher {
         try await OpenCodeLegacyFallback.fetch(cookieHeader: cookieHeader) {
             try await self.fetchConsoleWorkspaceID(cookieHeader: cookieHeader, timeout: timeout, session: session)
         } legacy: {
-            try await self.fetchLegacyWorkspaceID(cookieHeader: cookieHeader, timeout: timeout, session: session)
+            try await OpenCodeServerRequest.legacyWorkspaceID { request in
+                if request.method == "POST" {
+                    Self.log.error("OpenCode Go workspace ids missing after GET; retrying with POST.")
+                }
+                return try await self.fetchServerText(
+                    request: request, cookieHeader: cookieHeader, timeout: timeout, session: session)
+            } missing: { _ in OpenCodeGoUsageError.parseFailed("Missing workspace id.") }
         }
-    }
-
-    private static func fetchLegacyWorkspaceID(
-        cookieHeader: String,
-        timeout: TimeInterval,
-        session: URLSession) async throws -> String
-    {
-        let text = try await self.fetchServerText(
-            request: ServerRequest(
-                serverID: self.workspacesServerID,
-                args: nil,
-                method: "GET",
-                referer: self.baseURL),
-            cookieHeader: cookieHeader,
-            timeout: timeout,
-            session: session)
-        if self.looksSignedOut(text: text) {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
-        var ids = OpenCodeWebParsing.parseWorkspaceIDs(text: text)
-        if ids.isEmpty {
-            ids = OpenCodeWebParsing.parseWorkspaceIDsFromJSON(text: text)
-        }
-        if ids.isEmpty {
-            Self.log.error("OpenCode Go workspace ids missing after GET; retrying with POST.")
-            let fallback = try await self.fetchServerText(
-                request: ServerRequest(
-                    serverID: self.workspacesServerID,
-                    args: "[]",
-                    method: "POST",
-                    referer: self.baseURL),
-                cookieHeader: cookieHeader,
-                timeout: timeout,
-                session: session)
-            if self.looksSignedOut(text: fallback) {
-                throw OpenCodeGoUsageError.invalidCredentials
-            }
-            ids = OpenCodeWebParsing.parseWorkspaceIDs(text: fallback)
-            if ids.isEmpty {
-                ids = OpenCodeWebParsing.parseWorkspaceIDsFromJSON(text: fallback)
-            }
-            if ids.isEmpty {
-                throw OpenCodeGoUsageError.parseFailed("Missing workspace id.")
-            }
-            return ids[0]
-        }
-        return ids[0]
     }
 
     /// Reads the Go subscription payload, preferring the console API.
@@ -406,19 +315,14 @@ extension OpenCodeGoUsageFetcher {
         timeout: TimeInterval,
         session: URLSession) async throws -> String
     {
-        let url = URL(string: "https://opencode.ai/workspace/\(workspaceID)/go") ?? self.baseURL
+        let url = URL(string: "https://opencode.ai/workspace/\(workspaceID)/go") ?? OpenCodeServerRequest.baseURL
         let text = try await self.fetchPageText(
             url: url,
             cookieHeader: cookieHeader,
             timeout: timeout,
             session: session)
-        if self.looksSignedOut(text: text) {
-            throw OpenCodeGoUsageError.invalidCredentials
-        }
         guard self.parseSubscriptionJSON(text: text, now: Date()) != nil ||
-            OpenCodeWebParsing.extractDouble(
-                pattern: #"rollingUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-                text: text) != nil
+            OpenCodeWebParsing.legacyPercent("rollingUsage", in: text) != nil
         else {
             Self.log.error("OpenCode Go usage page payload missing usage fields.")
             throw OpenCodeGoUsageError.parseFailed("Missing usage fields.")
@@ -457,10 +361,7 @@ extension OpenCodeGoUsageFetcher {
             cookieHeader: cookieHeader,
             timeout: timeout,
             session: session)
-        if let data = text.data(using: .utf8),
-           let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
-           object is NSNull || (object as? [String: Any])?["access"] is NSNull
-        {
+        if OpenCodeWebParsing.isNullConsoleStatus(text) {
             throw OpenCodeGoUsageError.noSubscription
         }
         guard self.parseConsoleGoStatus(text: text, now: Date()) != nil else {
@@ -483,27 +384,13 @@ extension OpenCodeGoUsageFetcher {
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(OpenCodeServerRequest.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let workspaceID {
             request.setValue(workspaceID, forHTTPHeaderField: self.consoleWorkspaceHeaderField)
         }
 
-        let httpResponse = try await session.response(for: request)
-        guard httpResponse.statusCode == 200 else {
-            let bodyText = String(data: httpResponse.data, encoding: .utf8) ?? ""
-            if httpResponse.statusCode == 401 {
-                throw OpenCodeGoUsageError.invalidCredentials
-            }
-            if let message = OpenCodeWebParsing.extractServerErrorMessage(from: bodyText) {
-                throw OpenCodeGoUsageError.apiError("HTTP \(httpResponse.statusCode): \(message)")
-            }
-            throw OpenCodeGoUsageError.apiError("HTTP \(httpResponse.statusCode)")
-        }
-        guard let text = String(data: httpResponse.data, encoding: .utf8) else {
-            throw OpenCodeGoUsageError.parseFailed("Response was not UTF-8.")
-        }
-        return text
+        return try await self.responseText(session.response(for: request), source: .console)
     }
 
     static func parseConsoleWorkspaceIDs(text: String) -> [String] {
@@ -549,13 +436,11 @@ extension OpenCodeGoUsageFetcher {
             monthly?["resetsAt"] = endsAt
         }
 
-        guard let snapshot = self.buildSnapshot(
-            rolling: rolling,
-            weekly: meters["week"] as? [String: Any],
-            monthly: monthly,
-            now: now,
-            renewsAt: renewsAt)
-        else { return nil }
+        let weekly = meters["week"] as? [String: Any]
+        guard let rollingPercent = self.percent(rolling) else { return nil }
+        let weeklyPercent = weekly.flatMap { self.percent($0) }
+        guard weekly == nil || weeklyPercent != nil else { return nil }
+        let monthlyPercent = monthly.flatMap { self.percent($0) }
 
         func resetInterval(_ meter: [String: Any]?) -> Int? {
             OpenCodeWebParsing.dateValue(from: meter?["resetsAt"]).flatMap { OpenCodeWebParsing.resetInterval(
@@ -563,13 +448,13 @@ extension OpenCodeGoUsageFetcher {
                 now: now) }
         }
         return OpenCodeGoUsageSnapshot(
-            hasWeeklyUsage: snapshot.hasWeeklyUsage,
-            hasMonthlyUsage: snapshot.hasMonthlyUsage,
-            rollingUsagePercent: snapshot.rollingUsagePercent,
-            weeklyUsagePercent: snapshot.weeklyUsagePercent,
-            monthlyUsagePercent: snapshot.monthlyUsagePercent,
+            hasWeeklyUsage: weeklyPercent != nil,
+            hasMonthlyUsage: monthlyPercent != nil,
+            rollingUsagePercent: rollingPercent,
+            weeklyUsagePercent: weeklyPercent ?? 0,
+            monthlyUsagePercent: monthlyPercent ?? 0,
             rollingResetInSec: resetInterval(rolling),
-            weeklyResetInSec: resetInterval(meters["week"] as? [String: Any]),
+            weeklyResetInSec: resetInterval(weekly),
             monthlyResetInSec: resetInterval(monthly),
             renewsAt: renewsAt,
             updatedAt: now)
@@ -607,33 +492,19 @@ extension OpenCodeGoUsageFetcher {
             return snapshot
         }
 
-        guard let rollingPercent = OpenCodeWebParsing.extractDouble(
-            pattern: #"rollingUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-            text: text),
-            let rollingReset = OpenCodeWebParsing.extractInt(
-                pattern: #"rollingUsage[^}]*?resetInSec\s*:\s*([0-9]+)"#,
-                text: text)
+        guard let rollingPercent = OpenCodeWebParsing.legacyPercent("rollingUsage", in: text),
+              let rollingReset = OpenCodeWebParsing.legacyReset("rollingUsage", in: text)
         else {
             throw OpenCodeGoUsageError.parseFailed("Missing usage fields.")
         }
 
-        let weeklyPercent = OpenCodeWebParsing.extractDouble(
-            pattern: #"weeklyUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-            text: text)
-        let weeklyReset = OpenCodeWebParsing.extractInt(
-            pattern: #"weeklyUsage[^}]*?resetInSec\s*:\s*([0-9]+)"#,
-            text: text)
-        let hasWeeklyUsage = weeklyPercent != nil && weeklyReset != nil
-
-        let monthlyPercent = OpenCodeWebParsing.extractDouble(
-            pattern: #"monthlyUsage[^}]*?usagePercent\s*:\s*([0-9]+(?:\.[0-9]+)?)"#,
-            text: text)
-        let monthlyReset = OpenCodeWebParsing.extractInt(
-            pattern: #"monthlyUsage[^}]*?resetInSec\s*:\s*([0-9]+)"#,
-            text: text)
+        let weeklyPercent = OpenCodeWebParsing.legacyPercent("weeklyUsage", in: text)
+        let weeklyReset = OpenCodeWebParsing.legacyReset("weeklyUsage", in: text)
+        let monthlyPercent = OpenCodeWebParsing.legacyPercent("monthlyUsage", in: text)
+        let monthlyReset = OpenCodeWebParsing.legacyReset("monthlyUsage", in: text)
 
         return OpenCodeGoUsageSnapshot(
-            hasWeeklyUsage: hasWeeklyUsage,
+            hasWeeklyUsage: weeklyPercent != nil && weeklyReset != nil,
             hasMonthlyUsage: monthlyPercent != nil || monthlyReset != nil,
             rollingUsagePercent: rollingPercent,
             weeklyUsagePercent: weeklyPercent ?? 0,
@@ -663,27 +534,16 @@ extension OpenCodeGoUsageFetcher {
         directPercentEncoding: DirectPercentEncoding = .fractionOrPercent,
         usesBaseFields: Bool = false) -> OpenCodeGoUsageSnapshot?
     {
-        guard let rollingWindow = self.parseWindow(
-            rolling,
-            now: now,
-            directPercentEncoding: directPercentEncoding,
-            usesBaseFields: usesBaseFields)
-        else {
-            return nil
-        }
-
-        let weeklyWindow: (percent: Double, resetInSec: Int)?
-        if let weekly {
-            guard let parsed = self.parseWindow(
-                weekly,
+        func window(_ values: [String: Any]) -> (percent: Double, resetInSec: Int)? {
+            self.parseWindow(
+                values,
                 now: now,
                 directPercentEncoding: directPercentEncoding,
                 usesBaseFields: usesBaseFields)
-            else { return nil }
-            weeklyWindow = parsed
-        } else {
-            weeklyWindow = nil
         }
+        guard let rollingWindow = window(rolling) else { return nil }
+        let weeklyWindow = weekly.flatMap(window)
+        guard weekly == nil || weeklyWindow != nil else { return nil }
         let monthlyWindow = monthly.flatMap {
             self.parseWindow($0, now: now, directPercentEncoding: directPercentEncoding)
         }
@@ -701,11 +561,10 @@ extension OpenCodeGoUsageFetcher {
             updatedAt: now)
     }
 
-    static func parseWindow(
+    private static func percent(
         _ dict: [String: Any],
-        now: Date,
         directPercentEncoding: DirectPercentEncoding = .fractionOrPercent,
-        usesBaseFields: Bool = false) -> (percent: Double, resetInSec: Int)?
+        usesBaseFields: Bool = false) -> Double?
     {
         var percent = OpenCodeWebParsing.doubleValue(from: dict, keys: OpenCodeWebParsing.percentKeys)
         // Dashboard JSON may use fractions. API fields and computed used/limit percentages already use 0...100.
@@ -727,54 +586,40 @@ extension OpenCodeGoUsageFetcher {
         if percentIsDirect, directPercentEncoding == .fractionOrPercent, resolvedPercent <= 1.0, resolvedPercent >= 0 {
             resolvedPercent *= 100
         }
-        resolvedPercent = max(0, min(100, resolvedPercent))
+        return max(0, min(100, resolvedPercent))
+    }
 
-        var resetInSec = OpenCodeWebParsing.intValue(from: dict, keys: OpenCodeWebParsing.resetInKeys)
+    static func parseWindow(
+        _ dict: [String: Any],
+        now: Date,
+        directPercentEncoding: DirectPercentEncoding = .fractionOrPercent,
+        usesBaseFields: Bool = false) -> (percent: Double, resetInSec: Int)?
+    {
+        guard let resolvedPercent = self.percent(
+            dict, directPercentEncoding: directPercentEncoding, usesBaseFields: usesBaseFields)
+        else { return nil }
 
-        if resetInSec == nil {
-            let keys = usesBaseFields
-                ? Array(OpenCodeWebParsing.resetAtKeys.filter { dict[$0] != nil }.prefix(1))
-                : OpenCodeWebParsing.resetAtKeys
-            for key in keys {
-                if let resetAt = OpenCodeWebParsing.dateValue(from: dict[key]),
-                   let interval = OpenCodeWebParsing.resetInterval(from: resetAt, now: now)
-                {
-                    resetInSec = interval
-                    break
-                }
-            }
+        if let reset = OpenCodeWebParsing.intValue(from: dict, keys: OpenCodeWebParsing.resetInKeys) {
+            return (resolvedPercent, max(0, reset))
         }
-
-        let resolvedReset = max(0, resetInSec ?? 0)
-        return (resolvedPercent, resolvedReset)
+        for key in OpenCodeWebParsing.resetAtKeys where dict[key] != nil {
+            if let resetAt = OpenCodeWebParsing.dateValue(from: dict[key]),
+               let interval = OpenCodeWebParsing.resetInterval(from: resetAt, now: now)
+            {
+                return (resolvedPercent, max(0, interval))
+            }
+            if usesBaseFields { break }
+        }
+        return (resolvedPercent, 0)
     }
 
     private static func fetchServerText(
-        request serverRequest: ServerRequest,
+        request serverRequest: OpenCodeServerRequest,
         cookieHeader: String,
         timeout: TimeInterval,
         session: URLSession) async throws -> String
     {
-        let url = self.serverRequestURL(
-            serverID: serverRequest.serverID,
-            args: serverRequest.args,
-            method: serverRequest.method)
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = serverRequest.method
-        urlRequest.timeoutInterval = timeout
-        urlRequest.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        urlRequest.setValue(serverRequest.serverID, forHTTPHeaderField: "X-Server-Id")
-        urlRequest.setValue("server-fn:\(UUID().uuidString)", forHTTPHeaderField: "X-Server-Instance")
-        urlRequest.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
-        urlRequest.setValue(self.baseURL.absoluteString, forHTTPHeaderField: "Origin")
-        urlRequest.setValue(serverRequest.referer.absoluteString, forHTTPHeaderField: "Referer")
-        urlRequest.setValue("text/javascript, application/json;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
-        if serverRequest.method.uppercased() != "GET",
-           let args = serverRequest.args
-        {
-            urlRequest.httpBody = args.data(using: .utf8)
-            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
+        let urlRequest = try serverRequest.urlRequest(cookieHeader: cookieHeader, timeout: timeout)
 
         let httpResponse = try await session.response(for: urlRequest)
 
@@ -784,7 +629,7 @@ extension OpenCodeGoUsageFetcher {
             Self.log.error(
                 "OpenCode Go returned \(httpResponse.statusCode) (type=\(contentType) length=\(dataLength))")
         }
-        return try self.legacyText(from: httpResponse)
+        return try self.responseText(httpResponse, source: .legacy)
     }
 
     static func fetchPageText(
@@ -797,50 +642,35 @@ extension OpenCodeGoUsageFetcher {
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(OpenCodeServerRequest.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             forHTTPHeaderField: "Accept")
 
-        let httpResponse = try await session.response(for: request)
-        return try self.legacyText(from: httpResponse)
+        return try await self.responseText(session.response(for: request), source: .legacy)
     }
 
-    private static func legacyText(from httpResponse: ProviderHTTPResponse) throws -> String {
+    private enum ResponseSource {
+        case api, console, legacy
+    }
+
+    private static func responseText(_ httpResponse: ProviderHTTPResponse, source: ResponseSource) throws -> String {
+        let text = String(data: httpResponse.data, encoding: .utf8)
+        if source == .legacy, OpenCodeWebParsing.looksSignedOut(text: text ?? "") {
+            throw OpenCodeGoUsageError.invalidCredentials
+        }
         guard httpResponse.statusCode == 200 else {
-            let bodyText = String(data: httpResponse.data, encoding: .utf8) ?? ""
-            if self.looksSignedOut(text: bodyText) {
+            if httpResponse.statusCode == 401 || (source != .console && httpResponse.statusCode == 403) {
                 throw OpenCodeGoUsageError.invalidCredentials
             }
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-                throw OpenCodeGoUsageError.invalidCredentials
-            }
-            if let message = OpenCodeWebParsing.extractServerErrorMessage(from: bodyText) {
+            if let message = OpenCodeWebParsing.extractServerErrorMessage(from: text ?? "") {
                 throw OpenCodeGoUsageError.apiError("HTTP \(httpResponse.statusCode): \(message)")
             }
             throw OpenCodeGoUsageError.apiError("HTTP \(httpResponse.statusCode)")
         }
-        guard let text = String(data: httpResponse.data, encoding: .utf8) else {
+        guard let text else {
             throw OpenCodeGoUsageError.parseFailed("Response was not UTF-8.")
         }
         return text
-    }
-
-    private static func serverRequestURL(serverID: String, args: String?, method: String) -> URL {
-        guard method.uppercased() == "GET" else {
-            return self.serverURL
-        }
-
-        var components = URLComponents(url: self.serverURL, resolvingAgainstBaseURL: false)
-        var queryItems = [URLQueryItem(name: "id", value: serverID)]
-        if let args, !args.isEmpty {
-            queryItems.append(URLQueryItem(name: "args", value: args))
-        }
-        components?.queryItems = queryItems
-        return components?.url ?? self.serverURL
-    }
-
-    static func looksSignedOut(text: String) -> Bool {
-        OpenCodeWebParsing.looksSignedOut(text: text)
     }
 }

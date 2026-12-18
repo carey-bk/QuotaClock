@@ -32,7 +32,6 @@ extension ClaudeOAuthCredentialsStore {
         DirectKeychainReadConsentRevocationMarkerStore?
     @TaskLocal static var taskUseEnvironmentCredentialsURLForTesting = false
 
-    typealias OAuthCacheOperation = KeychainCacheStore.Operation
     typealias OAuthCacheOperationRecorder = KeychainCacheStore.OperationRecorder
 
     final class PendingCacheClearMemoryStore: ClaudeOAuthPendingCacheClearStore, @unchecked Sendable {
@@ -109,6 +108,7 @@ extension ClaudeOAuthCredentialsStore {
     }
 
     final class MemoryCacheStore: @unchecked Sendable {
+        let promptAttemptState = PromptAttemptState()
         var record: ClaudeOAuthCredentialRecord?
         var timestamp: Date?
         var profileIdentifier: String?
@@ -306,32 +306,6 @@ extension ClaudeOAuthCredentialsStore {
         let securityCLIReadAccountOverride: String?
         let pendingCacheClearStore: ClaudeOAuthPendingCacheClearStore?
         let oauthCacheOperationRecorder: OAuthCacheOperationRecorder?
-
-        init(
-            keychainOverrideStore: ClaudeKeychainOverrideStore?,
-            keychainData: Data?,
-            keychainFingerprint: ClaudeKeychainFingerprint?,
-            memoryCacheStore: MemoryCacheStore?,
-            fingerprintStore: ClaudeKeychainFingerprintStore?,
-            keychainAccessOverride: Bool?,
-            credentialsFileFingerprintStore: CredentialsFileFingerprintStore?,
-            securityCLIReadOverride: SecurityCLIReadOverride?,
-            securityCLIReadAccountOverride: String?,
-            pendingCacheClearStore: ClaudeOAuthPendingCacheClearStore?,
-            oauthCacheOperationRecorder: OAuthCacheOperationRecorder?)
-        {
-            self.keychainOverrideStore = keychainOverrideStore
-            self.keychainData = keychainData
-            self.keychainFingerprint = keychainFingerprint
-            self.memoryCacheStore = memoryCacheStore
-            self.fingerprintStore = fingerprintStore
-            self.keychainAccessOverride = keychainAccessOverride
-            self.credentialsFileFingerprintStore = credentialsFileFingerprintStore
-            self.securityCLIReadOverride = securityCLIReadOverride
-            self.securityCLIReadAccountOverride = securityCLIReadAccountOverride
-            self.pendingCacheClearStore = pendingCacheClearStore
-            self.oauthCacheOperationRecorder = oauthCacheOperationRecorder
-        }
     }
 
     static func withKeychainAccessOverrideForTesting<T>(
@@ -358,15 +332,6 @@ extension ClaudeOAuthCredentialsStore {
     {
         try self.$taskCredentialsFileFingerprintStoreOverride.withValue(store) {
             try operation()
-        }
-    }
-
-    static func withCredentialsFileFingerprintStoreOverrideForTesting<T>(
-        _ store: CredentialsFileFingerprintStore?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskCredentialsFileFingerprintStoreOverride.withValue(store) {
-            try await operation()
         }
     }
 
@@ -429,13 +394,6 @@ extension ClaudeOAuthCredentialsStore {
         try KeychainCacheStore.withOperationRecorderForTesting(recorder, operation: operation)
     }
 
-    static func withOAuthCacheOperationRecorderForTesting<T>(
-        _ recorder: OAuthCacheOperationRecorder?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await KeychainCacheStore.withOperationRecorderForTesting(recorder, operation: operation)
-    }
-
     static func withIsolatedCredentialsFileTrackingForTesting<T>(
         operation: () async throws -> T) async rethrows -> T
     {
@@ -474,31 +432,6 @@ extension ClaudeOAuthCredentialsStore {
         try self.$taskSecurityCLIReadAccountOverride.withValue(account) {
             try operation()
         }
-    }
-
-    static func withSecurityCLIReadAccountOverrideForTesting<T>(
-        _ account: String?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskSecurityCLIReadAccountOverride.withValue(account) {
-            try await operation()
-        }
-    }
-
-    public static func withCurrentTestingOverridesForTask<T>(
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.withTestingOverridesSnapshotForTask(
-            self.currentTestingOverridesSnapshotForTask,
-            operation: operation)
-    }
-
-    public static func withCurrentTestingOverridesForTask<T>(
-        operation: () throws -> T) rethrows -> T
-    {
-        try self.withTestingOverridesSnapshotForTask(
-            self.currentTestingOverridesSnapshotForTask,
-            operation: operation)
     }
 
     public static var currentTestingOverridesSnapshotForTask: TestingOverridesSnapshot {

@@ -1,6 +1,9 @@
 import Foundation
 
 public enum KimiProviderDescriptor {
+    /// Note shown when neither the Code API nor a web session reports the shared monthly pool.
+    static let monthlyUsageUnavailableNote =
+        "Total usage is unavailable. Sign in to Kimi in a browser or the Desktop app, then refresh."
     public static let sessionWindowMinutes = 5 * 60
     public static let weeklyWindowMinutes = 7 * 24 * 60
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
@@ -78,10 +81,7 @@ public enum KimiProviderDescriptor {
                 toggleTitle: "Show Kimi Code usage",
                 cliName: "kimi",
                 defaultEnabled: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 debugLogUnavailableMessage: "Kimi debug log not yet implemented",
-                browserCookieOrder: nil,
                 dashboardURL: KimiRegion.china.consoleURL.absoluteString,
                 statusPageURL: nil),
             branding: ProviderBranding(
@@ -109,7 +109,7 @@ public enum KimiProviderDescriptor {
                         + (snapshot.extraRateWindows ?? []).map(\.window)
                     let usable = candidates.compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
                     let session = usable.first { (60...(12 * 60)).contains($0.windowMinutes ?? 0) }
-                    let cadenceWeekly = usable.first { $0.windowMinutes == 7 * 24 * 60 }
+                    let cadenceWeekly = usable.first { $0.windowMinutes == Self.weeklyWindowMinutes }
                     let primary = snapshot.primary.flatMap { $0.isSyntheticPlaceholder ? nil : $0 }
                     return ProviderSemanticWindows(session: session, weekly: primary ?? cadenceWeekly)
                 },
@@ -118,6 +118,14 @@ public enum KimiProviderDescriptor {
                 menuBarWindowResolver: self.menuBarWindow,
                 widgetRowLimitResolver: { _, _ in 3 },
                 menuCard: ProviderMenuCardPresentation(
+                    usageNotesResolver: { context in
+                        // Unused Code windows do not establish monthly headroom when Total usage is missing.
+                        guard let snapshot = context.snapshot,
+                              snapshot.primary != nil || snapshot.secondary != nil,
+                              snapshot.extraRateWindows?.contains(where: { $0.id == "kimi-monthly" }) != true
+                        else { return .unhandled }
+                        return .localized([KimiProviderDescriptor.monthlyUsageUnavailableNote])
+                    },
                     resetWindowUsesWeeklyPace: true,
                     blockingQuota: ("kimi-monthly", "Blocked by monthly limit"))),
             fetchPlan: ProviderFetchPlan(
@@ -157,7 +165,7 @@ public enum KimiProviderDescriptor {
             [KimiWebFetchStrategy()]
         case .auto:
             [KimiAPIFetchStrategy(), KimiCLICredentialFetchStrategy(), KimiWebFetchStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             []
         }
     }
@@ -166,17 +174,8 @@ public enum KimiProviderDescriptor {
 struct KimiAPIFetchStrategy: ProviderFetchStrategy {
     let id: String = "kimi.api"
     let kind: ProviderFetchKind = .apiToken
-    private let transport: any ProviderHTTPTransport
-    private let resolveWebAuthToken: @Sendable (ProviderFetchContext) -> String?
-
-    init(
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        resolveWebAuthToken: @escaping @Sendable (ProviderFetchContext) -> String? =
-            KimiWebEnrichmentTokenResolver.resolve)
-    {
-        self.transport = transport
-        self.resolveWebAuthToken = resolveWebAuthToken
-    }
+    var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
+    var resolveWebCredential: (@Sendable (ProviderFetchContext) -> KimiWebCredential?)?
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         context.sourceMode == .api || KimiSettingsReader.apiKey(environment: context.env) != nil
@@ -186,14 +185,13 @@ struct KimiAPIFetchStrategy: ProviderFetchStrategy {
         guard let apiKey = KimiSettingsReader.apiKey(environment: context.env) else {
             throw KimiAPIError.missingAPIKey
         }
-        let baseURL = try KimiSettingsReader.codeAPIBaseURL(
-            region: context.settings?.kimi?.region ?? .china,
-            environment: context.env)
+        let region = context.settings?.kimi?.region ?? .china
+        let baseURL = try KimiSettingsReader.codeAPIBaseURL(region: region, environment: context.env)
         let snapshot = try await KimiUsageFetcher.fetchCodeAPIUsage(
             apiKey: apiKey,
-            region: context.settings?.kimi?.region ?? .china,
+            region: region,
             baseURL: baseURL,
-            webAuthToken: self.enrichmentToken(context),
+            webCredential: KimiWebEnrichmentTokenResolver.credential(context, resolve: self.resolveWebCredential),
             transport: self.transport)
         return self.makeResult(
             usage: snapshot.toUsageSnapshot(),
@@ -203,27 +201,13 @@ struct KimiAPIFetchStrategy: ProviderFetchStrategy {
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
         KimiCodeAPIFallbackPolicy.shouldFallback(on: error, context: context)
     }
-
-    private func enrichmentToken(_ context: ProviderFetchContext) -> String? {
-        guard let settings = context.settings?.kimi, settings.cookieSource != .off else { return nil }
-        return self.resolveWebAuthToken(context)
-    }
 }
 
 struct KimiCLICredentialFetchStrategy: ProviderFetchStrategy {
     let id: String = "kimi.cli"
     let kind: ProviderFetchKind = .oauth
-    private let transport: any ProviderHTTPTransport
-    private let resolveWebAuthToken: @Sendable (ProviderFetchContext) -> String?
-
-    init(
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
-        resolveWebAuthToken: @escaping @Sendable (ProviderFetchContext) -> String? =
-            KimiWebEnrichmentTokenResolver.resolve)
-    {
-        self.transport = transport
-        self.resolveWebAuthToken = resolveWebAuthToken
-    }
+    var transport: any ProviderHTTPTransport = ProviderHTTPClient.shared
+    var resolveWebCredential: (@Sendable (ProviderFetchContext) -> KimiWebCredential?)?
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
         context.sourceMode == .auto &&
@@ -233,24 +217,20 @@ struct KimiCLICredentialFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        guard let token = KimiSettingsReader.kimiCodeAccessToken(
-            region: context.settings?.kimi?.region ?? .china,
-            environment: context.env)
-        else {
+        let region = context.settings?.kimi?.region ?? .china
+        guard let token = KimiSettingsReader.kimiCodeAccessToken(region: region, environment: context.env) else {
             throw KimiAPIError.expiredCodeCredential
         }
-        let baseURL = try KimiSettingsReader.codeAPIBaseURL(
-            region: context.settings?.kimi?.region ?? .china,
-            environment: context.env)
+        let baseURL = try KimiSettingsReader.codeAPIBaseURL(region: region, environment: context.env)
         let identityHeaders = KimiSettingsReader.kimiCodeIdentityHeaders(environment: context.env)
         let snapshot: KimiUsageSnapshot
         do {
             snapshot = try await KimiUsageFetcher.fetchCodeAPIUsage(
                 apiKey: token,
-                region: context.settings?.kimi?.region ?? .china,
+                region: region,
                 baseURL: baseURL,
                 identityHeaders: identityHeaders,
-                webAuthToken: self.enrichmentToken(context),
+                webCredential: KimiWebEnrichmentTokenResolver.credential(context, resolve: self.resolveWebCredential),
                 transport: self.transport)
         } catch {
             throw Self.normalizedCodeAPIError(error)
@@ -268,26 +248,26 @@ struct KimiCLICredentialFetchStrategy: ProviderFetchStrategy {
         guard case KimiAPIError.invalidAPIKey = error else { return error }
         return KimiAPIError.invalidCodeCredential
     }
-
-    private func enrichmentToken(_ context: ProviderFetchContext) -> String? {
-        guard let settings = context.settings?.kimi, settings.cookieSource != .off else { return nil }
-        return self.resolveWebAuthToken(context)
-    }
 }
 
-enum KimiWebEnrichmentTokenResolver {
-    static func resolve(_ context: ProviderFetchContext) -> String? {
+private enum KimiWebEnrichmentTokenResolver {
+    static func credential(
+        _ context: ProviderFetchContext,
+        resolve: (@Sendable (ProviderFetchContext) -> KimiWebCredential?)?) -> KimiWebCredential?
+    {
         guard let settings = context.settings?.kimi, settings.cookieSource != .off else { return nil }
+        if let resolve { return resolve(context) }
         if let override = KimiCookieHeader.resolveCookieOverride(context: context) {
-            return override.token
+            return KimiWebCredential(token: override.token)
         }
         guard KimiBrowserImportPolicy.allowsImport(context) else { return nil }
         #if os(macOS)
-        if let token = KimiCookieImporter.desktopAuthToken(region: context.settings?.kimi?.region ?? .china) {
+        if let token = KimiCookieImporter.desktopCredential(region: settings.region) {
             return token
         }
-        return (try? KimiCookieImporter.importSession(region: settings.region).authToken)
-            ?? KimiCookieImporter.localStorageTokens(region: settings.region).first
+        return ((try? KimiCookieImporter.importSession(region: settings.region).authToken)
+            ?? KimiCookieImporter.localStorageTokens(region: settings.region).first)
+            .map { KimiWebCredential(token: $0) }
         #else
         return nil
         #endif
@@ -315,17 +295,16 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
     let id: String = "kimi.web"
     let kind: ProviderFetchKind = .web
 
-    private let fetchUsage: @Sendable (String, KimiRegion) async throws -> KimiUsageSnapshot
-    private let desktopToken: @Sendable (KimiRegion) -> String?
+    private let fetchUsage: @Sendable (KimiWebCredential, KimiRegion) async throws -> KimiUsageSnapshot
+    private let desktopCredential: @Sendable (KimiRegion) -> KimiWebCredential?
     private let browserTokens: @Sendable (KimiRegion) -> [String]
 
     init(
-        fetchUsage: @escaping @Sendable (String, KimiRegion) async throws -> KimiUsageSnapshot = {
-            try await KimiUsageFetcher.fetchUsage(authToken: $0, region: $1)
-        },
-        desktopToken: @escaping @Sendable (KimiRegion) -> String? = { region in
+        fetchUsage: (@Sendable (KimiWebCredential, KimiRegion) async throws -> KimiUsageSnapshot)? = nil,
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        desktopCredential: @escaping @Sendable (KimiRegion) -> KimiWebCredential? = { region in
             #if os(macOS)
-            KimiCookieImporter.desktopAuthToken(region: region)
+            KimiCookieImporter.desktopCredential(region: region)
             #else
             nil
             #endif
@@ -339,94 +318,72 @@ struct KimiWebFetchStrategy: ProviderFetchStrategy {
             #endif
         })
     {
-        self.fetchUsage = fetchUsage
-        self.desktopToken = desktopToken
+        self.fetchUsage = fetchUsage ?? {
+            try await KimiUsageFetcher.fetchUsage(credential: $0, region: $1, transport: transport)
+        }
+        self.desktopCredential = desktopCredential
         self.browserTokens = browserTokens
     }
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        if KimiCookieHeader.resolveCookieOverride(context: context) != nil {
-            return true
-        }
-
-        if Self.resolveToken(environment: context.env) != nil {
-            return true
-        }
-
-        if KimiBrowserImportPolicy.allowsImport(context) {
-            let region = context.settings?.kimi?.region ?? .china
-            return self.desktopToken(region) != nil || !self.browserTokens(region).isEmpty
-        }
-
-        return false
+        if KimiCookieHeader.resolveCookieOverride(context: context) != nil ||
+            ProviderTokenResolver.token(for: .kimi, environment: context.env) != nil { return true }
+        guard KimiBrowserImportPolicy.allowsImport(context) else { return false }
+        let region = context.settings?.kimi?.region ?? .china
+        return self.desktopCredential(region) != nil || !self.browserTokens(region).isEmpty
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         try Task.checkCancellation()
-        // Explicit overrides stay authoritative; automatic sources may fall through on invalid credentials.
+        let region = context.settings?.kimi?.region ?? .china
+        let snapshot: KimiUsageSnapshot
         if let override = KimiCookieHeader.resolveCookieOverride(context: context) {
-            let snapshot = try await self.fetchUsage(override.token, context.settings?.kimi?.region ?? .china)
-            return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "Kimi web cookie")
+            snapshot = try await self.fetchUsage(KimiWebCredential(token: override.token), region)
+        } else {
+            let automatic = KimiBrowserImportPolicy.allowsImport(context)
+            snapshot = try await Self.fetchWithFallback(
+                desktopCredential: automatic ? self.desktopCredential(region) : nil,
+                browserTokens: { automatic ? self.browserTokens(region) : [] },
+                environmentToken: ProviderTokenResolver.token(for: .kimi, environment: context.env),
+                fetchUsage: { try await self.fetchUsage($0, region) })
         }
-        var desktopToken: String?
-        if KimiBrowserImportPolicy.allowsImport(context) {
-            desktopToken = self.desktopToken(context.settings?.kimi?.region ?? .china)
-        }
-        let snapshot = try await Self.fetchWithFallback(
-            desktopToken: desktopToken,
-            browserTokens: {
-                if KimiBrowserImportPolicy.allowsImport(context) {
-                    return self.browserTokens(context.settings?.kimi?.region ?? .china)
-                }
-                return []
-            },
-            environmentToken: Self.resolveToken(environment: context.env),
-            fetchUsage: { try await self.fetchUsage($0, context.settings?.kimi?.region ?? .china) })
         return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "Kimi web cookie")
     }
 
     static func fetchWithFallback(
-        desktopToken: String?,
+        desktopCredential: KimiWebCredential?,
         browserTokens: () -> [String],
         environmentToken: String?,
-        fetchUsage: (String) async throws -> KimiUsageSnapshot) async throws -> KimiUsageSnapshot
+        fetchUsage: (KimiWebCredential) async throws -> KimiUsageSnapshot) async throws -> KimiUsageSnapshot
     {
         try Task.checkCancellation()
         var seen = Set<String>()
-        var invalidToken = false
-        if let desktopToken {
-            seen.insert(desktopToken)
+        if let desktopCredential {
+            seen.insert(desktopCredential.token)
             do {
-                return try await fetchUsage(desktopToken)
+                return try await fetchUsage(desktopCredential)
             } catch KimiAPIError.invalidToken {
-                invalidToken = true
+                // Try independent browser sessions only after the desktop token is rejected.
             }
         }
         try Task.checkCancellation()
         for token in browserTokens() + [environmentToken].compactMap(\.self) where seen.insert(token).inserted {
             try Task.checkCancellation()
             do {
-                return try await fetchUsage(token)
+                return try await fetchUsage(KimiWebCredential(token: token))
             } catch KimiAPIError.invalidToken {
-                invalidToken = true
+                continue
             }
         }
         try Task.checkCancellation()
-        throw invalidToken ? KimiAPIError.invalidToken : KimiAPIError.missingToken
+        throw seen.isEmpty ? KimiAPIError.missingToken : KimiAPIError.invalidToken
     }
 
     func shouldFallback(on error: Error, context: ProviderFetchContext) -> Bool {
-        if case KimiAPIError.missingToken = error {
-            return false
+        switch error {
+        case is KimiDesktopSessionChanged, KimiAPIError.missingToken, KimiAPIError.invalidToken: false
+        default: true
         }
-        if case KimiAPIError.invalidToken = error {
-            return false
-        }
-        return true
-    }
-
-    private static func resolveToken(environment: [String: String]) -> String? {
-        ProviderTokenResolver.token(for: .kimi, environment: environment)
     }
 }
 

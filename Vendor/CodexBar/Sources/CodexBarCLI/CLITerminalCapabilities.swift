@@ -1,22 +1,6 @@
 import Foundation
 
-enum CLITerminalBackend: Equatable, Sendable {
-    case standard
-    case truecolor
-    case kittyGraphics
-}
-
 enum CLITerminalCapabilities {
-    static func detect(environment: [String: String] = ProcessInfo.processInfo.environment) -> CLITerminalBackend {
-        if self.supportsKittyGraphics(environment: environment) {
-            return .kittyGraphics
-        }
-        if self.supportsTruecolor(environment: environment) {
-            return .truecolor
-        }
-        return .standard
-    }
-
     static func supportsEnhancedCards(
         useColor: Bool,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool
@@ -31,10 +15,7 @@ enum CLITerminalCapabilities {
         if environment["KITTY_WINDOW_ID"] != nil { return true }
         if environment["GHOSTTY_RESOURCES_DIR"] != nil { return true }
         let term = environment["TERM"]?.lowercased() ?? ""
-        if term.contains("kitty") || term.contains("ghostty") || term.contains("wezterm") {
-            return true
-        }
-        return false
+        return term.contains("kitty") || term.contains("ghostty") || term.contains("wezterm")
     }
 
     static func supportsTruecolor(environment: [String: String]) -> Bool {

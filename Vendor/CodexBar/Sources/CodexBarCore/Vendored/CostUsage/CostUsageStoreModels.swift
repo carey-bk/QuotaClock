@@ -15,7 +15,23 @@ struct CostUsageStoreValidationAnchor: Codable, Equatable, Sendable {
     var sha256: String
 }
 
+/// Which adapter produced a `files` record and owns decoding of its `scan_state`
+/// payloads. The discriminator is an optional JSON field so every record written before
+/// the source seam existed decodes as native Codex — no schema migration or table rebuild
+/// is involved (#4752 point 1).
+enum CostUsageStoreSource: String, Codable, Sendable {
+    /// Native Codex JSONL session logs (the store's original and default content).
+    case nativeCodexSessionLogs
+    /// The OpenCode local history adapter feeding an external `opencode.db` into the
+    /// store behind the #3273 opt-in.
+    case opencodeLocalHistory
+}
+
 struct CostUsageStoreScanState: Codable, Equatable, Sendable {
+    /// Source discriminator; `nil` on records persisted before the source seam. The
+    /// default keeps the synthesized memberwise initializer source-compatible with every
+    /// existing call site.
+    var source: CostUsageStoreSource?
     var targetSize: Int64?
     var isComplete: Bool
     var resumePayload: Data?
@@ -25,6 +41,13 @@ struct CostUsageStoreScanState: Codable, Equatable, Sendable {
     var lastTurnID: String?
     var fileIdentity: String?
     var detailsPayload: Data?
+
+    /// The source this record actually belongs to: native Codex unless explicitly
+    /// registered otherwise. Restore paths must dispatch on this before touching the
+    /// Codex-JSONL-specific payloads.
+    var resolvedSource: CostUsageStoreSource {
+        self.source ?? .nativeCodexSessionLogs
+    }
 }
 
 struct CostUsageStoreFile: Codable, Equatable, Sendable {
@@ -39,6 +62,13 @@ struct CostUsageStoreFile: Codable, Equatable, Sendable {
     var coverageSinceDay: String?
     var coverageUntilDay: String?
     var updatedAtUnixMs: Int64
+
+    /// True when this record belongs to the OpenCode local history adapter — restore and
+    /// scanning code written for Codex JSONL logs must not decode its payloads as JSONL
+    /// state (#4752 point 1: source-aware dispatch).
+    var belongsToOpenCodeLocalHistory: Bool {
+        self.scanState.resolvedSource == .opencodeLocalHistory
+    }
 }
 
 struct CostUsageStoreTokenSnapshot: Codable, Equatable, Sendable {
@@ -75,6 +105,10 @@ struct CostUsageStoreDayAggregate: Codable, Equatable, Sendable {
     var priorityOutputTokens: Int64
     var standardTokens: Int64
     var priorityTokens: Int64
+    var ultrafastInputTokens: Int64 = 0
+    var ultrafastCachedTokens: Int64 = 0
+    var ultrafastOutputTokens: Int64 = 0
+    var ultrafastTokens: Int64 = 0
 
     static func zero(day: String, model: String) -> Self {
         Self(
@@ -250,4 +284,112 @@ struct CostUsageStoreConfiguration: Equatable, Sendable {
     var foreignKeysEnabled: Bool
     var autoVacuumMode: Int
     var userVersion: Int
+}
+
+extension CostUsageStore {
+    enum CodexRequestLedgerDecodeMode: Equatable, Sendable {
+        case omit
+        case turnPerformanceOnly
+        case full
+    }
+
+    struct StoredFileDetails: Codable {
+        struct ReportRequestLedgerState: Decodable {
+            var turnPerformance: [String: CostUsageScanner.CodexTurnPerformanceState]?
+        }
+
+        static let requestLedgerDecodeModeKey = CodingUserInfoKey(
+            rawValue: "CostUsageStore.StoredFileDetails.requestLedgerDecodeMode")!
+        static let readWorkRecorderKey = CodingUserInfoKey(
+            rawValue: "CostUsageStore.StoredFileDetails.readWorkRecorder")!
+
+        var lastTotals: CostUsageCodexTotals?
+        var projectPath: String?
+        var canonicalProjectPath: String?
+        var costCacheComplete: Bool?
+        var session: CostUsageCodexSessionMetadata?
+        var workspaceFingerprint: String?
+        var hasRows: Bool
+        var hasTurnIDs: Bool
+        var hasTokenSnapshots: Bool
+        var hasSeenRawTotals: Bool
+        var divergentTotals: Bool?
+        var interleavedTotals: Bool?
+        var parserRevision: Int?
+        var hasExactUsageRowIndex: Bool?
+        var forkAccountingState: CostUsageScanner.CodexForkAccountingState?
+        var requestLedgerState: CostUsageScanner.CodexRequestLedgerState?
+
+        enum CodingKeys: String, CodingKey {
+            case lastTotals
+            case projectPath
+            case canonicalProjectPath
+            case costCacheComplete
+            case session
+            case workspaceFingerprint
+            case hasRows
+            case hasTurnIDs
+            case hasTokenSnapshots
+            case hasSeenRawTotals
+            case divergentTotals
+            case interleavedTotals
+            case parserRevision
+            case hasExactUsageRowIndex
+            case forkAccountingState
+            case requestLedgerState
+        }
+    }
+}
+
+extension CostUsageStore.StoredFileDetails {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.lastTotals = try container.decodeIfPresent(CostUsageCodexTotals.self, forKey: .lastTotals)
+        self.projectPath = try container.decodeIfPresent(String.self, forKey: .projectPath)
+        self.canonicalProjectPath = try container.decodeIfPresent(String.self, forKey: .canonicalProjectPath)
+        self.costCacheComplete = try container.decodeIfPresent(Bool.self, forKey: .costCacheComplete)
+        self.session = try container.decodeIfPresent(CostUsageCodexSessionMetadata.self, forKey: .session)
+        self.workspaceFingerprint = try container.decodeIfPresent(String.self, forKey: .workspaceFingerprint)
+        self.hasRows = try container.decode(Bool.self, forKey: .hasRows)
+        self.hasTurnIDs = try container.decode(Bool.self, forKey: .hasTurnIDs)
+        self.hasTokenSnapshots = try container.decode(Bool.self, forKey: .hasTokenSnapshots)
+        self.hasSeenRawTotals = try container.decode(Bool.self, forKey: .hasSeenRawTotals)
+        self.divergentTotals = try container.decodeIfPresent(Bool.self, forKey: .divergentTotals)
+        self.interleavedTotals = try container.decodeIfPresent(Bool.self, forKey: .interleavedTotals)
+        self.parserRevision = try container.decodeIfPresent(Int.self, forKey: .parserRevision)
+        self.hasExactUsageRowIndex = try container.decodeIfPresent(Bool.self, forKey: .hasExactUsageRowIndex)
+        self.forkAccountingState = try container.decodeIfPresent(
+            CostUsageScanner.CodexForkAccountingState.self,
+            forKey: .forkAccountingState)
+        let mode = decoder.userInfo[Self.requestLedgerDecodeModeKey] as? CostUsageStore.CodexRequestLedgerDecodeMode
+            ?? .full
+        let recorder = decoder.userInfo[Self.readWorkRecorderKey] as? CostUsageStoreReadWorkRecorder
+        switch mode {
+        case .omit:
+            self.requestLedgerState = nil
+        case .turnPerformanceOnly:
+            if container.contains(.requestLedgerState), try !container.decodeNil(forKey: .requestLedgerState) {
+                recorder?.recordTurnPerformanceLedgerDecode()
+                let reportLedger = try container.decode(ReportRequestLedgerState.self, forKey: .requestLedgerState)
+                if let turnPerformance = reportLedger.turnPerformance, !turnPerformance.isEmpty {
+                    var state = CostUsageScanner.CodexRequestLedgerState()
+                    state.turnPerformance = turnPerformance
+                    self.requestLedgerState = state
+                } else {
+                    self.requestLedgerState = nil
+                }
+            } else {
+                self.requestLedgerState = nil
+            }
+        case .full:
+            if container.contains(.requestLedgerState), try !container.decodeNil(forKey: .requestLedgerState) {
+                recorder?.recordFullRequestLedgerDecode()
+                self.requestLedgerState = try container.decode(
+                    CostUsageScanner.CodexRequestLedgerState.self,
+                    forKey: .requestLedgerState)
+            } else {
+                self.requestLedgerState = nil
+            }
+        }
+    }
 }

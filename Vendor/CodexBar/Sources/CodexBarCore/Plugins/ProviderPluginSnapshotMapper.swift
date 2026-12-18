@@ -6,24 +6,24 @@ enum ProviderPluginSnapshotMapper {
 
     private struct CostUsageParsedEntry {
         let date: String
-        let inputTokens: Int
-        let outputTokens: Int
-        let reasoningTokens: Int?
-        let requests: Int
-        let cost: Double
-        let estimatedCost: Double
+        let usage: CostUsageAccumulator
         let model: String?
     }
 
     private struct CostUsageAccumulator {
         var inputTokens = 0
         var outputTokens = 0
-        var reasoningTokens = 0
-        var hasReasoningTokens = false
+        var cacheReadTokens: Int?
+        var cacheWriteTokens: Int?
+        var reasoningTokens: Int?
         var requests = 0
         var cost = 0.0
         var estimatedCost = 0.0
         var estimatedRequests = 0
+
+        var uncachedInputTokens: Int {
+            self.inputTokens - (self.cacheReadTokens ?? 0) - (self.cacheWriteTokens ?? 0)
+        }
     }
 
     private struct CostUsageAggregation {
@@ -48,7 +48,7 @@ enum ProviderPluginSnapshotMapper {
             value,
             allowed: [
                 "primary", "secondary", "tertiary", "extraWindows", "cost", "costUsage", "details",
-                "identity",
+                "identity", "iconProvider", "menuBarItems",
                 "subscriptionRenewsAt", "subscriptionExpiresAt", "dataConfidence", "empty",
             ],
             path: "usage")
@@ -61,6 +61,8 @@ enum ProviderPluginSnapshotMapper {
         let costUsage = try self.costUsage(value)
         let details = try self.details(value)
         let identity = try self.identity(value, provider: provider)
+        let iconProvider = try self.iconProvider(value)
+        let menuBarItems = try self.menuBarItems(value)
         let subscriptionRenewsAt = try self.optionalDate(value, property: "subscriptionRenewsAt")
         let subscriptionExpiresAt = try self.optionalDate(value, property: "subscriptionExpiresAt")
         let dataConfidence = try self.dataConfidence(value)
@@ -88,11 +90,36 @@ enum ProviderPluginSnapshotMapper {
             providerCost: providerCost,
             costUsage: costUsage,
             details: details,
+            iconProvider: iconProvider,
+            menuBarItems: menuBarItems,
             subscriptionExpiresAt: subscriptionExpiresAt,
             subscriptionRenewsAt: subscriptionRenewsAt,
             updatedAt: now,
             identity: identity,
             dataConfidence: dataConfidence)
+    }
+
+    private static func iconProvider(_ root: any ProviderPluginValue) throws -> UsageProvider? {
+        guard let value = root.optionalProperty("iconProvider") else { return nil }
+        guard value.isString, let provider = UsageProvider(rawValue: value.stringValue()) else {
+            throw ProviderPluginError.invalidSnapshot("iconProvider must be a built-in provider ID")
+        }
+        return provider
+    }
+
+    private static func menuBarItems(_ root: any ProviderPluginValue) throws -> [ProviderMenuBarItem] {
+        guard let value = root.optionalProperty("menuBarItems") else { return [] }
+        guard value.isArray else { throw ProviderPluginError.invalidSnapshot("menuBarItems must be an array") }
+        let count = try self.boundedArrayCount(value, maximum: ProviderMenuBarItem.maximumItems, path: "menuBarItems")
+        return try (0..<count).map { index in
+            let path = "menuBarItems[\(index)]"
+            let item = try self.objectElement(value, at: index, path: path)
+            try self.object(item, allowed: ["title", "iconProvider", "windowID"], path: path)
+            return try ProviderMenuBarItem(
+                title: self.requiredDetailString(item, property: "title", path: path),
+                iconProvider: self.iconProvider(item),
+                windowID: self.optionalDetailString(item, property: "windowID", path: path))
+        }
     }
 
     private static func hasMeaningfulIdentity(_ identity: ProviderIdentitySnapshot?) -> Bool {
@@ -102,7 +129,7 @@ enum ProviderPluginSnapshotMapper {
     }
 
     private static func dataConfidence(_ root: any ProviderPluginValue) throws -> UsageDataConfidence {
-        guard let value = root.property("dataConfidence"), !value.isUndefined, !value.isNull else {
+        guard let value = root.optionalProperty("dataConfidence") else {
             return .unknown
         }
         guard value.isString, let confidence = UsageDataConfidence(rawValue: value.stringValue()) else {
@@ -113,7 +140,7 @@ enum ProviderPluginSnapshotMapper {
     }
 
     private static func details(_ root: any ProviderPluginValue) throws -> [ProviderDetailSection] {
-        guard let value = root.property("details"), !value.isUndefined, !value.isNull else { return [] }
+        guard let value = root.optionalProperty("details") else { return [] }
         guard value.isArray else {
             throw ProviderPluginError.invalidSnapshot("details must be an array")
         }
@@ -122,10 +149,8 @@ enum ProviderPluginSnapshotMapper {
             maximum: ProviderDetailSection.maximumSectionsPerSnapshot,
             path: "details")
         return try (0..<count).map { index in
-            guard let section = value.element(at: index), section.isObject, !section.isArray else {
-                throw ProviderPluginError.invalidSnapshot("details[\(index)] must be an object")
-            }
             let path = "details[\(index)]"
+            let section = try self.objectElement(value, at: index, path: path)
             let title = try self.optionalDetailString(section, property: "title", path: path)
             guard let rowsValue = section.property("rows"), rowsValue.isArray else {
                 throw ProviderPluginError.invalidSnapshot("\(path).rows must be an array")
@@ -135,15 +160,14 @@ enum ProviderPluginSnapshotMapper {
                 maximum: ProviderDetailSection.maximumRowsPerSection,
                 path: "\(path).rows")
             let rows = try (0..<rowCount).map { rowIndex in
-                guard let row = rowsValue.element(at: rowIndex), row.isObject, !row.isArray else {
-                    throw ProviderPluginError.invalidSnapshot("\(path).rows[\(rowIndex)] must be an object")
-                }
                 let rowPath = "\(path).rows[\(rowIndex)]"
+                let row = try self.objectElement(rowsValue, at: rowIndex, path: rowPath)
                 return try ProviderDetailSection.Row(
                     label: self.requiredDetailString(row, property: "label", path: rowPath),
                     value: self.requiredDetailString(row, property: "value", path: rowPath),
                     secondaryValue: self.optionalDetailString(row, property: "secondaryValue", path: rowPath),
                     progress: self.detailProgress(row, path: rowPath),
+                    severity: self.detailSeverity(row, path: rowPath),
                     usageValue: self.optionalFiniteNumber(row, property: "usageValue", path: rowPath))
             }
             let chart = try self.detailChart(section, path: path)
@@ -151,22 +175,39 @@ enum ProviderPluginSnapshotMapper {
         }
     }
 
+    private static func detailSeverity(
+        _ row: any ProviderPluginValue,
+        path: String) throws -> ProviderDetailSection.Row.Severity?
+    {
+        guard let value = row.optionalProperty("severity") else { return nil }
+        guard value.isString, let severity = ProviderDetailSection.Row.Severity(rawValue: value.stringValue()) else {
+            throw ProviderPluginError.invalidSnapshot("\(path).severity must be normal, warning, or critical")
+        }
+        return severity
+    }
+
     private static func detailProgress(
         _ row: any ProviderPluginValue,
         path: String) throws -> ProviderDetailSection.Row.Progress?
     {
+        // Pace is validated even without progress so a malformed field never passes silently;
+        // without progress there is no bar to mark, so it is then dropped.
+        let pace = try self.optionalFiniteNumber(row, property: "pace", path: path)
+        if let pace, !(0...1).contains(pace) {
+            throw ProviderPluginError.invalidSnapshot("\(path).pace must be between 0 and 1")
+        }
         guard let fraction = try self.optionalFiniteNumber(row, property: "progress", path: path) else { return nil }
         guard (0...1).contains(fraction) else {
             throw ProviderPluginError.invalidSnapshot("\(path).progress must be between 0 and 1")
         }
-        return try ProviderDetailSection.Row.Progress(used: fraction, total: 1)
+        return try ProviderDetailSection.Row.Progress(used: fraction, total: 1, expectedUsed: pace)
     }
 
     private static func detailChart(
         _ section: any ProviderPluginValue,
         path: String) throws -> ProviderDetailSection.Chart?
     {
-        guard let chart = section.property("chart"), !chart.isUndefined, !chart.isNull else { return nil }
+        guard let chart = section.optionalProperty("chart") else { return nil }
         guard chart.isObject, !chart.isArray else {
             throw ProviderPluginError.invalidSnapshot("\(path).chart must be an object")
         }
@@ -185,10 +226,8 @@ enum ProviderPluginSnapshotMapper {
             maximum: ProviderDetailSection.maximumPointsPerChart,
             path: "\(chartPath).points")
         let points = try (0..<pointCount).map { pointIndex in
-            guard let point = pointsValue.element(at: pointIndex), point.isObject, !point.isArray else {
-                throw ProviderPluginError.invalidSnapshot("\(chartPath).points[\(pointIndex)] must be an object")
-            }
             let pointPath = "\(chartPath).points[\(pointIndex)]"
+            let point = try self.objectElement(pointsValue, at: pointIndex, path: pointPath)
             return try ProviderDetailSection.Chart.Point(
                 label: self.requiredDetailString(point, property: "label", path: pointPath),
                 value: self.requiredFiniteNumber(point, property: "value", path: pointPath))
@@ -212,10 +251,7 @@ enum ProviderPluginSnapshotMapper {
         property: String,
         path: String) throws -> String?
     {
-        guard let propertyValue = value.property(property),
-              !propertyValue.isUndefined,
-              !propertyValue.isNull
-        else { return nil }
+        guard let propertyValue = value.optionalProperty(property) else { return nil }
         guard propertyValue.isString else {
             throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a string")
         }
@@ -232,7 +268,7 @@ enum ProviderPluginSnapshotMapper {
         property: String,
         percentPolicy: ProviderPluginPercentPolicy) throws -> RateWindow?
     {
-        guard let value = root.property(property), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = root.optionalProperty(property) else { return nil }
         return try self.window(value, path: property, percentPolicy: percentPolicy)
     }
 
@@ -250,27 +286,32 @@ enum ProviderPluginSnapshotMapper {
         let resetsAt = try self.optionalDate(value, property: "resetsAt", path: path)
         let resetDescription = try self.optionalString(value, property: "resetDescription", path: path)
         let nextRegenPercent = try self.optionalFiniteNumber(value, property: "nextRegenPercent", path: path)
-        return RateWindow(
+        let quotaLimit = try self.optionalFiniteNumber(value, property: "quotaLimit", path: path)
+        if let quotaLimit, quotaLimit <= 0 {
+            throw ProviderPluginError.invalidSnapshot("\(path).quotaLimit must be positive")
+        }
+        return try RateWindow(
             usedPercent: usedPercent,
             windowMinutes: windowMinutes,
             resetsAt: resetsAt,
             resetDescription: resetDescription,
-            nextRegenPercent: nextRegenPercent.map { min(100, max(0, $0)) })
+            quotaLimit: quotaLimit,
+            quotaUnit: self.optionalString(value, property: "quotaUnit", path: path),
+            nextRegenPercent: nextRegenPercent.map { min(100, max(0, $0)) },
+            title: self.optionalString(value, property: "title", path: path))
     }
 
     private static func extraWindows(
         _ root: any ProviderPluginValue, percentPolicy: ProviderPluginPercentPolicy) throws -> [NamedRateWindow]?
     {
-        guard let value = root.property("extraWindows"), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = root.optionalProperty("extraWindows") else { return nil }
         guard value.isArray else {
             throw ProviderPluginError.invalidSnapshot("extraWindows must be an array")
         }
         let count = try self.boundedArrayCount(value, maximum: 64, path: "extraWindows")
         return try (0..<count).map { index in
-            guard let item = value.element(at: index), item.isObject, !item.isArray else {
-                throw ProviderPluginError.invalidSnapshot("extraWindows[\(index)] must be an object")
-            }
             let path = "extraWindows[\(index)]"
+            let item = try self.objectElement(value, at: index, path: path)
             let id = try self.requiredString(item, property: "id", path: path)
             let title = try self.requiredString(item, property: "title", path: path)
             let windowValue = item.property("window")
@@ -289,17 +330,34 @@ enum ProviderPluginSnapshotMapper {
         }
     }
 
+    private static func objectElement(
+        _ array: any ProviderPluginValue,
+        at index: Int,
+        path: String) throws -> any ProviderPluginValue
+    {
+        guard let value = array.element(at: index), value.isObject, !value.isArray else {
+            throw ProviderPluginError.invalidSnapshot("\(path) must be an object")
+        }
+        return value
+    }
+
+    private static func currency(_ value: any ProviderPluginValue, path: String) throws -> String {
+        let currency = try self.requiredString(value, property: "currency", path: path)
+        guard currency.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil else {
+            throw ProviderPluginError
+                .invalidSnapshot("\(path).currency must be a three-letter uppercase currency literal")
+        }
+        return currency
+    }
+
     private static func cost(_ root: any ProviderPluginValue, now: Date) throws -> ProviderCostSnapshot? {
-        guard let value = root.property("cost"), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = root.optionalProperty("cost") else { return nil }
         guard value.isObject, !value.isArray else {
             throw ProviderPluginError.invalidSnapshot("cost must be an object")
         }
         let used = try self.requiredFiniteNumber(value, property: "used", path: "cost")
         let limit = try self.optionalFiniteNumber(value, property: "limit", path: "cost") ?? 0
-        let currency = try self.requiredString(value, property: "currency", path: "cost")
-        guard currency.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil else {
-            throw ProviderPluginError.invalidSnapshot("cost.currency must be a three-letter uppercase currency literal")
-        }
+        let currency = try self.currency(value, path: "cost")
         let period = try self.optionalString(value, property: "period", path: "cost")
         let resetsAt = try self.optionalDate(value, property: "resetsAt", path: "cost")
         let nextRegenAmount = try self.optionalFiniteNumber(value, property: "nextRegenAmount", path: "cost")
@@ -318,29 +376,20 @@ enum ProviderPluginSnapshotMapper {
     private static func costUsage(
         _ root: any ProviderPluginValue) throws -> CostUsageTokenSnapshot?
     {
-        guard let value = root.property("costUsage"), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = root.optionalProperty("costUsage") else { return nil }
         guard value.isObject, !value.isArray else {
             throw ProviderPluginError.invalidSnapshot("costUsage must be an object")
         }
-        let currency = try self.requiredString(value, property: "currency", path: "costUsage")
-        guard currency.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil else {
-            throw ProviderPluginError.invalidSnapshot(
-                "costUsage.currency must be a three-letter uppercase currency literal")
+        let currency = try self.currency(value, path: "costUsage")
+        guard let historyDays = try self.optionalPositiveInteger(value, property: "historyDays", path: "costUsage")
+        else {
+            throw ProviderPluginError.invalidSnapshot("costUsage.historyDays is required")
         }
-        let historyDays = try self.requiredPositiveInteger(
-            value,
-            property: "historyDays",
-            path: "costUsage")
         guard historyDays <= 366 else {
             throw ProviderPluginError.invalidSnapshot("costUsage.historyDays exceeds 366")
         }
         let historyLabel = try self.optionalString(value, property: "historyLabel", path: "costUsage")
-        let windowEnd = try self.requiredString(value, property: "windowEnd", path: "costUsage")
-        guard windowEnd.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
-              let windowEndDate = CostUsageDateParser.parse("\(windowEnd)T12:00:00Z")
-        else {
-            throw ProviderPluginError.invalidSnapshot("costUsage.windowEnd must be a valid YYYY-MM-DD date")
-        }
+        let (_, windowEndDate) = try self.historyDate(value, property: "windowEnd", path: "costUsage")
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let windowStartDate = utcCalendar.date(
@@ -381,6 +430,20 @@ enum ProviderPluginSnapshotMapper {
             updatedAt: windowEndDate)
     }
 
+    private static func historyDate(
+        _ value: any ProviderPluginValue,
+        property: String,
+        path: String) throws -> (String, Date)
+    {
+        let text = try self.requiredString(value, property: property, path: path)
+        guard text.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
+              let date = CostUsageDateParser.parse("\(text)T12:00:00Z")
+        else {
+            throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a valid YYYY-MM-DD date")
+        }
+        return (text, date)
+    }
+
     private static func costUsageEntries(
         _ entriesValue: any ProviderPluginValue,
         count: Int,
@@ -388,21 +451,21 @@ enum ProviderPluginSnapshotMapper {
         windowEndDate: Date) throws -> [CostUsageParsedEntry]
     {
         try (0..<count).map { index in
-            guard let entry = entriesValue.element(at: index), entry.isObject, !entry.isArray else {
-                throw ProviderPluginError.invalidSnapshot("costUsage.entries[\(index)] must be an object")
-            }
             let path = "costUsage.entries[\(index)]"
-            let date = try self.requiredString(entry, property: "date", path: path)
-            guard date.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", options: .regularExpression) != nil,
-                  let entryDate = CostUsageDateParser.parse("\(date)T12:00:00Z")
-            else {
-                throw ProviderPluginError.invalidSnapshot("\(path).date must be a valid YYYY-MM-DD date")
-            }
+            let entry = try self.objectElement(entriesValue, at: index, path: path)
+            let (date, entryDate) = try self.historyDate(entry, property: "date", path: path)
             guard entryDate >= windowStartDate, entryDate <= windowEndDate else {
                 throw ProviderPluginError.invalidSnapshot("\(path).date falls outside the declared history window")
             }
             let inputTokens = try self.requiredNonnegativeInteger(entry, property: "inputTokens", path: path)
             let outputTokens = try self.requiredNonnegativeInteger(entry, property: "outputTokens", path: path)
+            let cacheReadTokens = try self.optionalNonnegativeInteger(entry, property: "cacheReadTokens", path: path)
+            let cacheWriteTokens = try self.optionalNonnegativeInteger(entry, property: "cacheWriteTokens", path: path)
+            guard (cacheReadTokens ?? 0) <= inputTokens,
+                  (cacheWriteTokens ?? 0) <= inputTokens - (cacheReadTokens ?? 0)
+            else {
+                throw ProviderPluginError.invalidSnapshot("\(path) cache tokens must not exceed inputTokens")
+            }
             let reasoningTokens = try self.optionalNonnegativeInteger(
                 entry,
                 property: "reasoningTokens",
@@ -426,13 +489,49 @@ enum ProviderPluginSnapshotMapper {
             }
             return try CostUsageParsedEntry(
                 date: date,
-                inputTokens: inputTokens,
-                outputTokens: outputTokens,
-                reasoningTokens: reasoningTokens,
-                requests: requests,
-                cost: cost,
-                estimatedCost: estimatedCost,
+                usage: CostUsageAccumulator(
+                    inputTokens: inputTokens,
+                    outputTokens: outputTokens,
+                    cacheReadTokens: cacheReadTokens,
+                    cacheWriteTokens: cacheWriteTokens,
+                    reasoningTokens: reasoningTokens,
+                    requests: requests,
+                    cost: cost,
+                    estimatedCost: estimatedCost,
+                    estimatedRequests: estimatedCost > 0 ? requests : 0),
                 model: self.optionalString(entry, property: "model", path: path))
+        }
+    }
+
+    private static func add(
+        _ entry: CostUsageAccumulator,
+        to accumulator: inout CostUsageAccumulator,
+        path: String) throws
+    {
+        accumulator.inputTokens = try self.checkedSum(
+            accumulator.inputTokens, entry.inputTokens, path: "\(path) input token total")
+        accumulator.outputTokens = try self.checkedSum(
+            accumulator.outputTokens, entry.outputTokens, path: "\(path) output token total")
+        if let cacheReadTokens = entry.cacheReadTokens {
+            accumulator.cacheReadTokens = try self.checkedSum(
+                accumulator.cacheReadTokens ?? 0, cacheReadTokens, path: "\(path) cache read token total")
+        }
+        if let cacheWriteTokens = entry.cacheWriteTokens {
+            accumulator.cacheWriteTokens = try self.checkedSum(
+                accumulator.cacheWriteTokens ?? 0, cacheWriteTokens, path: "\(path) cache write token total")
+        }
+        if let reasoningTokens = entry.reasoningTokens {
+            accumulator.reasoningTokens = try self.checkedSum(
+                accumulator.reasoningTokens ?? 0, reasoningTokens, path: "\(path) reasoning token total")
+        }
+        accumulator.requests = try self.checkedSum(
+            accumulator.requests, entry.requests, path: "\(path) request total")
+        accumulator.estimatedRequests = try self.checkedSum(
+            accumulator.estimatedRequests, entry.estimatedRequests, path: "\(path) estimated request total")
+        accumulator.cost += entry.cost
+        accumulator.estimatedCost += entry.estimatedCost
+        guard accumulator.cost.isFinite, accumulator.estimatedCost.isFinite else {
+            throw ProviderPluginError.invalidSnapshot("\(path) cost total overflowed")
         }
     }
 
@@ -442,28 +541,7 @@ enum ProviderPluginSnapshotMapper {
         var grouped: [String: CostUsageAccumulator] = [:]
         for entry in parsedEntries {
             let key = "\(entry.date)\u{1F}\(entry.model ?? "")"
-            var accumulator = grouped[key] ?? CostUsageAccumulator()
-            accumulator.inputTokens = try self.checkedSum(
-                accumulator.inputTokens, entry.inputTokens, path: "costUsage input token total")
-            accumulator.outputTokens = try self.checkedSum(
-                accumulator.outputTokens, entry.outputTokens, path: "costUsage output token total")
-            if let reasoningTokens = entry.reasoningTokens {
-                accumulator.reasoningTokens = try self.checkedSum(
-                    accumulator.reasoningTokens, reasoningTokens, path: "costUsage reasoning token total")
-                accumulator.hasReasoningTokens = true
-            }
-            accumulator.requests = try self.checkedSum(
-                accumulator.requests, entry.requests, path: "costUsage request total")
-            accumulator.cost += entry.cost
-            accumulator.estimatedCost += entry.estimatedCost
-            if entry.estimatedCost > 0 {
-                accumulator.estimatedRequests = try self.checkedSum(
-                    accumulator.estimatedRequests, entry.requests, path: "costUsage estimated request total")
-            }
-            guard accumulator.cost.isFinite, accumulator.estimatedCost.isFinite else {
-                throw ProviderPluginError.invalidSnapshot("costUsage cost total overflowed")
-            }
-            grouped[key] = accumulator
+            try self.add(entry.usage, to: &grouped[key, default: CostUsageAccumulator()], path: "costUsage")
         }
 
         var dailyGrouped: [String: CostUsageAccumulator] = [:]
@@ -475,38 +553,20 @@ enum ProviderPluginSnapshotMapper {
             let accumulator = grouped[key]!
             let totalTokens = try self.checkedSum(
                 accumulator.inputTokens, accumulator.outputTokens, path: "costUsage token total")
-            if let breakdown = model.map({
-                CostUsageDailyReport.ModelBreakdown(
-                    modelName: $0,
+            if let model {
+                let breakdown = CostUsageDailyReport.ModelBreakdown(
+                    modelName: model,
                     costUSD: accumulator.cost,
                     totalTokens: totalTokens,
                     requestCount: accumulator.requests,
-                    inputTokens: accumulator.inputTokens,
+                    inputTokens: accumulator.uncachedInputTokens,
                     outputTokens: accumulator.outputTokens,
-                    reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil)
-            }) {
+                    cacheReadTokens: accumulator.cacheReadTokens,
+                    cacheCreationTokens: accumulator.cacheWriteTokens,
+                    reasoningTokens: accumulator.reasoningTokens)
                 breakdownsByDate[date, default: []].append(breakdown)
             }
-            var daily = dailyGrouped[date] ?? CostUsageAccumulator()
-            daily.inputTokens = try self.checkedSum(
-                daily.inputTokens, accumulator.inputTokens, path: "costUsage daily input token total")
-            daily.outputTokens = try self.checkedSum(
-                daily.outputTokens, accumulator.outputTokens, path: "costUsage daily output token total")
-            daily.reasoningTokens = try self.checkedSum(
-                daily.reasoningTokens, accumulator.reasoningTokens, path: "costUsage daily reasoning token total")
-            daily.hasReasoningTokens = daily.hasReasoningTokens || accumulator.hasReasoningTokens
-            daily.requests = try self.checkedSum(
-                daily.requests, accumulator.requests, path: "costUsage daily request total")
-            daily.estimatedRequests = try self.checkedSum(
-                daily.estimatedRequests,
-                accumulator.estimatedRequests,
-                path: "costUsage daily estimated request total")
-            daily.cost += accumulator.cost
-            daily.estimatedCost += accumulator.estimatedCost
-            guard daily.cost.isFinite, daily.estimatedCost.isFinite else {
-                throw ProviderPluginError.invalidSnapshot("costUsage daily cost total overflowed")
-            }
-            dailyGrouped[date] = daily
+            try self.add(accumulator, to: &dailyGrouped[date, default: CostUsageAccumulator()], path: "costUsage daily")
         }
 
         let daily = try dailyGrouped.keys.sorted().map { date in
@@ -516,9 +576,11 @@ enum ProviderPluginSnapshotMapper {
             let breakdowns = breakdownsByDate[date]
             return CostUsageDailyReport.Entry(
                 date: date,
-                inputTokens: accumulator.inputTokens,
+                inputTokens: accumulator.uncachedInputTokens,
                 outputTokens: accumulator.outputTokens,
-                reasoningTokens: accumulator.hasReasoningTokens ? accumulator.reasoningTokens : nil,
+                cacheReadTokens: accumulator.cacheReadTokens,
+                cacheCreationTokens: accumulator.cacheWriteTokens,
+                reasoningTokens: accumulator.reasoningTokens,
                 totalTokens: totalTokens,
                 requestCount: accumulator.requests,
                 costUSD: accumulator.cost,
@@ -526,14 +588,14 @@ enum ProviderPluginSnapshotMapper {
                 modelBreakdowns: breakdowns,
                 estimatedRequestCount: accumulator.estimatedRequests > 0 ? accumulator.estimatedRequests : nil)
         }
-        let totalTokens = try daily.compactMap(\.totalTokens).reduce(0) {
+        let totalTokens = try daily.lazy.compactMap(\.totalTokens).reduce(0) {
             try self.checkedSum($0, $1, path: "costUsage token total")
         }
-        let totalRequests = try daily.compactMap(\.requestCount).reduce(0) {
+        let totalRequests = try daily.lazy.compactMap(\.requestCount).reduce(0) {
             try self.checkedSum($0, $1, path: "costUsage request total")
         }
-        let totalCost = daily.compactMap(\.costUSD).reduce(0, +)
-        let totalEstimatedCost = parsedEntries.reduce(0) { $0 + $1.estimatedCost }
+        let totalCost = daily.lazy.compactMap(\.costUSD).reduce(0, +)
+        let totalEstimatedCost = parsedEntries.reduce(0) { $0 + $1.usage.estimatedCost }
         guard totalCost.isFinite, totalEstimatedCost.isFinite else {
             throw ProviderPluginError.invalidSnapshot("costUsage cost total overflowed")
         }
@@ -545,10 +607,10 @@ enum ProviderPluginSnapshotMapper {
             totalEstimatedCost: totalEstimatedCost)
     }
 
-    private static func checkedSum(_ lhs: Int, _ rhs: Int, path: String) throws -> Int {
+    private static func checkedSum(_ lhs: Int, _ rhs: Int, path: @autoclosure () -> String) throws -> Int {
         let sum = lhs.addingReportingOverflow(rhs)
         guard !sum.overflow, Double(sum.partialValue) <= self.maximumJavaScriptSafeInteger else {
-            throw ProviderPluginError.invalidSnapshot("\(path) overflowed")
+            throw ProviderPluginError.invalidSnapshot("\(path()) overflowed")
         }
         return sum.partialValue
     }
@@ -557,7 +619,7 @@ enum ProviderPluginSnapshotMapper {
         _ root: any ProviderPluginValue,
         provider: ProviderInstanceID) throws -> ProviderIdentitySnapshot?
     {
-        guard let value = root.property("identity"), !value.isUndefined, !value.isNull else { return nil }
+        guard let value = root.optionalProperty("identity") else { return nil }
         guard value.isObject, !value.isArray else {
             throw ProviderPluginError.invalidSnapshot("identity must be an object")
         }
@@ -585,10 +647,7 @@ enum ProviderPluginSnapshotMapper {
         property: String,
         path: String) throws -> Double?
     {
-        guard let propertyValue = value.property(property),
-              !propertyValue.isUndefined,
-              !propertyValue.isNull
-        else { return nil }
+        guard let propertyValue = value.optionalProperty(property) else { return nil }
         guard propertyValue.isNumber else {
             throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a number")
         }
@@ -609,17 +668,6 @@ enum ProviderPluginSnapshotMapper {
             throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a positive integer")
         }
         return Int(number)
-    }
-
-    private static func requiredPositiveInteger(
-        _ value: any ProviderPluginValue,
-        property: String,
-        path: String) throws -> Int
-    {
-        guard let result = try self.optionalPositiveInteger(value, property: property, path: path) else {
-            throw ProviderPluginError.invalidSnapshot("\(path).\(property) is required")
-        }
-        return result
     }
 
     private static func requiredNonnegativeInteger(
@@ -661,10 +709,7 @@ enum ProviderPluginSnapshotMapper {
         property: String,
         path: String) throws -> String?
     {
-        guard let propertyValue = value.property(property),
-              !propertyValue.isUndefined,
-              !propertyValue.isNull
-        else { return nil }
+        guard let propertyValue = value.optionalProperty(property) else { return nil }
         guard propertyValue.isString else {
             throw ProviderPluginError.invalidSnapshot("\(path).\(property) must be a string")
         }
@@ -681,10 +726,7 @@ enum ProviderPluginSnapshotMapper {
         property: String,
         path: String = "snapshot") throws -> Date?
     {
-        guard let propertyValue = value.property(property),
-              !propertyValue.isUndefined,
-              !propertyValue.isNull
-        else { return nil }
+        guard let propertyValue = value.optionalProperty(property) else { return nil }
         if propertyValue.isDate, let date = propertyValue.dateValue() {
             return date
         }

@@ -18,6 +18,19 @@ extension CodexBarCLI {
         """
     }
 
+    static func pluginSecretHelp(version: String) -> String {
+        """
+        CodexBar \(version)
+        Usage:
+          codexbar plugin secret set <plugin> <key> [--json] < secret-file
+          codexbar plugin secret unset <plugin> <key> [--json]
+
+        Values come only from piped stdin and are never printed. Keys must be declared secure
+        settings of an installed user plugin. A concurrent config change fails with
+        "config changed, retry"; reload and retry instead of overwriting another writer.
+        """
+    }
+
     static func pluginsHelp(version: String) -> String {
         """
         CodexBar \(version)
@@ -42,8 +55,8 @@ extension CodexBarCLI {
           codexbar cards [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                         [--provider \(ProviderHelp.list)]
                         [--account <label>] [--account-index <index>] [--all-accounts]
-                        [--no-credits] [--no-color] [--status] [--source <auto|web|cli|oauth|api>]
-                        [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                        [--no-credits] [--no-color] [--status] [--source <auto|web|cli|oauth|api|statusline>]
+                        [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
                         [--brief]
 
         Description:
@@ -84,8 +97,8 @@ extension CodexBarCLI {
                        [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                        [--provider \(ProviderHelp.list)]
                        [--account <label>] [--account-index <index>] [--all-accounts]
-                       [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api>]
-                       [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                       [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
+                       [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
 
         Description:
           Print usage from enabled providers as text (default), JSON, or TOON. Honors your in-app toggles.
@@ -96,7 +109,6 @@ extension CodexBarCLI {
           - Codex: OpenAI web dashboard (usage limits, credits remaining, code review remaining, usage breakdown).
             Auto falls back to Codex CLI only when cookies are missing.
           - Claude: claude.ai API.
-            Auto falls back to Claude CLI only when cookies are missing.
           - Kilo: app.kilo.ai API.
             Auto falls back to Kilo CLI when API credentials are missing or unauthorized.
           Token accounts are loaded from the resolved CodexBar config file.
@@ -137,26 +149,37 @@ extension CodexBarCLI {
                        [--no-color] [--pretty] [--refresh] [--breakdown] [--provider-native-only]
                        [--period month-to-date|all] [--days <days>] [--group-by project|session]
                        [--remote <ssh-host> | --summary-only]
+                       [--identified-only [--identified-end <unix-ms>]]
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
-          Antigravity token history is read locally, with API-price estimates for known models; Muse Code remains
-          token-only.
+          Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
           Use --refresh to bypass cached scan results.
           Use --breakdown with Claude text output to show daily and model details.
           Experimental: use --provider-native-only to exclude pi and OMP session mirrors.
           Use --provider codex --remote <host> for separate local and SSH-host summaries.
           --summary-only emits versioned Codex JSON totals without account or session details.
+          --identified-only requires --provider codex and JSON. It exports strong native request identities
+          over one UTC window (30 days by default); legacy and unidentified usage are excluded.
+          Repeat --remote to deduplicate exports from several SSH hosts using the same millisecond window.
+          Every host needs schema 2 support. Combined API-price estimates use the collector’s pricing snapshot;
+          unknown prices remain null with unpricedRequestCount. Pricing disagreements retain tokens, unpriced;
+          timestamp/token conflicts exclude requests. Failed hosts retain successful sources and exit nonzero.
+          Source rows include local/ssh origin and collection time; failed rows omit that time.
+          These modes accept --days 1...365, not --period, --summary-only, grouping or breakdown.
 
         Examples:
           codexbar cost
           codexbar cost --provider codex --group-by project
           codexbar cost --provider codex --group-by session
+          codexbar cost --provider claude --group-by session
+          codexbar cost --provider pi --group-by session
           codexbar cost --provider claude --format json --pretty
           codexbar cost --provider antigravity --format json
           codexbar cost --provider muse --format json
           codexbar cost --provider codex --remote build-host --format json
+          codexbar cost --provider codex --identified-only --format json --remote build-a --remote build-b
         """
     }
 
@@ -188,7 +211,7 @@ extension CodexBarCLI {
         CodexBar \(version)
 
         Usage:
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost]
                              [--identity <redacted|full>]
                              [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                              [-v|--verbose]
@@ -200,6 +223,7 @@ extension CodexBarCLI {
           --identity redacted hides email local parts.
           Stdout contains only the JSON document; diagnostics are written to stderr.
           --timeout accepts 0...86400 seconds and defaults to 30; 0 disables the deadline.
+          --no-cost: \(UsageFormatter.localized("Skip cost refresh")).
           --output atomically writes the snapshot to a file (0644) instead of stdout;
           the parent directory must already exist (it is not created), and nothing is
           printed to stdout on success.
@@ -228,6 +252,7 @@ extension CodexBarCLI {
                          [--request-timeout <seconds>]
                          [--dashboard-token <token>] [--allow-plain-http]
                          [--identity <redacted|full>] [--all-accounts]
+                         [--user-plugins <redacted|full>]
                          [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                          [-v|--verbose]
 
@@ -251,6 +276,8 @@ extension CodexBarCLI {
           in dashboard snapshots only, with neutral labels and no identity by default.
           --identity full explicitly includes account identities, labels and error details;
           --identity redacted keeps email domains but hides labels and error details.
+          --user-plugins redacted adds approved local plugins with numbered labels.
+          --user-plugins full also shares their display labels with authenticated clients.
           /usage keeps its existing Codex enumeration.
 
           Account IDs are stable opaque identifiers; clients must not parse their internal format.
@@ -299,16 +326,22 @@ extension CodexBarCLI {
                              [--pretty]
           codexbar config preferences export [--file <preferences.json>]
           codexbar config preferences import --file <preferences.json> [--json]
+          codexbar config login --provider copilot [--json]
+          codexbar config login --provider claudeplatform --stdin [--json]
           codexbar config providers [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config enable --provider <name> [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config disable --provider <name> [--format text|json] [--json] [--json-only] [--pretty]
-          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api
+          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api|statusline
                                    [--format text|json] [--json] [--json-only] [--pretty]
           codexbar config set-api-key --provider <name> (--api-key <key>|--stdin)
                                     [--label <label>] [--usage-scope team]
                                     [--organization-id <org>] [--workspace-id <project>]
                                     [--no-enable]
                                     [--format text|json] [--json] [--json-only] [--pretty]
+          codexbar config set-cookie --provider <name> (--cookie <header>|--stdin) [--no-enable]
+                                   [--format text|json] [--json] [--json-only] [--pretty]
+          codexbar config clear-credential --provider <name> [--api-key] [--cookie]
+                                         [--format text|json] [--json] [--json-only] [--pretty]
 
         Description:
           Validate or print the CodexBar config file (default: validate).
@@ -322,6 +355,10 @@ extension CodexBarCLI {
           set-api-key stores a provider API key in the resolved config file and enables that provider by default.
           For z.ai team usage, add --usage-scope team with BigModel organization and project IDs; this stores
           the key as a token account instead of a provider-level personal key.
+          set-cookie stores a manual Cookie header and sets the provider's cookie source to manual, like pasting
+          a cookie in Settings; it enables that provider by default and rejects providers that do not read one.
+          clear-credential removes the stored API key and manual cookie; pass --api-key or --cookie to clear only one.
+          Enablement, data and cookie sources, and token accounts are unchanged.
 
         Examples:
           codexbar config validate --format json --pretty
@@ -333,6 +370,8 @@ extension CodexBarCLI {
           printf '%s' "$ELEVENLABS_API_KEY" | codexbar config set-api-key --provider elevenlabs --stdin
           printf '%s' "$Z_AI_API_KEY" | codexbar config set-api-key --provider zai --stdin \\
             --label Team --usage-scope team --organization-id org_... --workspace-id proj_...
+          pbpaste | codexbar config set-cookie --provider claude --stdin
+          codexbar config clear-credential --provider claude --cookie
         """
     }
 
@@ -498,8 +537,8 @@ extension CodexBarCLI {
                   [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>] [-v|--verbose]
                   [--provider \(ProviderHelp.list)]
                   [--account <label>] [--account-index <index>] [--all-accounts]
-                  [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api>]
-                  [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                  [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
+                  [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
           codexbar cards [--provider \(ProviderHelp.list)] [--brief] [--no-color] [--status]
           codexbar cost [--format text|json]
                        [--json]
@@ -508,6 +547,7 @@ extension CodexBarCLI {
                        [--provider \(ProviderHelp.list)] [--no-color] [--pretty] [--refresh] [--breakdown]
                        [--provider-native-only]
                        [--period month-to-date|all] [--days <days>] [--group-by project|session]
+          codexbar antigravity-statusline < status-line.json
           codexbar sessions [--json|--json-v2] [--pretty]
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
@@ -524,13 +564,16 @@ extension CodexBarCLI {
                                         [--pretty]
           codexbar config enable --provider <name>
           codexbar config disable --provider <name>
-          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api
+          codexbar config set-source --provider <name> --source auto|web|cli|oauth|api|statusline
           codexbar config set-api-key --provider <name> (--api-key <key>|--stdin)
           codexbar config set-api-key --provider zai --stdin --usage-scope team
                                    --organization-id <org> --workspace-id <project>
+          codexbar config set-cookie --provider <name> (--cookie <header>|--stdin)
+          codexbar config clear-credential --provider <name> [--api-key] [--cookie]
           codexbar hooks <list|enable|disable> [--format text|json] [--pretty]
           codexbar hooks test <event> --provider <name>
           codexbar plugins <list|fetch <id>> [--json] [--pretty]
+          codexbar plugin secret <set|unset> <plugin> <key> [--json]
           codexbar cache clear <--cookies|--cost|--all> [--provider <name>]
           codexbar cookie refresh <--provider <name>|--all> [--allow-keychain-prompt]
           codexbar diagnose --provider <name|all> --format json [--redact] [--output <path>] [--pretty]

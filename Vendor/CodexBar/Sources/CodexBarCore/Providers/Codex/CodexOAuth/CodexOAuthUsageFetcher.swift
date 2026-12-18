@@ -3,6 +3,12 @@ import Foundation
 import FoundationNetworking
 #endif
 
+extension KeyedDecodingContainer {
+    func hasNonNilValue(_ key: Key) -> Bool {
+        self.contains(key) && (try? self.decodeNil(forKey: key)) == false
+    }
+}
+
 public struct CodexUsageResponse: Decodable, Sendable {
     public let accountId: String?
     public let planType: PlanType?
@@ -47,26 +53,14 @@ public struct CodexUsageResponse: Decodable, Sendable {
         // Optional and additive: missing/malformed extra limits must never disturb primary/weekly mapping.
         // Decode per element so a single malformed entry cannot discard its valid siblings; a non-array
         // value (or absent field) leaves `additionalRateLimits` nil and primary/weekly mapping untouched.
-        let additionalRateLimitsHadValue = Self.hasNonNilValue(container: container, key: .additionalRateLimits)
-        do {
-            let decoded = try container.decodeIfPresent(
-                [LossyAdditionalRateLimit].self,
-                forKey: .additionalRateLimits)
-            self.additionalRateLimits = decoded?.compactMap(\.value)
-            self.additionalRateLimitsDecodeFailed = decoded?.contains(where: \.decodeFailed) == true
-                || self.additionalRateLimits?.contains(where: \.hasWindowDecodeFailure) == true
-        } catch {
-            self.additionalRateLimits = nil
-            self.additionalRateLimitsDecodeFailed = additionalRateLimitsHadValue
-        }
+        let decoded = try? container.decodeIfPresent([LossyAdditionalRateLimit].self, forKey: .additionalRateLimits)
+        self.additionalRateLimits = decoded?.compactMap(\.value)
+        self.additionalRateLimitsDecodeFailed = decoded?.contains(where: \.decodeFailed)
+            ?? container.hasNonNilValue(.additionalRateLimits)
     }
 
-    private static func hasNonNilValue(
-        container: KeyedDecodingContainer<CodingKeys>,
-        key: CodingKeys) -> Bool
-    {
-        guard container.contains(key) else { return false }
-        return (try? container.decodeNil(forKey: key)) == false
+    var dataConfidence: UsageDataConfidence {
+        self.rateLimit?.hasWindowDecodeFailure == true || self.additionalRateLimitsDecodeFailed ? .unknown : .exact
     }
 
     /// Credit-limit source precedence: response root, then `rate_limit`, then `spend_control`.
@@ -162,8 +156,7 @@ public struct CodexUsageResponse: Decodable, Sendable {
         public let primaryWindow: WindowSnapshot?
         public let secondaryWindow: WindowSnapshot?
         public let individualLimit: SpendControlLimitSnapshot?
-        let primaryWindowDecodeFailed: Bool
-        let secondaryWindowDecodeFailed: Bool
+        let hasWindowDecodeFailure: Bool
 
         enum CodingKeys: String, CodingKey {
             case primaryWindow = "primary_window"
@@ -174,39 +167,15 @@ public struct CodexUsageResponse: Decodable, Sendable {
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            let primaryHadValue = Self.hasNonNilValue(container: container, key: .primaryWindow)
-            do {
-                self.primaryWindow = try container.decodeIfPresent(WindowSnapshot.self, forKey: .primaryWindow)
-                self.primaryWindowDecodeFailed = false
-            } catch {
-                self.primaryWindow = nil
-                self.primaryWindowDecodeFailed = primaryHadValue
-            }
-
-            let secondaryHadValue = Self.hasNonNilValue(container: container, key: .secondaryWindow)
-            do {
-                self.secondaryWindow = try container.decodeIfPresent(WindowSnapshot.self, forKey: .secondaryWindow)
-                self.secondaryWindowDecodeFailed = false
-            } catch {
-                self.secondaryWindow = nil
-                self.secondaryWindowDecodeFailed = secondaryHadValue
-            }
+            self.primaryWindow = try? container.decodeIfPresent(WindowSnapshot.self, forKey: .primaryWindow)
+            self.secondaryWindow = try? container.decodeIfPresent(WindowSnapshot.self, forKey: .secondaryWindow)
+            let primaryFailed = self.primaryWindow == nil && container.hasNonNilValue(.primaryWindow)
+            let secondaryFailed = self.secondaryWindow == nil && container.hasNonNilValue(.secondaryWindow)
+            self.hasWindowDecodeFailure = primaryFailed || secondaryFailed
             self.individualLimit = (try? container.decodeIfPresent(
                 SpendControlLimitSnapshot.self,
                 forKey: .individualLimit))
                 ?? (try? container.decodeIfPresent(SpendControlLimitSnapshot.self, forKey: .individualLimitCamel))
-        }
-
-        private static func hasNonNilValue(
-            container: KeyedDecodingContainer<CodingKeys>,
-            key: CodingKeys) -> Bool
-        {
-            guard container.contains(key) else { return false }
-            return (try? container.decodeNil(forKey: key)) == false
-        }
-
-        var hasWindowDecodeFailure: Bool {
-            self.primaryWindowDecodeFailed || self.secondaryWindowDecodeFailed
         }
     }
 
@@ -228,7 +197,7 @@ public struct CodexUsageResponse: Decodable, Sendable {
         public let limitName: String?
         public let meteredFeature: String?
         public let rateLimit: RateLimitDetails?
-        let rateLimitDecodeFailed: Bool
+        let hasWindowDecodeFailure: Bool
 
         enum CodingKeys: String, CodingKey {
             case limitName = "limit_name"
@@ -240,26 +209,8 @@ public struct CodexUsageResponse: Decodable, Sendable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.limitName = try? container.decodeIfPresent(String.self, forKey: .limitName)
             self.meteredFeature = try? container.decodeIfPresent(String.self, forKey: .meteredFeature)
-            let rateLimitHadValue = Self.hasNonNilValue(container: container, key: .rateLimit)
-            do {
-                self.rateLimit = try container.decodeIfPresent(RateLimitDetails.self, forKey: .rateLimit)
-                self.rateLimitDecodeFailed = false
-            } catch {
-                self.rateLimit = nil
-                self.rateLimitDecodeFailed = rateLimitHadValue
-            }
-        }
-
-        private static func hasNonNilValue(
-            container: KeyedDecodingContainer<CodingKeys>,
-            key: CodingKeys) -> Bool
-        {
-            guard container.contains(key) else { return false }
-            return (try? container.decodeNil(forKey: key)) == false
-        }
-
-        var hasWindowDecodeFailure: Bool {
-            self.rateLimitDecodeFailed || self.rateLimit?.hasWindowDecodeFailure == true
+            self.rateLimit = try? container.decodeIfPresent(RateLimitDetails.self, forKey: .rateLimit)
+            self.hasWindowDecodeFailure = self.rateLimit?.hasWindowDecodeFailure ?? container.hasNonNilValue(.rateLimit)
         }
     }
 
@@ -267,12 +218,13 @@ public struct CodexUsageResponse: Decodable, Sendable {
     /// entry cannot discard its valid siblings during array decoding.
     private struct LossyAdditionalRateLimit: Decodable {
         let value: AdditionalRateLimit?
-        let decodeFailed: Bool
+        var decodeFailed: Bool {
+            self.value?.hasWindowDecodeFailure ?? true
+        }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.singleValueContainer()
             self.value = try? container.decode(AdditionalRateLimit.self)
-            self.decodeFailed = self.value == nil
         }
     }
 
@@ -339,6 +291,14 @@ public enum CodexOAuthFetchError: LocalizedError, Sendable {
     case serverError(Int, String?)
     case networkError(Error)
 
+    static func allowsCredentialFallback(_ error: Error) -> Bool {
+        if case .unauthorized = error as? Self { return true }
+        switch error as? CodexOAuthCredentialsError {
+        case .notFound, .unreadable, .missingTokens: return true
+        case .decodeFailed, .readOnlySource, .nativeRefreshRequired, .none: return false
+        }
+    }
+
     public var errorDescription: String? {
         switch self {
         case .unauthorized:
@@ -387,82 +347,14 @@ public enum CodexOAuthUsageFetcher {
     public static func fetchUsage(
         accessToken: String,
         accountId: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment) async throws -> CodexUsageResponse
-    {
-        try await self.fetchUsage(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    public static func fetchUsage(
-        accessToken: String,
-        accountId: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
-        session transport: any ProviderHTTPTransport) async throws -> CodexUsageResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexUsageResponse
     {
-        var request = URLRequest(
-            url: Self.resolveUsageURL(env: env),
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: 30)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        if let accountId, !accountId.isEmpty {
-            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-        }
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
-    }
-
-    public static func fetchRateLimitResetCredits(
-        accessToken: String,
-        accountId: String?,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexRateLimitResetCreditsSnapshot
-    {
-        try await self.fetchRateLimitResetCredits(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    public static func fetchSpendControlsMonthlyUsage(
-        accessToken: String,
-        accountId: String,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexSpendControlsMonthlyUsageResponse
-    {
-        try await self.fetchSpendControlsMonthlyUsage(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
-    }
-
-    static func fetchWorkspaceRemainingBalance(
-        accessToken: String,
-        accountId: String,
-        env: [String: String] = ProcessInfo.processInfo.environment,
-        timeout: TimeInterval = 4) async throws -> CodexWorkspaceRemainingBalanceResponse
-    {
-        try await self.fetchWorkspaceRemainingBalance(
-            accessToken: accessToken,
-            accountId: accountId,
-            env: env,
-            timeout: timeout,
-            session: CodexAuthenticatedHTTPTransport.current)
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(
+                url: Self.resolveUsageURL(env: env), accessToken: accessToken, accountId: accountId, timeout: 30),
+            transport: transport)
     }
 
     static func fetchWorkspaceRemainingBalance(
@@ -470,27 +362,15 @@ public enum CodexOAuthUsageFetcher {
         accountId: String,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws -> CodexWorkspaceRemainingBalanceResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexWorkspaceRemainingBalanceResponse
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         guard let url = self.resolveWorkspaceRemainingBalanceURL(env: env, accountId: accountId) else {
             throw CodexOAuthFetchError.invalidResponse
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexWorkspaceRemainingBalanceResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(url: url, accessToken: accessToken, accountId: accountId, timeout: timeout),
+            transport: transport)
     }
 
     public static func fetchSpendControlsMonthlyUsage(
@@ -498,27 +378,15 @@ public enum CodexOAuthUsageFetcher {
         accountId: String,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws -> CodexSpendControlsMonthlyUsageResponse
+        session transport: (any ProviderHTTPTransport)? = nil) async throws -> CodexSpendControlsMonthlyUsageResponse
     {
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
         guard let url = self.resolveSpendControlsMonthlyUsageURL(env: env, accountId: accountId) else {
             throw CodexOAuthFetchError.invalidResponse
         }
-        var request = URLRequest(
-            url: url,
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
-
-        let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            return try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: data)
-        } catch {
-            throw CodexOAuthFetchError.invalidResponse
-        }
+        return try await CodexAuthenticatedHTTPTransport.decode(
+            request: self.request(url: url, accessToken: accessToken, accountId: accountId, timeout: timeout),
+            transport: transport)
     }
 
     public static func fetchRateLimitResetCredits(
@@ -526,50 +394,44 @@ public enum CodexOAuthUsageFetcher {
         accountId: String?,
         env: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = 4,
-        session transport: any ProviderHTTPTransport) async throws
+        session transport: (any ProviderHTTPTransport)? = nil) async throws
         -> CodexRateLimitResetCreditsSnapshot
     {
-        var request = URLRequest(
+        let transport = transport ?? CodexAuthenticatedHTTPTransport.current
+        var request = self.request(
             url: Self.resolveRateLimitResetCreditsURL(env: env),
-            cachePolicy: .reloadIgnoringLocalCacheData,
-            timeoutInterval: timeout)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("CodexBar", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+            accessToken: accessToken,
+            accountId: accountId,
+            timeout: timeout)
         request.setValue("codex-1", forHTTPHeaderField: "OpenAI-Beta")
         request.setValue("Codex Desktop", forHTTPHeaderField: "originator")
 
-        if let accountId, !accountId.isEmpty {
-            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-ID")
-        }
-
         let data = try await CodexAuthenticatedHTTPTransport.perform(request: request, transport: transport)
-        do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .custom(Self.decodeISO8601Date)
-            let payload = try decoder.decode(RateLimitResetCreditsResponse.self, from: data)
-            guard payload.availableCount >= 0 else {
-                throw CodexOAuthFetchError.invalidResponse
-            }
-            return CodexRateLimitResetCreditsSnapshot(
-                credits: payload.credits.map(\.model),
-                availableCount: payload.availableCount,
-                updatedAt: Date())
-        } catch {
+        guard let snapshot = try? self.decodeRateLimitResetCredits(data) else {
             throw CodexOAuthFetchError.invalidResponse
         }
+        return snapshot
     }
 
-    static func chatGPTUsageURL(env: [String: String]) -> URL {
-        self.resolveUsageURL(env: env)
+    static func request(
+        url: URL,
+        accessToken: String,
+        accountId: String?,
+        timeout: TimeInterval,
+        userAgent: String = "CodexBar") -> URLRequest
+    {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let accountId, !accountId.isEmpty {
+            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
+        return request
     }
 
-    private static func resolveUsageURL(env: [String: String]) -> URL {
-        self.resolveUsageURL(env: env, configContents: nil)
-    }
-
-    private static func resolveUsageURL(env: [String: String], configContents: String?) -> URL {
+    static func resolveUsageURL(env: [String: String] = [:], configContents: String? = nil) -> URL {
         let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
         let normalized = self.normalizeChatGPTBaseURL(baseURL)
         let path = normalized.contains("/backend-api") ? Self.chatGPTUsagePath : Self.codexUsagePath
@@ -577,53 +439,49 @@ public enum CodexOAuthUsageFetcher {
         return URL(string: full) ?? URL(string: Self.defaultChatGPTBaseURL + Self.chatGPTUsagePath)!
     }
 
-    private static func resolveRateLimitResetCreditsURL(env: [String: String]) -> URL {
-        self.resolveRateLimitResetCreditsURL(env: env, configContents: nil)
-    }
-
-    private static func resolveRateLimitResetCreditsURL(env: [String: String], configContents: String?) -> URL {
+    static func resolveRateLimitResetCreditsURL(env: [String: String] = [:], configContents: String? = nil) -> URL {
         let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
         let normalized = self.normalizeChatGPTBaseURL(baseURL)
         let full = normalized + Self.rateLimitResetCreditsPath
         return URL(string: full) ?? URL(string: Self.defaultChatGPTBaseURL + Self.rateLimitResetCreditsPath)!
     }
 
-    private static func resolveSpendControlsMonthlyUsageURL(env: [String: String], accountId: String) -> URL? {
-        self.resolveSpendControlsMonthlyUsageURL(env: env, configContents: nil, accountId: accountId)
-    }
-
-    private static func resolveWorkspaceRemainingBalanceURL(env: [String: String], accountId: String) -> URL? {
-        self.resolveWorkspaceRemainingBalanceURL(env: env, configContents: nil, accountId: accountId)
-    }
-
-    private static func resolveWorkspaceRemainingBalanceURL(
-        env: [String: String],
-        configContents: String?,
+    static func resolveWorkspaceRemainingBalanceURL(
+        env: [String: String] = [:],
+        configContents: String? = nil,
         accountId: String) -> URL?
     {
-        let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
-        let normalized = self.normalizeChatGPTBaseURL(baseURL)
+        self.resolveAccountURL(
+            env: env,
+            configContents: configContents,
+            accountId: accountId,
+            suffix: self.workspaceRemainingBalancePathSuffix)
+    }
+
+    static func resolveSpendControlsMonthlyUsageURL(
+        env: [String: String] = [:],
+        configContents: String? = nil,
+        accountId: String) -> URL?
+    {
+        self.resolveAccountURL(
+            env: env,
+            configContents: configContents,
+            accountId: accountId,
+            suffix: self.spendControlsMonthlyUsagePathSuffix)
+    }
+
+    private static func resolveAccountURL(
+        env: [String: String], configContents: String?, accountId: String, suffix: String) -> URL?
+    {
+        let normalized = self.normalizeChatGPTBaseURL(self.resolveChatGPTBaseURL(
+            env: env,
+            configContents: configContents))
         guard normalized.contains("/backend-api") else { return nil }
         var allowedCharacters = CharacterSet.urlPathAllowed
         allowedCharacters.subtract(CharacterSet(charactersIn: "/?#%"))
-        let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters)
-        guard let encodedAccountId, !encodedAccountId.isEmpty else { return nil }
-        return URL(string: normalized + "/accounts/\(encodedAccountId)" + Self.workspaceRemainingBalancePathSuffix)
-    }
-
-    private static func resolveSpendControlsMonthlyUsageURL(
-        env: [String: String],
-        configContents: String?,
-        accountId: String) -> URL?
-    {
-        let baseURL = self.resolveChatGPTBaseURL(env: env, configContents: configContents)
-        let normalized = self.normalizeChatGPTBaseURL(baseURL)
-        guard normalized.contains("/backend-api") else { return nil }
-        var allowedCharacters = CharacterSet.urlPathAllowed
-        allowedCharacters.subtract(CharacterSet(charactersIn: "/?#%"))
-        let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters)
-        guard let encodedAccountId, !encodedAccountId.isEmpty else { return nil }
-        return URL(string: normalized + "/accounts/\(encodedAccountId)" + Self.spendControlsMonthlyUsagePathSuffix)
+        guard let encodedAccountId = accountId.addingPercentEncoding(withAllowedCharacters: allowedCharacters),
+              !encodedAccountId.isEmpty else { return nil }
+        return URL(string: normalized + "/accounts/\(encodedAccountId)" + suffix)
     }
 
     private static func resolveChatGPTBaseURL(env: [String: String], configContents: String?) -> String {
@@ -730,6 +588,19 @@ public enum CodexOAuthUsageFetcher {
         }
     }
 
+    static func decodeRateLimitResetCredits(
+        _ data: Data, now: Date? = nil) throws -> CodexRateLimitResetCreditsSnapshot
+    {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom(Self.decodeISO8601Date)
+        let payload = try decoder.decode(RateLimitResetCreditsResponse.self, from: data)
+        guard payload.availableCount >= 0 else { throw CodexOAuthFetchError.invalidResponse }
+        return CodexRateLimitResetCreditsSnapshot(
+            credits: payload.credits.map(\.model),
+            availableCount: payload.availableCount,
+            updatedAt: now ?? Date())
+    }
+
     private static func decodeISO8601Date(from decoder: Decoder) throws -> Date {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
@@ -744,60 +615,8 @@ public enum CodexOAuthUsageFetcher {
 
 #if DEBUG
 extension CodexOAuthUsageFetcher {
-    static func _resolveUsageURLForTesting(env: [String: String] = [:], configContents: String? = nil) -> URL {
-        self.resolveUsageURL(env: env, configContents: configContents)
-    }
-
     static func _decodeUsageResponseForTesting(_ data: Data) throws -> CodexUsageResponse {
         try JSONDecoder().decode(CodexUsageResponse.self, from: data)
-    }
-
-    static func _resolveSpendControlsMonthlyUsageURLForTesting(
-        env: [String: String] = [:],
-        configContents: String? = nil,
-        accountId: String) -> URL?
-    {
-        self.resolveSpendControlsMonthlyUsageURL(
-            env: env,
-            configContents: configContents,
-            accountId: accountId)
-    }
-
-    static func _resolveWorkspaceRemainingBalanceURLForTesting(
-        env: [String: String] = [:],
-        configContents: String? = nil,
-        accountId: String) -> URL?
-    {
-        self.resolveWorkspaceRemainingBalanceURL(
-            env: env,
-            configContents: configContents,
-            accountId: accountId)
-    }
-
-    static func _decodeSpendControlsMonthlyUsageResponseForTesting(_ data: Data) throws
-        -> CodexSpendControlsMonthlyUsageResponse
-    {
-        try JSONDecoder().decode(CodexSpendControlsMonthlyUsageResponse.self, from: data)
-    }
-
-    static func _resolveRateLimitResetCreditsURLForTesting(
-        env: [String: String] = [:],
-        configContents: String? = nil) -> URL
-    {
-        self.resolveRateLimitResetCreditsURL(env: env, configContents: configContents)
-    }
-
-    static func _decodeRateLimitResetCreditsForTesting(
-        _ data: Data,
-        now: Date = Date()) throws -> CodexRateLimitResetCreditsSnapshot
-    {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom(Self.decodeISO8601Date)
-        let payload = try decoder.decode(RateLimitResetCreditsResponse.self, from: data)
-        return CodexRateLimitResetCreditsSnapshot(
-            credits: payload.credits.map(\.model),
-            availableCount: payload.availableCount,
-            updatedAt: now)
     }
 }
 #endif

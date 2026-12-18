@@ -15,31 +15,15 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
     }
 }
 
-/// Aggregated stats from local `~/.grok/sessions/<encoded_cwd>/<session_id>/signals.json` files.
+/// Aggregated stats from local `~/.grok/sessions/<encoded_cwd>/<session_id>/` usage files.
 /// Used as a local fallback view when the JSON-RPC billing call is unavailable.
 public struct GrokLocalSessionSummary: Sendable {
-    public let sessionCount: Int
     public let totalTokens: Int
-    public let lastSessionAt: Date?
-    public let primaryModel: String?
-    public let models: [String]
     public let daily: [GrokLocalDailyBucket]
     public let scannedAt: Date
 
-    public init(
-        sessionCount: Int,
-        totalTokens: Int,
-        lastSessionAt: Date?,
-        primaryModel: String?,
-        models: [String],
-        daily: [GrokLocalDailyBucket] = [],
-        scannedAt: Date = .init())
-    {
-        self.sessionCount = sessionCount
+    public init(totalTokens: Int, daily: [GrokLocalDailyBucket] = [], scannedAt: Date = .init()) {
         self.totalTokens = totalTokens
-        self.lastSessionAt = lastSessionAt
-        self.primaryModel = primaryModel
-        self.models = models
         self.daily = daily
         self.scannedAt = scannedAt
     }
@@ -76,7 +60,8 @@ public struct GrokLocalSessionSummary: Sendable {
 public enum GrokLocalSessionScanner {
     public static let defaultLookbackDays = 30
 
-    /// Walk `~/.grok/sessions/<encoded_cwd>/<session_id>/signals.json` and aggregate stats.
+    /// Walk `~/.grok/sessions/<encoded_cwd>/<session_id>/` and aggregate stats. `usage.json` records every turn, so
+    /// it is preferred; `signals.json` only keeps a session-level figure and drops most tokens after compaction.
     public static func summarize(
         env: [String: String] = ProcessInfo.processInfo.environment,
         fileManager: FileManager = .default,
@@ -94,65 +79,33 @@ public enum GrokLocalSessionScanner {
         let today = calendar.startOfDay(for: now)
         let lookbackCutoff = calendar.date(byAdding: .day, value: -(max(1, lookbackDays) - 1), to: today) ?? today
         let lookbackEnd = calendar.date(byAdding: .day, value: 1, to: today) ?? now
-        var sessionCount = 0
         var totalTokens = 0
-        var lastSessionAt: Date?
-        var modelCounts: [String: Int] = [:]
         var dailyTokens: [String: Int] = [:]
         var dailySessions: [String: Int] = [:]
         var dailyModels: [String: [String: Int]] = [:]
 
         while let rootEnum, let sessionURL = rootEnum.nextObject() as? URL {
             guard rootEnum.level == 2 else { continue }
-            // Session artifacts can be large; only the session's own signals file describes its usage.
+            // Session artifacts can be large; only the session's own usage files describe its usage.
             rootEnum.skipDescendants()
             guard (try? sessionURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
-            let url = sessionURL.appendingPathComponent("signals.json")
-            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            let mtime = attrs?.contentModificationDate ?? Date.distantPast
-            guard mtime >= lookbackCutoff, mtime < lookbackEnd else { continue }
-
-            guard let data = try? Data(contentsOf: url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else { continue }
-
-            sessionCount += 1
-            let beforeCompaction = (json["totalTokensBeforeCompaction"] as? Int) ?? 0
-            let contextUsed = (json["contextTokensUsed"] as? Int) ?? 0
-            let sessionTokens = beforeCompaction + contextUsed
-            totalTokens += sessionTokens
-
-            if mtime > (lastSessionAt ?? Date.distantPast) {
-                lastSessionAt = mtime
-            }
-
-            var sessionModels: [String] = []
-            if let primary = (json["primaryModelId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !primary.isEmpty
-            {
-                modelCounts[primary, default: 0] += 1
-                sessionModels.append(primary)
-            }
-            if let models = json["modelsUsed"] as? [String] {
-                for model in models {
-                    let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        modelCounts[trimmed, default: 0] += 1
-                        sessionModels.append(trimmed)
-                    }
-                }
-            }
-
-            if let day = Self.dayKey(for: mtime, calendar: calendar) {
-                dailyTokens[day, default: 0] += sessionTokens
-                dailySessions[day, default: 0] += 1
-                for model in sessionModels {
+            let turns = Self.usageTurns(in: sessionURL, notBefore: lookbackCutoff)
+                ?? Self.signals(in: sessionURL, window: lookbackCutoff..<lookbackEnd)
+            var sessionDays = Set<String>()
+            for turn in turns where turn.endedAt >= lookbackCutoff && turn.endedAt < lookbackEnd {
+                totalTokens += turn.totalTokens
+                guard let day = Self.dayKey(for: turn.endedAt, calendar: calendar) else { continue }
+                dailyTokens[day, default: 0] += turn.totalTokens
+                sessionDays.insert(day)
+                for model in turn.models {
                     dailyModels[day, default: [:]][model, default: 0] += 1
                 }
             }
+            for day in sessionDays {
+                dailySessions[day, default: 0] += 1
+            }
         }
 
-        let sortedModels = modelCounts.sorted { $0.value > $1.value }.map(\.key)
         let daily = dailyTokens.keys.sorted().map { day in
             let models = (dailyModels[day] ?? [:]).sorted { $0.value > $1.value }.map(\.key)
             return GrokLocalDailyBucket(
@@ -162,13 +115,57 @@ public enum GrokLocalSessionScanner {
                 models: models)
         }
         return GrokLocalSessionSummary(
-            sessionCount: sessionCount,
             totalTokens: totalTokens,
-            lastSessionAt: lastSessionAt,
-            primaryModel: sortedModels.first,
-            models: sortedModels,
             daily: daily,
             scannedAt: now)
+    }
+
+    private struct UsageTurn {
+        let endedAt: Date
+        let totalTokens: Int
+        let models: [String]
+    }
+
+    private static func signals(in session: URL, window: Range<Date>) -> [UsageTurn] {
+        let url = session.appendingPathComponent("signals.json")
+        let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        let mtime = attrs?.contentModificationDate ?? Date.distantPast
+        guard window.contains(mtime),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [] }
+
+        let beforeCompaction = (json["totalTokensBeforeCompaction"] as? Int) ?? 0
+        let contextUsed = (json["contextTokensUsed"] as? Int) ?? 0
+        let primary = (json["primaryModelId"] as? String).map { [$0] } ?? []
+        let models = (primary + (json["modelsUsed"] as? [String] ?? []))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return [UsageTurn(endedAt: mtime, totalTokens: beforeCompaction + contextUsed, models: models)]
+    }
+
+    /// Returns nil when `usage.json` is missing, too old for the window, or holds no readable turn.
+    private static func usageTurns(in session: URL, notBefore cutoff: Date) -> [UsageTurn]? {
+        let url = session.appendingPathComponent("usage.json")
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard let modified, modified >= cutoff,
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let records = json["turns"] as? [[String: Any]]
+        else { return nil }
+        let turns = records.compactMap { record -> UsageTurn? in
+            guard let timestamp = record["endedAt"] as? String,
+                  let endedAt = CostUsageScanner.dateFromTimestamp(timestamp),
+                  let totalTokens = record["totalTokens"] as? Int, totalTokens >= 0
+            else { return nil }
+            let usageModels = (record["modelUsage"] as? [String: Any]).map { Array($0.keys) } ?? []
+            let primary = (record["primaryModelId"] as? String).map { [$0] } ?? []
+            let models = (usageModels.isEmpty ? primary : usageModels)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return UsageTurn(endedAt: endedAt, totalTokens: totalTokens, models: models)
+        }
+        return turns.isEmpty ? nil : turns
     }
 
     public static func summarizeOffMainThread(

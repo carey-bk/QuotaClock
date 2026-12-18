@@ -42,7 +42,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct Event: Equatable {
+    struct Event: Equatable, Codable {
         let session: String
         let row: Int64
         let turn: AntigravityProtoReader.ParsedTurn
@@ -64,7 +64,7 @@ enum AntigravityLocalReader {
         }
     }
 
-    struct SourceResult {
+    struct SourceResult: Codable, Equatable {
         var events: [Event] = []
         var isComplete = true
         var containsHistorySource = false
@@ -84,6 +84,11 @@ enum AntigravityLocalReader {
     private struct LabelIdentity: Hashable {
         let session: String
         let label: String
+    }
+
+    private struct Pricing {
+        let resolver: CostUsagePricing.ClaudeResolver
+        let custom: CostUsageCustomPricing
     }
 
     static func normalizeModelID(_ raw: String) -> String {
@@ -110,6 +115,9 @@ enum AntigravityLocalReader {
     /// Antigravity also records safety-routed Gemini 3.7 Flash turns under `gemini-3.7-flash-safety-le`
     /// while the usage record's model enum ID matches ordinary `gemini-3.7-flash` turns.
     private static let pricingModelAliases = [
+        "claude-sonnet-5-5-medium": "claude-sonnet-5-5",
+        "claude-sonnet-5-5-high": "claude-sonnet-5-5",
+        "claude-opus-5-5-high": "claude-opus-5-5",
         "gemini-pro-default": "gemini-3.1-pro-preview",
         "gemini-pro-agent": "gemini-3.1-pro-preview",
         "gemini-3.1-pro": "gemini-3.1-pro-preview",
@@ -148,36 +156,41 @@ enum AntigravityLocalReader {
         calendar: Calendar = .current,
         estimateCost: Bool = false,
         pricingCacheRoot: URL? = nil,
+        customPricing: CostUsageCustomPricing? = nil,
         limits: Limits = Limits(),
         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         checkCancellation: @escaping () throws -> Void = {}) throws -> DailyReportResult
     {
         let budget = Budget(limits: limits, clock: clock, cancellation: checkCancellation)
-        let pricing = estimateCost ? CostUsagePricing.ClaudeResolver(now: Date(), cacheRoot: pricingCacheRoot) : nil
+        let pricing = estimateCost ? Pricing(
+            resolver: .init(now: Date(), cacheRoot: pricingCacheRoot),
+            custom: customPricing ?? .load()) : nil
         do {
             let databases = try self.discover(roots: context.databaseRoots, extension: "db", budget: budget)
             // A discovery error is not absence and never authorizes a cache replacement.
             if !databases.paths.isEmpty || !databases.isComplete {
-                let source = try self.readDatabases(databases.paths, budget: budget)
+                var source = try self.readDatabasesIncrementally(databases.paths, context: context, budget: budget)
+                source.isComplete = source.isComplete && databases.isComplete
                 return try self.aggregate(
                     source,
-                    discoveryComplete: databases.isComplete,
                     calendar: calendar,
                     budget: budget,
-                    pricing: pricing)
+                    pricing: pricing,
+                    checkCancellation: budget.cancellation)
             }
             let cache = try self.discover(roots: [context.cacheRoot], extension: "jsonl", budget: budget)
             guard !cache.paths.isEmpty || !cache.isComplete else {
                 return DailyReportResult(
                     report: .init(data: [], summary: nil), coverage: .unavailable, statistics: budget.statistics)
             }
-            let source = try self.readJSONL(cache.paths, budget: budget)
+            var source = try self.readJSONL(cache.paths, budget: budget)
+            source.isComplete = source.isComplete && cache.isComplete
             return try self.aggregate(
                 source,
-                discoveryComplete: cache.isComplete,
                 calendar: calendar,
                 budget: budget,
-                pricing: pricing)
+                pricing: pricing,
+                checkCancellation: budget.check)
         } catch ScanFailure.exhausted, ScanFailure.schemaExhausted {
             return DailyReportResult(
                 report: .init(data: [], summary: nil), coverage: .partial, statistics: budget.statistics)
@@ -186,12 +199,12 @@ enum AntigravityLocalReader {
 
     private static func aggregate(
         _ source: SourceResult,
-        discoveryComplete: Bool,
         calendar: Calendar,
         budget: Budget,
-        pricing: CostUsagePricing.ClaudeResolver?) throws -> DailyReportResult
+        pricing: Pricing?,
+        checkCancellation: () throws -> Void) throws -> DailyReportResult
     {
-        var isComplete = discoveryComplete && source.isComplete
+        var isComplete = source.isComplete
             && budget.statistics.sqliteHandlesOpened == budget.statistics.sqliteHandlesClosed
         var contradicted = false
         if isComplete, !source.containsHistorySource {
@@ -201,7 +214,8 @@ enum AntigravityLocalReader {
         var models: [LabelIdentity: String] = [:]
         var conflicts = Set<LabelIdentity>()
         for event in source.events {
-            try budget.check()
+            // Rebuilding validated cached rows must survive an exhausted source-read allowance.
+            try checkCancellation()
             if let label = event.turn.label, let model = event.turn.model {
                 let key = LabelIdentity(session: event.session, label: label)
                 if let prior = models[key], prior != model {
@@ -215,8 +229,10 @@ enum AntigravityLocalReader {
         var rows: [RowIdentity: Event] = [:]
         var responses: [ResponseIdentity: Event] = [:]
         var entries: [String: CostUsageDailyReport.Entry] = [:]
+        var hourlyBuckets: [Date: CostUsageTemporalTotals] = [:]
+        var quotaSliceBuckets: [Date: CostUsageTemporalTotals] = [:]
         for event in source.events {
-            try budget.check()
+            try checkCancellation()
             let row = RowIdentity(session: event.session, row: event.row)
             guard let entry = self.entry(
                 event, models: models, conflicts: conflicts, calendar: calendar, pricing: pricing)
@@ -255,25 +271,64 @@ enum AntigravityLocalReader {
                 next = entry
             }
             entries[entry.date] = next
+            if let timestampMs = event.turn.timestampMs {
+                let timestamp = Date(timeIntervalSince1970: Double(timestampMs) / 1000)
+                let hour = calendar.dateInterval(of: .hour, for: timestamp)?.start ?? timestamp
+                hourlyBuckets[hour, default: CostUsageTemporalTotals()].add(
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD)
+                quotaSliceBuckets[timestamp, default: CostUsageTemporalTotals()].add(
+                    totalTokens: entry.totalTokens,
+                    costUSD: entry.costUSD)
+            }
             // Failed validation or aggregation must never reserve identity.
             rows[row] = event
             if let response { responses[response] = event }
         }
-        let daily = entries.values.sorted { $0.date < $1.date }
-        let total = CheckedSum.integers(daily.compactMap(\.totalTokens))
-        let costs = daily.compactMap(\.costUSD)
+        let daily = entries.values
+            .sorted { $0.date < $1.date }
+            .map(Self.finalizedEntry)
+        let hourly = hourlyBuckets
+            .sorted { $0.key < $1.key }
+            .map { $0.value.hourlyEntry(hour: $0.key) }
+        let quotaSlices = quotaSliceBuckets
+            .sorted { $0.key < $1.key }
+            .map { $0.value.timedEntry(timestamp: $0.key) }
+        let summary = daily.isEmpty ? nil : CostUsageDailyReport.summary(for: daily)
         return DailyReportResult(
             report: .init(
                 data: daily,
-                summary: daily.isEmpty ? nil : .init(
-                    totalInputTokens: nil,
-                    totalOutputTokens: nil,
-                    totalTokens: total,
-                    totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))),
+                summary: summary,
+                hourly: hourly,
+                quotaSlices: quotaSlices),
             coverage: isComplete ? .complete : .partial,
             statistics: budget.statistics,
             evidenceIsContradicted: contradicted,
             evidenceIsUnstable: source.evidenceIsUnstable)
+    }
+
+    private static func finalizedEntry(_ entry: CostUsageDailyReport.Entry) -> CostUsageDailyReport.Entry {
+        let sortedBreakdowns = entry.modelBreakdowns.map(CostUsageDailyReport.sortedModelBreakdowns)
+        let modelsUsed: [String]? = sortedBreakdowns.flatMap { breakdowns in
+            let names = breakdowns.map(\.modelName)
+            return names.isEmpty ? nil : names
+        }
+        return CostUsageDailyReport.Entry(
+            date: entry.date,
+            inputTokens: entry.inputTokens,
+            outputTokens: entry.outputTokens,
+            cacheReadTokens: entry.cacheReadTokens,
+            cacheCreationTokens: entry.cacheCreationTokens,
+            reasoningTokens: entry.reasoningTokens,
+            totalTokens: entry.totalTokens,
+            requestCount: entry.requestCount,
+            costUSD: entry.costUSD,
+            modelsUsed: modelsUsed,
+            modelBreakdowns: sortedBreakdowns,
+            unpricedRequestCount: entry.unpricedRequestCount,
+            unmeteredRequestCount: entry.unmeteredRequestCount,
+            estimatedRequestCount: entry.estimatedRequestCount,
+            pricedRequestCount: entry.pricedRequestCount)
     }
 
     private static func entry(
@@ -281,7 +336,7 @@ enum AntigravityLocalReader {
         models: [LabelIdentity: String],
         conflicts: Set<LabelIdentity>,
         calendar: Calendar,
-        pricing: CostUsagePricing.ClaudeResolver?) -> CostUsageDailyReport.Entry?
+        pricing: Pricing?) -> CostUsageDailyReport.Entry?
     {
         guard let usage = event.turn.usage, let timestamp = event.turn.timestampMs
         else { return nil }
@@ -326,18 +381,28 @@ enum AntigravityLocalReader {
             estimatedRequestCount: cost == nil ? 0 : 1)
     }
 
-    /// Prices the exact recorded model ID first so an explicitly catalogued variant keeps its own
-    /// price, then falls back to the base model of a known routing variant, then to an explicit
-    /// catalog entry for a model that no first-party vendor prices.
+    /// Applies exact user overrides first, then the recorded model's catalog or built-in price,
+    /// then a known routing variant's base model, then an explicit catalog entry for a model
+    /// that no first-party vendor prices.
     private static func costUSD(
-        pricing: CostUsagePricing.ClaudeResolver,
+        pricing: Pricing,
         model: String,
         date: Date,
         usage: AntigravityProtoReader.ParsedUsage,
         cacheWrite: Int) -> Double?
     {
+        // A matching partial override must not borrow missing rates from the catalog or an alias.
+        if pricing.custom.rates(providerID: "antigravity", model: model) != nil {
+            return pricing.custom.costUSD(
+                providerID: "antigravity",
+                model: model,
+                inputTokens: usage.newInput,
+                outputTokens: usage.output + usage.reasoning,
+                cacheReadTokens: usage.cacheRead,
+                cacheWriteTokens: cacheWrite)
+        }
         func resolve(_ candidate: String, providerID: String? = nil) -> Double? {
-            pricing.costUSD(
+            pricing.resolver.costUSD(
                 model: candidate,
                 providerID: providerID,
                 inputTokens: usage.newInput,
@@ -363,26 +428,14 @@ enum AntigravityLocalReader {
               let reason = self.checkedAdd(existing.reasoningTokens ?? 0, new.reasoningTokens ?? 0),
               let total = self.checkedAdd(existing.totalTokens ?? 0, new.totalTokens ?? 0),
               let requests = self.checkedAdd(existing.requestCount ?? 0, new.requestCount ?? 0) else { return nil }
-        let breakdowns: [CostUsageDailyReport.ModelBreakdown]?
-        if let ex = existing.modelBreakdowns, let nw = new.modelBreakdowns {
-            var merged = ex
-            for b in nw {
-                guard let updated = self.checkedMergeBreakdown(
-                    merged,
-                    model: b.modelName,
-                    costUSD: b.costUSD,
-                    tokens: b.totalTokens ?? 0,
-                    requestCount: b.requestCount ?? 1,
-                    inputTokens: b.inputTokens,
-                    outputTokens: b.outputTokens,
-                    cacheReadTokens: b.cacheReadTokens,
-                    cacheCreationTokens: b.cacheCreationTokens,
-                    reasoningTokens: b.reasoningTokens) else { return nil }
-                merged = updated
+        var breakdowns = existing.modelBreakdowns ?? []
+        for addition in new.modelBreakdowns ?? [] {
+            if let index = breakdowns.firstIndex(where: { $0.modelName == addition.modelName }) {
+                guard let merged = self.checkedMergeBreakdown(breakdowns[index], addition) else { return nil }
+                breakdowns[index] = merged
+            } else {
+                breakdowns.append(addition)
             }
-            breakdowns = merged
-        } else {
-            breakdowns = existing.modelBreakdowns ?? new.modelBreakdowns
         }
         return CostUsageDailyReport.Entry(
             date: existing.date,
@@ -405,50 +458,26 @@ enum AntigravityLocalReader {
     }
 
     private static func checkedMergeBreakdown(
-        _ ex: [CostUsageDailyReport.ModelBreakdown]?,
-        model: String,
-        costUSD: Double?,
-        tokens: Int,
-        requestCount: Int = 1,
-        inputTokens: Int? = nil,
-        outputTokens: Int? = nil,
-        cacheReadTokens: Int? = nil,
-        cacheCreationTokens: Int? = nil,
-        reasoningTokens: Int? = nil) -> [CostUsageDailyReport.ModelBreakdown]?
+        _ existing: CostUsageDailyReport.ModelBreakdown,
+        _ new: CostUsageDailyReport.ModelBreakdown) -> CostUsageDailyReport.ModelBreakdown?
     {
-        var arr = ex ?? []
-        if let i = arr.firstIndex(where: { $0.modelName == model }) {
-            let b = arr[i]
-            guard let newTotal = self.checkedAdd(b.totalTokens ?? 0, tokens),
-                  let newRequests = self.checkedAdd(b.requestCount ?? 0, requestCount),
-                  let newInput = self.checkedAdd(b.inputTokens ?? 0, inputTokens ?? 0),
-                  let newOutput = self.checkedAdd(b.outputTokens ?? 0, outputTokens ?? 0),
-                  let newRead = self.checkedAdd(b.cacheReadTokens ?? 0, cacheReadTokens ?? 0),
-                  let newCreate = self.checkedAdd(b.cacheCreationTokens ?? 0, cacheCreationTokens ?? 0),
-                  let newReason = self.checkedAdd(b.reasoningTokens ?? 0, reasoningTokens ?? 0) else { return nil }
-            arr[i] = CostUsageDailyReport.ModelBreakdown(
-                modelName: b.modelName,
-                costUSD: self.sumCosts(b.costUSD, costUSD),
-                totalTokens: newTotal,
-                requestCount: newRequests,
-                inputTokens: newInput,
-                outputTokens: newOutput,
-                cacheReadTokens: newRead,
-                cacheCreationTokens: newCreate,
-                reasoningTokens: newReason)
-        } else {
-            arr.append(CostUsageDailyReport.ModelBreakdown(
-                modelName: model,
-                costUSD: costUSD,
-                totalTokens: tokens,
-                requestCount: requestCount,
-                inputTokens: inputTokens,
-                outputTokens: outputTokens,
-                cacheReadTokens: cacheReadTokens,
-                cacheCreationTokens: cacheCreationTokens,
-                reasoningTokens: reasoningTokens))
-        }
-        return arr
+        guard let input = self.checkedAdd(existing.inputTokens ?? 0, new.inputTokens ?? 0),
+              let output = self.checkedAdd(existing.outputTokens ?? 0, new.outputTokens ?? 0),
+              let read = self.checkedAdd(existing.cacheReadTokens ?? 0, new.cacheReadTokens ?? 0),
+              let creation = self.checkedAdd(existing.cacheCreationTokens ?? 0, new.cacheCreationTokens ?? 0),
+              let reason = self.checkedAdd(existing.reasoningTokens ?? 0, new.reasoningTokens ?? 0),
+              let total = self.checkedAdd(existing.totalTokens ?? 0, new.totalTokens ?? 0),
+              let requests = self.checkedAdd(existing.requestCount ?? 0, new.requestCount ?? 0) else { return nil }
+        return .init(
+            modelName: existing.modelName,
+            costUSD: self.sumCosts(existing.costUSD, new.costUSD),
+            totalTokens: total,
+            requestCount: requests,
+            inputTokens: input,
+            outputTokens: output,
+            cacheReadTokens: read,
+            cacheCreationTokens: creation,
+            reasoningTokens: reason)
     }
 
     private static func sumCosts(_ lhs: Double?, _ rhs: Double?) -> Double? {

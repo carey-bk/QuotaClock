@@ -1,5 +1,3 @@
-import Foundation
-
 public enum PerplexityProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor(credentials: Self.credentials)
     public static let spec = PluginProviderSpec(
@@ -17,8 +15,12 @@ public enum PerplexityProviderDescriptor {
         confetti: [0x016A71, 0x313131, 0xFDFBFA],
         noDataMessage: "Perplexity cost tracking is not supported.",
         menuBarMetrics: ProviderMenuBarMetricCapabilities(
-            supported: [.automatic, .primary, .secondary, .tertiary]),
+            supported: [.automatic, .primary, .secondary, .tertiary],
+            namedExtras: ["org-credits": "Organization"]),
         presentation: ProviderUsagePresentation(
+            extraRateWindowSelector: { snapshot in
+                (snapshot.extraRateWindows ?? []).filter { $0.id == "org-credits" }
+            },
             iconWindowResolver: { context in
                 let windows = context.snapshot.orderedPerplexityDisplayWindows()
                 return ProviderUsageWindowPair(primary: windows.first, secondary: windows.dropFirst().first)
@@ -37,6 +39,8 @@ public enum PerplexityProviderDescriptor {
                 guard context.metric == .automatic else { return .unhandled }
                 return .resolved(context.snapshot.automaticPerplexityWindow())
             },
+            menuCard: ProviderMenuCardPresentation(
+                extraRateWindowUsesResetDescriptionAsDetail: { $0.id == "org-credits" }),
             menu: ProviderMenuDescriptorPresentation(
                 secondaryDescriptionMode: .resetOverride,
                 tertiaryDescriptionOverridesReset: true)),
@@ -44,10 +48,16 @@ public enum PerplexityProviderDescriptor {
             settingsSection: .init(
                 PerplexityProviderSettingsKey.self,
                 cookieSettings: PerplexityProviderSettings.self),
+            timeout: .fixed(60),
+            legacyCookieCacheDomain: "www.perplexity.ai",
+            browserSupportExemption: { _, environment, settings in
+                guard settings?.perplexity?.cookieSource != .off else { return false }
+                return settings?.perplexity?.cookieSource == .manual
+                    || PerplexitySettingsReader.sessionCookieOverride(environment: environment ?? [:]) != nil
+            },
             resolveValues: { context in
                 guard context.settings?.perplexity?.cookieSource != .off else { return nil }
-                let cookie = PerplexitySettingsReader.sessionCookieOverride(environment: context.env)
-                let value = cookie.map {
+                let value = PerplexitySettingsReader.sessionCookieOverride(environment: context.env).map {
                     $0.requestCookieNames.count > 1 ? $0.token : "\($0.name)=\($0.token)"
                 }
                 return .init(secrets: value.map { ["SESSION_COOKIE": $0] } ?? [:])
@@ -85,13 +95,11 @@ public enum PerplexityProviderDescriptor {
         missingCredentialMessage: { _ in PerplexityAPIError.missingToken.errorDescription })
 
     private static func resolveSessionToken(environment: [String: String]) -> String? {
-        if let token = PerplexitySettingsReader.sessionToken(environment: environment) {
-            return token
-        }
         #if os(macOS)
-        return try? PerplexityCookieImporter.importSession().sessionToken
+        return PerplexitySettingsReader.sessionToken(environment: environment)
+            ?? (try? PerplexityCookieImporter.importSession().sessionToken)
         #else
-        return nil
+        return PerplexitySettingsReader.sessionToken(environment: environment)
         #endif
     }
 }

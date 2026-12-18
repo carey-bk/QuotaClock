@@ -6,12 +6,6 @@ struct UserStatusResponse: Decodable {
     let userStatus: UserStatus?
 }
 
-struct CommandModelConfigResponse: Decodable {
-    let code: CodeValue?
-    let message: String?
-    let clientModelConfigs: [ModelConfig]?
-}
-
 struct UserStatus: Decodable {
     let email: String?
     let planStatus: PlanStatus?
@@ -31,16 +25,10 @@ struct UserTier: Decodable {
 }
 
 struct PlanStatus: Decodable {
-    let planInfo: PlanInfo?
+    let planInfo: AntigravityPlanInfoSummary?
 }
 
-struct PlanInfo: Decodable {
-    let planName: String?
-    let planDisplayName: String?
-    let displayName: String?
-    let productName: String?
-    let planShortName: String?
-
+extension AntigravityPlanInfoSummary {
     var preferredName: String? {
         let candidates = [
             self.planDisplayName,
@@ -76,34 +64,17 @@ struct QuotaInfo: Decodable {
     let resetTime: String?
 }
 
-enum CodeValue: Decodable {
-    case int(Int)
-    case string(String)
-
-    var isOK: Bool {
-        switch self {
-        case let .int(value):
-            value == 0
-        case let .string(value):
-            value.lowercased() == "ok" || value.lowercased() == "success" || value == "0"
-        }
-    }
-
-    var rawValue: String {
-        switch self {
-        case let .int(value): "\(value)"
-        case let .string(value): value
-        }
-    }
+struct CodeValue: Decodable {
+    let failure: String?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let value = try? container.decode(Int.self) {
-            self = .int(value)
+            self.failure = value == 0 ? nil : String(value)
             return
         }
         if let value = try? container.decode(String.self) {
-            self = .string(value)
+            self.failure = ["ok", "success", "0"].contains(value.lowercased()) ? nil : value
             return
         }
         throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported code type")

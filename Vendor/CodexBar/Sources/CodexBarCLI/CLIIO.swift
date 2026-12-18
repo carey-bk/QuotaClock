@@ -7,8 +7,27 @@ import Musl
 #endif
 import Foundation
 
+final class CLIStderrBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text = ""
+
+    var contents: String {
+        self.lock.withLock { self.text }
+    }
+
+    func append(_ string: String) {
+        self.lock.withLock { self.text += string }
+    }
+}
+
 extension CodexBarCLI {
+    @TaskLocal static var stderrBuffer: CLIStderrBuffer?
+
     static func writeStderr(_ string: String) {
+        if let buffer = stderrBuffer {
+            buffer.append(string)
+            return
+        }
         guard let data = string.data(using: .utf8) else { return }
         FileHandle.standardError.write(data)
     }
@@ -25,6 +44,9 @@ extension CodexBarCLI {
     static func printHelp(for command: String?) -> Never {
         let version = self.currentVersion() ?? "unknown"
         switch command {
+        case "antigravity-statusline":
+            print("Usage: codexbar antigravity-statusline < status-line.json")
+            print("Read an official agy statusLine event from stdin and save its quota locally.")
         case "cards":
             print(Self.cardsHelp(version: version))
         case "usage":
@@ -51,6 +73,8 @@ extension CodexBarCLI {
             print(Self.diagnoseHelp(version: version))
         case "guard":
             print(Self.guardHelp(version: version))
+        case "plugin":
+            print(Self.pluginSecretHelp(version: version))
         case "plugins":
             print(Self.pluginsHelp(version: version))
         default:

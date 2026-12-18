@@ -5,8 +5,8 @@ import SweetCookieKit
 
 enum TypeSafeCookieImporter {
     static func recordsForDestination(_ records: [BrowserCookieRecord]) -> [BrowserCookieRecord] {
-        let destinationPath = "/settings/billing"
-        return records.enumerated().filter { _, record in
+        let destinationPath = "/api/billing/overview"
+        return records.filter { record in
             let path = record.path
             guard destinationPath == path ||
                 (destinationPath.hasPrefix(path) && (path.hasSuffix("/") ||
@@ -20,11 +20,7 @@ enum TypeSafeCookieImporter {
                 let normalized = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
                 return normalized == "console.typesafe.ai" || normalized == "typesafe.ai"
             }
-        }.sorted {
-            let leftLength = $0.element.path.count
-            let rightLength = $1.element.path.count
-            return leftLength == rightLength ? $0.offset < $1.offset : leftLength > rightLength
-        }.map(\.element)
+        }.sorted { $0.path.count > $1.path.count }
     }
 
     static func cookieHeader(from records: [BrowserCookieRecord]) -> String {
@@ -42,33 +38,29 @@ enum TypeSafeCookieImporter {
     private static let cookieClient = BrowserCookieClient()
 
     static func resolvedImportOrder(_ preferredBrowsers: [Browser]?) -> [Browser] {
-        guard let preferredBrowsers, !preferredBrowsers.isEmpty else { return [.chrome] }
-        return preferredBrowsers
+        if let preferredBrowsers, !preferredBrowsers.isEmpty { return preferredBrowsers }
+        return BrowserCookieImportSupport.importOrder(for: .typesafe)
     }
 
-    static func importSessions(
+    static func sessionCandidates(
         browserDetection: BrowserDetection,
         preferredBrowsers: [Browser]? = nil,
-        logger: ((String) -> Void)? = nil) throws -> [TypeSafeResolvedSession]
+        logger: ((String) -> Void)? = nil) throws -> AnySequence<TypeSafeResolvedSession>
     {
-        var sessions: [TypeSafeResolvedSession] = []
-        for browser in self.resolvedImportOrder(preferredBrowsers).cookieImportCandidates(using: browserDetection) {
-            do {
-                let sources = try self.cookieClient.codexBarRecords(
+        try BrowserCookieImportSupport.collectSessions(
+            from: self.resolvedImportOrder(preferredBrowsers).lazyCookieImportCandidates(using: browserDetection),
+            missingError: TypeSafeCredentialError.missingCookie,
+            logger: { logger?($0) },
+            load: { browser in
+                try self.cookieClient.codexBarRecords(
                     matching: self.cookieQuery(),
                     in: browser,
-                    logger: logger)
-                for source in sources {
+                    logger: logger).compactMap { source in
                     let header = self.cookieHeader(from: source.records)
-                    guard !header.isEmpty else { continue }
-                    sessions.append(TypeSafeResolvedSession(cookieHeader: header, sourceLabel: source.label))
+                    guard !header.isEmpty else { return nil }
+                    return TypeSafeResolvedSession(cookieHeader: header, sourceLabel: source.label)
                 }
-            } catch {
-                BrowserCookieAccessGate.recordIfNeeded(error)
-            }
-        }
-        guard !sessions.isEmpty else { throw TypeSafeCredentialError.missingCookie }
-        return sessions
+            })
     }
 }
 #endif

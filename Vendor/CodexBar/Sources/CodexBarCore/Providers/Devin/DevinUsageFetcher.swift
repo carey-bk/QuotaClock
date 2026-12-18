@@ -30,10 +30,23 @@ public struct DevinUsageFetcher: Sendable {
     }
 
     public let browserDetection: BrowserDetection
+    #if os(macOS)
+    private let devinAppImporter: DevinAppSessionImporter
+    #endif
 
     public init(browserDetection: BrowserDetection) {
         self.browserDetection = browserDetection
+        #if os(macOS)
+        self.devinAppImporter = DevinAppSessionImporter()
+        #endif
     }
+
+    #if DEBUG && os(macOS)
+    init(browserDetection: BrowserDetection, devinAppImporter: DevinAppSessionImporter) {
+        self.browserDetection = browserDetection
+        self.devinAppImporter = devinAppImporter
+    }
+    #endif
 
     public func fetch(
         bearerTokenOverride: String? = nil,
@@ -43,26 +56,49 @@ public struct DevinUsageFetcher: Sendable {
         now: Date = Date(),
         transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> DevinUsageSnapshot
     {
-        let auths = try self.resolveAuths(
-            bearerTokenOverride: bearerTokenOverride,
-            organizationOverride: organizationOverride,
-            logger: logger)
         var lastError: Error?
-        for auth in auths {
-            do {
-                return try await Self.fetchQuotaUsage(
-                    auth: auth,
-                    organizationOverride: organizationOverride,
-                    timeout: timeout,
-                    logger: logger,
-                    now: now,
-                    transport: transport)
-            } catch {
-                lastError = error
-                logger?("[devin] Session from \(auth.sourceLabel) failed: \(error.localizedDescription)")
-                if auth.sourceLabel == "manual" || !Self.shouldTryNextSession(after: error) {
-                    throw error
+        let auths: [RequestAuth]
+        do {
+            auths = try self.resolveAuths(
+                bearerTokenOverride: bearerTokenOverride,
+                organizationOverride: organizationOverride,
+                logger: logger)
+        } catch {
+            // An unreadable browser store still surfaces when no Devin app session can take over.
+            auths = []
+            lastError = error
+        }
+        // Defer the desktop secret read until all browser candidates have been tried.
+        let authStages: [() -> [RequestAuth]] = [
+            { auths },
+            { self.appSessionAuths(organizationOverride: organizationOverride, logger: logger) },
+        ]
+        for (index, stage) in authStages.enumerated() {
+            let candidates = stage()
+            for auth in candidates {
+                do {
+                    return try await Self.fetchQuotaUsage(
+                        auth: auth,
+                        organizationOverride: organizationOverride,
+                        timeout: timeout,
+                        logger: logger,
+                        now: now,
+                        transport: transport)
+                } catch {
+                    lastError = error
+                    logger?("[devin] Session from \(auth.sourceLabel) failed: \(error.localizedDescription)")
+                    if auth.sourceLabel == "manual" || !Self.shouldTryNextSession(after: error) {
+                        throw error
+                    }
                 }
+            }
+            // A service error cannot be resolved by reading another credential.
+            if index < authStages.count - 1,
+               !candidates.isEmpty,
+               let lastError,
+               !Self.shouldTryDevinAppSession(after: lastError)
+            {
+                throw lastError
             }
         }
         throw lastError ?? DevinUsageError.noSession
@@ -120,10 +156,11 @@ public struct DevinUsageFetcher: Sendable {
             token = String(token.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !token.isEmpty else { return nil }
+        let normalized = self.normalizedOrganization(organization)
         return RequestAuth(
             bearerToken: token,
-            organization: self.normalizedOrganization(organization),
-            internalOrganizationID: self.internalOrganizationID(from: organization),
+            organization: normalized,
+            internalOrganizationID: normalized.flatMap(self.internalOrganizationID),
             sourceLabel: "manual")
     }
 
@@ -143,25 +180,54 @@ public struct DevinUsageFetcher: Sendable {
             browserDetection: self.browserDetection,
             organizationOverride: normalizedOrganizationOverride,
             logger: logger)
-        guard !sessions.isEmpty else {
-            throw DevinUsageError.noSession
-        }
         logger?("[devin] Found \(sessions.count) browser session(s)")
-        return sessions.map { session in
-            RequestAuth(
-                bearerToken: session.accessToken,
-                organization: normalizedOrganizationOverride ?? Self.normalizedOrganization(session.organization),
-                internalOrganizationID: session.internalOrganizationID,
-                sourceLabel: session.sourceLabel)
-        }
+        return Self.requestAuths(sessions, organizationOverride: normalizedOrganizationOverride)
         #else
         throw DevinUsageError.noSession
         #endif
     }
 
+    private func appSessionAuths(
+        organizationOverride: String?,
+        logger: ((String) -> Void)?) -> [RequestAuth]
+    {
+        #if os(macOS)
+        let normalizedOrganizationOverride = Self.normalizedOrganization(organizationOverride)
+        logger?("[devin] Trying the Devin app session")
+        let sessions = self.devinAppImporter.importSessions(
+            organizationOverride: normalizedOrganizationOverride,
+            logger: logger)
+        return Self.requestAuths(sessions, organizationOverride: normalizedOrganizationOverride)
+        #else
+        []
+        #endif
+    }
+
+    #if os(macOS)
+    private static func requestAuths(
+        _ sessions: [DevinSessionImporter.SessionInfo],
+        organizationOverride: String?) -> [RequestAuth]
+    {
+        sessions.map { session in
+            RequestAuth(
+                bearerToken: session.accessToken,
+                organization: organizationOverride ?? self.normalizedOrganization(session.organization),
+                internalOrganizationID: session.internalOrganizationID,
+                sourceLabel: session.sourceLabel)
+        }
+    }
+    #endif
+
     static func shouldTryNextSession(after error: Error) -> Bool {
+        if case DevinUsageError.apiError = error { return true }
+        return self.shouldTryDevinAppSession(after: error)
+    }
+
+    /// Whether a browser-stage failure justifies consulting the Keychain-gated Devin app source:
+    /// only rejections an alternate credential can resolve — not service-side errors.
+    static func shouldTryDevinAppSession(after error: Error) -> Bool {
         switch error {
-        case DevinUsageError.invalidCredentials, DevinUsageError.apiError, DevinUsageError.missingOrganization:
+        case DevinUsageError.invalidCredentials, DevinUsageError.missingOrganization:
             true
         default:
             false
@@ -210,9 +276,6 @@ public struct DevinUsageFetcher: Sendable {
             let slug = String(normalized.dropFirst(4))
             paths.append("\(slug)/billing/quota/usage")
         }
-        if !normalized.hasPrefix("org/"), !normalized.hasPrefix("organizations/") {
-            paths.append("org/\(normalized)/billing/quota/usage")
-        }
         if let internalOrganizationID {
             paths.append("organizations/\(internalOrganizationID)/billing/quota/usage")
         }
@@ -228,11 +291,9 @@ public struct DevinUsageFetcher: Sendable {
            let host = url.host?.lowercased(),
            host == "devin.ai" || host.hasSuffix(".devin.ai")
         {
-            let components = url.path.split(separator: "/").map(String.init)
-            if components.count >= 2, components[0] == "org" {
-                value = "org/\(components[1])"
-            } else if components.count >= 2, components[0] == "organizations" {
-                value = "organizations/\(components[1])"
+            let components = url.path.split(separator: "/")
+            if components.count >= 2, components[0] == "org" || components[0] == "organizations" {
+                value = components.prefix(2).joined(separator: "/")
             }
         }
         value = value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -245,12 +306,8 @@ public struct DevinUsageFetcher: Sendable {
         return "org/\(value)"
     }
 
-    private static func internalOrganizationID(from raw: String?) -> String? {
-        guard let normalized = self.normalizedOrganization(raw),
-              normalized.hasPrefix("organizations/")
-        else {
-            return nil
-        }
+    static func internalOrganizationID(fromNormalizedOrganization normalized: String) -> String? {
+        guard normalized.hasPrefix("organizations/") else { return nil }
         return String(normalized.dropFirst("organizations/".count))
     }
 

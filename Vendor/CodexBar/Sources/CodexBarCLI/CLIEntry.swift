@@ -27,6 +27,7 @@ enum CodexBarCLI {
             Musl.exit(CodexBarCoreResourceSmoke.run())
             #endif
         }
+        self.serveOrEnableKeychainACLInspectionSubprocess()
         self.configureLinuxTimeZoneIfNeeded()
 
         let rawArgv = Array(CommandLine.arguments.dropFirst())
@@ -34,19 +35,13 @@ enum CodexBarCLI {
         let outputPreferences = CLIOutputPreferences.from(argv: argv)
         let errorOutputPreferences: CLIOutputPreferences? = argv.first == "dashboard" ? nil : outputPreferences
 
-        // Fast path: global help/version before building descriptors.
-        if let helpIndex = argv.firstIndex(where: { $0 == "-h" || $0 == "--help" }) {
-            let command = helpIndex == 0 ? argv.dropFirst().first : argv.first
-            Self.printHelp(for: command)
-        }
-        if argv.contains("-V") || argv.contains("--version") {
-            Self.printVersion()
-        }
+        Self.handleImmediateCommands(argv)
 
-        let program = Program(descriptors: Self.commandDescriptors())
+        let program = Program(descriptors: Self.commandDescriptors(for: argv.first))
 
         do {
-            let invocation = try program.resolve(argv: argv)
+            ProviderNetworkProxy.configureCLI(environment: ProcessInfo.processInfo.environment)
+            let invocation = try program.resolve(arguments: argv)
             Self.bootstrapLogging(path: invocation.path, values: invocation.parsedValues)
             UserProviderPluginRegistry.refresh()
             switch invocation.path {
@@ -65,7 +60,7 @@ enum CodexBarCLI {
             case ["serve"]:
                 await self.runServe(invocation.parsedValues)
             case let path where path.first == "config":
-                self.runConfig(path: path, values: invocation.parsedValues)
+                await self.runConfig(path: path, values: invocation.parsedValues)
             case let path where path.first == "hooks":
                 await self.runHooks(path: path, values: invocation.parsedValues)
             case ["cache", "clear"]:
@@ -80,6 +75,8 @@ enum CodexBarCLI {
                 await self.runDiagnose(invocation.parsedValues)
             case ["guard"]:
                 await self.runGuard(invocation.parsedValues)
+            case let path where path.first == "plugin":
+                self.runPluginSecret(path: path, values: invocation.parsedValues)
             case let path where path.first == "plugins":
                 await self.runPlugins(path: path, values: invocation.parsedValues)
             default:
@@ -91,7 +88,13 @@ enum CodexBarCLI {
             }
         } catch let error as CommanderProgramError {
             let exitCode: ExitCode = argv.first == "guard" ? .usage : .failure
-            Self.exit(code: exitCode, message: error.description, output: errorOutputPreferences, kind: .args)
+            Self.exit(
+                code: exitCode,
+                message: argv.starts(with: ["plugin", "secret"])
+                    ? "Use codexbar plugin secret set|unset <plugin> <key>; pipe the value into stdin."
+                    : error.description,
+                output: errorOutputPreferences,
+                kind: .args)
         } catch {
             Self.exit(
                 code: .failure,
@@ -122,175 +125,168 @@ enum CodexBarCLI {
         await self.runCookieRefresh(values)
     }
 
-    private static func hooksCommandDescriptor() -> CommandDescriptor {
-        let hooksSignature = CommandSignature.describe(HooksOptions())
-        let hooksTestSignature = CommandSignature.describe(HooksTestOptions()).flattened()
-        let hooksWatchSignature = CommandSignature.describe(HooksWatchOptions()).flattened()
+    static func commandDescriptor(
+        _ name: String,
+        _ abstract: String,
+        options: some CommanderParsable) -> CommandDescriptor
+    {
+        CommandDescriptor(
+            name: name,
+            abstract: abstract,
+            discussion: nil,
+            signature: CommandSignature.describe(options).flattened())
+    }
 
-        return CommandDescriptor(
+    private static func hooksCommandDescriptor() -> CommandDescriptor {
+        CommandDescriptor(
             name: "hooks",
             abstract: "Run external commands on quota/provider events",
             discussion: nil,
             signature: CommandSignature(),
             subcommands: [
-                CommandDescriptor(
-                    name: "list",
-                    abstract: "List configured hooks",
-                    discussion: nil,
-                    signature: hooksSignature),
-                CommandDescriptor(
-                    name: "enable",
-                    abstract: "Enable hooks",
-                    discussion: nil,
-                    signature: hooksSignature),
-                CommandDescriptor(
-                    name: "disable",
-                    abstract: "Disable hooks",
-                    discussion: nil,
-                    signature: hooksSignature),
-                CommandDescriptor(
-                    name: "test",
-                    abstract: "Fire matching hooks for an event",
-                    discussion: nil,
-                    signature: hooksTestSignature),
-                CommandDescriptor(
-                    name: "watch",
-                    abstract: "Poll providers and fire hooks on quota/status changes",
-                    discussion: nil,
-                    signature: hooksWatchSignature),
+                self.commandDescriptor("list", "List configured hooks", options: HooksOptions()),
+                self.commandDescriptor("enable", "Enable hooks", options: HooksOptions()),
+                self.commandDescriptor("disable", "Disable hooks", options: HooksOptions()),
+                self.commandDescriptor("test", "Fire matching hooks for an event", options: HooksTestOptions()),
+                self.commandDescriptor(
+                    "watch",
+                    "Poll providers and fire hooks on quota/status changes",
+                    options: HooksWatchOptions()),
             ],
             defaultSubcommandName: "list")
     }
 
-    static func commandDescriptors() -> [CommandDescriptor] {
-        let cardsSignature = CommandSignature.describe(CardsOptions()).flattened()
-        let usageSignature = CommandSignature.describe(UsageOptions()).flattened()
-        let costSignature = CommandSignature.describe(CostOptions()).flattened()
-        let sessionsSignature = CommandSignature.describe(SessionsOptions())
-        let sessionsFocusSignature = CommandSignature.describe(SessionsFocusOptions())
-        let serveSignature = CommandSignature.describe(ServeOptions())
-        let configSignature = CommandSignature.describe(ConfigOptions()).flattened()
-        let configDumpSignature = CommandSignature.describe(ConfigDumpOptions()).flattened()
-        let configProviderToggleSignature = CommandSignature.describe(ConfigProviderToggleOptions()).flattened()
-        let configSetSourceSignature = CommandSignature.describe(ConfigSetSourceOptions()).flattened()
-        let configSetAPIKeySignature = CommandSignature.describe(ConfigSetAPIKeyOptions()).flattened()
-        let cacheSignature = CommandSignature.describe(CacheOptions()).flattened()
-        let diagnoseSignature = CommandSignature.describe(DiagnoseOptions()).flattened()
-        let guardSignature = CommandSignature.describe(GuardOptions()).flattened()
+    private static func handleImmediateCommands(_ argv: [String]) {
+        // This callback runs on interactive agy state changes; it needs no config, plugins, or provider startup.
+        if argv == ["antigravity-statusline"] {
+            do {
+                try AntigravityStatusLine.capture(from: .standardInput)
+            } catch {
+                self.writeStderr(AntigravityStatusLine.captureFailureDescription(error) + "\n")
+                self.platformExit(1)
+            }
+            self.platformExit(0)
+        }
+        // Fast path: global help/version before building descriptors.
+        if let helpIndex = argv.firstIndex(where: { $0 == "-h" || $0 == "--help" }) {
+            let command = helpIndex == 0 ? argv.dropFirst().first : argv.first
+            Self.printHelp(for: command)
+        }
+        if argv.contains("-V") || argv.contains("--version") {
+            Self.printVersion()
+        }
+    }
 
-        var descriptors = [
-            Self.codexAccountsCommandDescriptor(),
-            CommandDescriptor(
-                name: "cards",
-                abstract: "Print usage as a terminal card grid",
-                discussion: nil,
-                signature: cardsSignature),
-            CommandDescriptor(
-                name: "usage",
-                abstract: "Print usage as text or JSON",
-                discussion: nil,
-                signature: usageSignature),
-            CommandDescriptor(
-                name: "guard",
-                abstract: "Exit non-zero when a provider lacks quota headroom (for gating scripts)",
-                discussion: nil,
-                signature: guardSignature),
-            CommandDescriptor(
-                name: "cost",
-                abstract: "Print local cost usage as text or JSON",
-                discussion: nil,
-                signature: costSignature),
-            CommandDescriptor(
-                name: "sessions",
-                abstract: "List live Codex, Claude Code, pi, and OMP sessions",
-                discussion: nil,
-                signature: CommandSignature(),
-                subcommands: [
-                    CommandDescriptor(
-                        name: "list",
-                        abstract: "List live Codex, Claude Code, pi, and OMP sessions",
-                        discussion: nil,
-                        signature: sessionsSignature),
-                    CommandDescriptor(
-                        name: "focus",
-                        abstract: "Focus the window for a session",
-                        discussion: nil,
-                        signature: sessionsFocusSignature),
-                ],
-                defaultSubcommandName: "list"),
-            CommandDescriptor(
-                name: "serve",
-                abstract: "Serve usage, cost, and dashboard JSON over HTTP",
-                discussion: nil,
-                signature: serveSignature),
-            Self.dashboardCommandDescriptor(),
-            CommandDescriptor(
-                name: "config",
-                abstract: "Config utilities",
-                discussion: nil,
-                signature: CommandSignature(),
-                subcommands: [
-                    CommandDescriptor(
-                        name: "validate",
-                        abstract: "Validate config file",
-                        discussion: nil,
-                        signature: configSignature),
-                    CommandDescriptor(
-                        name: "dump",
-                        abstract: "Print normalized config JSON",
-                        discussion: nil,
-                        signature: configDumpSignature),
-                    CommandDescriptor(
-                        name: "providers",
-                        abstract: "List provider enablement",
-                        discussion: nil,
-                        signature: configSignature),
-                    CommandDescriptor(
-                        name: "enable",
-                        abstract: "Enable a provider",
-                        discussion: nil,
-                        signature: configProviderToggleSignature),
-                    CommandDescriptor(
-                        name: "disable",
-                        abstract: "Disable a provider",
-                        discussion: nil,
-                        signature: configProviderToggleSignature),
-                    CommandDescriptor(
-                        name: "set-api-key",
-                        abstract: "Store a provider API key",
-                        discussion: nil,
-                        signature: configSetAPIKeySignature),
-                    CommandDescriptor(
-                        name: "set-source",
-                        abstract: "Store a provider data source",
-                        discussion: nil,
-                        signature: configSetSourceSignature),
-                    Self.preferencesCommandDescriptor(),
-                ],
-                defaultSubcommandName: "validate"),
-            Self.hooksCommandDescriptor(),
-            CommandDescriptor(
-                name: "cache",
-                abstract: "Cache management",
-                discussion: nil,
-                signature: CommandSignature(),
-                subcommands: [
-                    CommandDescriptor(
-                        name: "clear",
-                        abstract: "Clear cached data (cookies, cost, or all)",
-                        discussion: nil,
-                        signature: cacheSignature),
-                ],
-                defaultSubcommandName: "clear"),
-            Self.cookieCommandDescriptor(),
-            CommandDescriptor(
-                name: "diagnose",
-                abstract: "Run provider diagnostic and emit safe JSON export",
-                discussion: nil,
-                signature: diagnoseSignature),
+    static func commandDescriptors(for command: String? = nil) -> [CommandDescriptor] {
+        let factories: [(name: String, make: () -> CommandDescriptor)] = [
+            ("codex-accounts", Self.codexAccountsCommandDescriptor),
+            ("cards", {
+                Self.commandDescriptor("cards", "Print usage as a terminal card grid", options: CardsOptions())
+            }),
+            ("usage", {
+                Self.commandDescriptor("usage", "Print usage as text or JSON", options: UsageOptions())
+            }),
+            ("guard", {
+                Self.commandDescriptor(
+                    "guard",
+                    "Exit non-zero when a provider lacks quota headroom (for gating scripts)",
+                    options: GuardOptions())
+            }),
+            ("cost", {
+                Self.commandDescriptor("cost", "Print local cost usage as text or JSON", options: CostOptions())
+            }),
+            ("sessions", {
+                CommandDescriptor(
+                    name: "sessions",
+                    abstract: "List live Codex, Claude Code, pi, and OMP sessions",
+                    discussion: nil,
+                    signature: CommandSignature(),
+                    subcommands: [
+                        Self.commandDescriptor(
+                            "list",
+                            "List live Codex, Claude Code, pi, and OMP sessions",
+                            options: SessionsOptions()),
+                        Self.commandDescriptor(
+                            "focus",
+                            "Focus the window for a session",
+                            options: SessionsFocusOptions()),
+                    ],
+                    defaultSubcommandName: "list")
+            }),
+            ("serve", {
+                Self.commandDescriptor(
+                    "serve",
+                    "Serve usage, cost, and dashboard JSON over HTTP",
+                    options: ServeOptions())
+            }),
+            ("dashboard", {
+                Self.commandDescriptor(
+                    "dashboard",
+                    "Print a dashboard-v1 snapshot as JSON",
+                    options: DashboardOptions())
+            }),
+            ("config", Self.configCommandDescriptor),
+            ("hooks", Self.hooksCommandDescriptor),
+            ("cache", {
+                CommandDescriptor(
+                    name: "cache",
+                    abstract: "Cache management",
+                    discussion: nil,
+                    signature: CommandSignature(),
+                    subcommands: [
+                        Self.commandDescriptor(
+                            "clear",
+                            "Clear cached data (cookies, cost, or all)",
+                            options: CacheOptions()),
+                    ],
+                    defaultSubcommandName: "clear")
+            }),
+            ("cookie", Self.cookieCommandDescriptor),
+            ("diagnose", {
+                Self.commandDescriptor(
+                    "diagnose",
+                    "Run provider diagnostic and emit safe JSON export",
+                    options: DiagnoseOptions())
+            }),
+            ("plugins", Self.pluginsCommandDescriptor),
+            ("plugin", Self.pluginCommandDescriptor),
         ]
-        descriptors.append(Self.pluginsCommandDescriptor())
-        return descriptors
+        // Build option signatures only for the command being invoked.
+        if let factory = factories.first(where: { $0.name == command }) {
+            return [factory.make()]
+        }
+        return factories.map { $0.make() }
+    }
+
+    private static func configCommandDescriptor() -> CommandDescriptor {
+        CommandDescriptor(
+            name: "config",
+            abstract: "Config utilities",
+            discussion: nil,
+            signature: CommandSignature(),
+            subcommands: [
+                self.commandDescriptor("validate", "Validate config file", options: CLICommonOptions()),
+                self.commandDescriptor("dump", "Print normalized config JSON", options: ConfigDumpOptions()),
+                self.commandDescriptor("providers", "List provider enablement", options: CLICommonOptions()),
+                self.commandDescriptor("enable", "Enable a provider", options: ConfigProviderToggleOptions()),
+                self.commandDescriptor("disable", "Disable a provider", options: ConfigProviderToggleOptions()),
+                self.commandDescriptor(
+                    "login",
+                    UsageFormatter.localized("Authentication"),
+                    options: ConfigLoginOptions()),
+                self.commandDescriptor("set-api-key", "Store a provider API key", options: ConfigSetAPIKeyOptions()),
+                self.commandDescriptor(
+                    "set-cookie",
+                    "Store a provider manual cookie",
+                    options: ConfigSetCookieOptions()),
+                self.commandDescriptor(
+                    "clear-credential",
+                    "Clear a provider API key or manual cookie",
+                    options: ConfigClearCredentialOptions()),
+                self.commandDescriptor("set-source", "Store a provider data source", options: ConfigSetSourceOptions()),
+                preferencesCommandDescriptor(),
+            ],
+            defaultSubcommandName: "validate")
     }
 
     private static func pluginsCommandDescriptor() -> CommandDescriptor {
@@ -305,21 +301,12 @@ enum CodexBarCLI {
                     abstract: "List discovered local plugins",
                     discussion: nil,
                     signature: CommandSignature()),
-                CommandDescriptor(
-                    name: "fetch",
-                    abstract: "Fetch one plugin, interactively approving network access when needed",
-                    discussion: nil,
-                    signature: CommandSignature.describe(PluginFetchOptions())),
+                self.commandDescriptor(
+                    "fetch",
+                    "Fetch one plugin, interactively approving network access when needed",
+                    options: PluginFetchOptions()),
             ],
             defaultSubcommandName: "list")
-    }
-
-    private static func dashboardCommandDescriptor() -> CommandDescriptor {
-        CommandDescriptor(
-            name: "dashboard",
-            abstract: "Print a dashboard-v1 snapshot as JSON",
-            discussion: nil,
-            signature: CommandSignature.describe(DashboardOptions()))
     }
 
     private static func cookieCommandDescriptor() -> CommandDescriptor {
@@ -365,6 +352,15 @@ enum CodexBarCLI {
               components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
         else { return nil }
         return identifier
+    }
+
+    private static func serveOrEnableKeychainACLInspectionSubprocess() {
+        #if os(macOS)
+        if KeychainACLInspectionSubprocess.isRequested() {
+            Darwin.exit(KeychainACLInspectionSubprocess.run())
+        }
+        KeychainACLInspectionSubprocess.enableForCurrentExecutable()
+        #endif
     }
 
     private static func configureLinuxTimeZoneIfNeeded() {

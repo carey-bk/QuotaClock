@@ -1,6 +1,8 @@
 import Foundation
 
 public struct OpenCodeGoUsageSnapshot: Sendable {
+    /// A quota-only refresh whose local cost scan is still running.
+    public internal(set) var localHistoryPending = false
     public let isBalanceOnly: Bool
     public let hasWeeklyUsage: Bool
     public let hasMonthlyUsage: Bool
@@ -11,9 +13,9 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
     public let weeklyResetInSec: Int?
     public let monthlyResetInSec: Int?
     public private(set) var zenBalanceUSD: Double?
-    public let renewsAt: Date?
+    public private(set) var renewsAt: Date?
     public private(set) var daily: [CostUsageDailyReport.Entry]
-    public let updatedAt: Date
+    public private(set) var updatedAt: Date
 
     public init(
         isBalanceOnly: Bool = false,
@@ -71,50 +73,16 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
                 identity: nil)
         }
 
-        let rollingReset = self.rollingResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-        let primary = RateWindow(
-            usedPercent: self.rollingUsagePercent,
-            windowMinutes: 5 * 60,
-            resetsAt: rollingReset,
-            resetDescription: nil)
-        let secondary: RateWindow?
-        if self.hasWeeklyUsage {
-            let weeklyReset = self.weeklyResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-            secondary = RateWindow(
-                usedPercent: self.weeklyUsagePercent,
-                windowMinutes: 7 * 24 * 60,
-                resetsAt: weeklyReset,
-                resetDescription: nil)
-        } else {
-            secondary = nil
-        }
-        let tertiary: RateWindow?
-        if self.hasMonthlyUsage {
-            let monthlyReset = self.monthlyResetInSec.map { self.updatedAt.addingTimeInterval(TimeInterval($0)) }
-            tertiary = RateWindow(
-                usedPercent: self.monthlyUsagePercent,
-                windowMinutes: 30 * 24 * 60,
-                resetsAt: monthlyReset,
-                resetDescription: nil)
-        } else {
-            tertiary = nil
-        }
-
-        var extraWindows: [NamedRateWindow]?
-        if let renewsAt = self.renewsAt {
-            let renewalWindow = RateWindow(
-                usedPercent: 0,
-                windowMinutes: nil,
-                resetsAt: renewsAt,
-                resetDescription: nil)
-            extraWindows = [NamedRateWindow(id: "renewal", title: "Renews", window: renewalWindow)]
-        }
-
+        let quota = OpenCodeUsageSnapshot(quota: self)
+        let monthly = self.hasMonthlyUsage ? quota.window(
+            used: self.monthlyUsagePercent,
+            minutes: 30 * 24 * 60,
+            reset: self.monthlyResetInSec) : nil
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
-            tertiary: tertiary,
-            extraRateWindows: extraWindows,
+            primary: quota.rollingWindow,
+            secondary: quota.weeklyWindow,
+            tertiary: monthly,
+            extraRateWindows: quota.renewalWindows,
             providerCost: self.providerCostSnapshot,
             opencodegoUsage: self,
             updatedAt: self.updatedAt,
@@ -148,19 +116,11 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
         guard !web.isBalanceOnly else {
             return self.withZenBalanceUSD(web.zenBalanceUSD ?? self.zenBalanceUSD)
         }
-        return OpenCodeGoUsageSnapshot(
-            hasWeeklyUsage: web.hasWeeklyUsage,
-            hasMonthlyUsage: web.hasMonthlyUsage,
-            rollingUsagePercent: web.rollingUsagePercent,
-            weeklyUsagePercent: web.weeklyUsagePercent,
-            monthlyUsagePercent: web.monthlyUsagePercent,
-            rollingResetInSec: web.rollingResetInSec,
-            weeklyResetInSec: web.weeklyResetInSec,
-            monthlyResetInSec: web.monthlyResetInSec,
-            zenBalanceUSD: web.zenBalanceUSD ?? self.zenBalanceUSD,
-            renewsAt: web.renewsAt ?? self.renewsAt,
-            daily: self.daily,
-            updatedAt: self.updatedAt)
+        var copy = web.withDaily(self.daily)
+        copy.zenBalanceUSD = web.zenBalanceUSD ?? self.zenBalanceUSD
+        copy.renewsAt = web.renewsAt ?? self.renewsAt
+        copy.updatedAt = self.updatedAt
+        return copy
     }
 
     public func withDaily(_ daily: [CostUsageDailyReport.Entry]) -> OpenCodeGoUsageSnapshot {
@@ -171,11 +131,15 @@ public struct OpenCodeGoUsageSnapshot: Sendable {
 
     /// Projects the local per-day cost buckets into the shared cost-history model so OpenCode Go
     /// can reuse the same daily usage chart as Codex/Claude instead of a bespoke view.
-    public func toCostUsageTokenSnapshot(historyDays: Int = 30) -> CostUsageTokenSnapshot {
+    public func toCostUsageTokenSnapshot(
+        historyDays: Int = 30,
+        calendar: Calendar = .current) -> CostUsageTokenSnapshot
+    {
         CostUsageFetcher.tokenSnapshot(
             from: CostUsageDailyReport(data: self.daily, summary: nil),
             now: self.updatedAt,
             historyDays: historyDays,
+            calendar: calendar,
             costProvenance: .listPriceEstimate)
     }
 }

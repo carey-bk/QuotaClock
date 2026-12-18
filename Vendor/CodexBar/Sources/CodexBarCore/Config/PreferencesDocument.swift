@@ -24,6 +24,8 @@ public struct PreferencesDocument: Codable, Sendable {
         "usageBarsShowUsed", "resetTimesShowAbsolute", "costUsageEnabled", "costComparisonPeriodsEnabled",
         "hidePersonalInfo", "randomBlinkEnabled", "confettiOnSessionLimitResetsEnabled",
         "confettiOnWeeklyLimitResetsEnabled", "limitResetNotificationsEnabled", "menuBarShowsHighestUsage",
+        "codexResetCreditExpiryNotificationsEnabled",
+        "upcomingResetNotificationsEnabled",
         "showOptionalCreditsAndExtraUsage", "providerChangelogLinksEnabled", "providersSortedAlphabetically",
         "refreshAllProvidersOnMenuOpen", "mergeIcons", "mergeIconsStacked", "switcherShowsIcons",
         "menuBarColorByProvider",
@@ -42,6 +44,7 @@ public struct PreferencesDocument: Codable, Sendable {
         "costSummaryDisplayStyle": ["inlineSummary", "costSubmenu", "both"],
         "workdayTickAppearance": ["hidden", "subtle", "highContrast"],
         "mergedOverviewLayout": ["detailed", "compact"],
+        "mergedIconDisplayStyle": ["switcher", "stacked", "grid"],
         "unifiedIconSource": ["currentSelection", "highestUsage", "frontmostApp"],
     ]
     private static let thresholdKeys = Set([
@@ -89,6 +92,9 @@ public struct PreferencesDocument: Codable, Sendable {
         // Older exports must still replace a newer icon-source choice, including queued CLI imports.
         if values["unifiedIconSource"] == nil, case let .bool(highest)? = values["menuBarShowsHighestUsage"] {
             values["unifiedIconSource"] = .string(highest ? "highestUsage" : "currentSelection")
+        }
+        if values["mergedIconDisplayStyle"] == nil, case let .bool(stacked)? = values["mergeIconsStacked"] {
+            values["mergedIconDisplayStyle"] = .string(stacked ? "stacked" : "switcher")
         }
         return values
     }
@@ -151,7 +157,7 @@ public struct PreferencesDocument: Codable, Sendable {
                         }
                 } else {
                     valid = key == "mergedOverviewSelectedProviders" && values.count <= 6 && values.allSatisfy {
-                        if case let .string(raw) = $0 { return UsageProvider(rawValue: raw) != nil }; return false
+                        if case let .string(raw) = $0 { return ProviderInstanceID(rawValue: raw) != nil }; return false
                     }
                 }
             case .object:

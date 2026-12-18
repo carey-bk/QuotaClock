@@ -1,17 +1,14 @@
 import Foundation
+import SweetCookieKit
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import SweetCookieKit
 
 #if os(macOS) || os(Linux)
 
 #if os(macOS)
 private let cursorCookieImportOrder: BrowserCookieImportOrder =
     ProviderDefaults.metadata[.cursor]?.browserCookieOrder ?? Browser.defaultImportOrder
-#endif
-
-#if os(macOS)
 
 // MARK: - Cursor Cookie Importer
 
@@ -38,19 +35,7 @@ public enum CursorCookieImporter {
         "authenticator.cursor.sh",
     ]
 
-    public struct SessionInfo: Sendable {
-        public let cookies: [HTTPCookie]
-        public let sourceLabel: String
-
-        public init(cookies: [HTTPCookie], sourceLabel: String) {
-            self.cookies = cookies
-            self.sourceLabel = sourceLabel
-        }
-
-        public var cookieHeader: String {
-            self.cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        }
-    }
+    public typealias SessionInfo = BrowserCookieImportSupport.SessionInfo<CursorCookieImporter>
 
     /// Whether Cursor cookie import may inspect this browser. This only checks browser/profile availability and the
     /// cookie-access circuit breaker; it does not read cookies or request Keychain access.
@@ -162,36 +147,25 @@ public enum CursorCookieImporter {
         logger: ((String) -> Void)? = nil) throws -> SessionInfo
     {
         let installedBrowsers = cursorCookieImportOrder.cookieImportCandidates(using: browserDetection)
-        for browserSource in installedBrowsers {
-            if let session = Self.importSessionsIfPresent(
-                browser: browserSource,
-                browserDetection: browserDetection,
-                logger: logger).first
-            {
-                return session
+        for requireKnownSessionName in [true, false] {
+            for browser in installedBrowsers {
+                if let session = Self.importCookiesFromBrowser(
+                    browser: browser,
+                    applicationURL: nil,
+                    browserDetection: browserDetection,
+                    requireKnownSessionName: requireKnownSessionName,
+                    logger: logger).first
+                {
+                    return session
+                }
             }
         }
-        for browserSource in installedBrowsers {
-            if let session = Self.importDomainCookieSessionsIfPresent(
-                browser: browserSource,
-                browserDetection: browserDetection,
-                logger: logger).first
-            {
-                return session
-            }
-        }
-
         throw CursorStatusProbeError.noSessionCookie
     }
 
     /// Check if Cursor session cookies are available
     public static func hasSession(browserDetection: BrowserDetection, logger: ((String) -> Void)? = nil) -> Bool {
-        do {
-            let session = try self.importSession(browserDetection: browserDetection, logger: logger)
-            return !session.cookies.isEmpty
-        } catch {
-            return false
-        }
+        (try? self.importSession(browserDetection: browserDetection, logger: logger))?.cookies.isEmpty == false
     }
 }
 #endif
@@ -385,6 +359,9 @@ public struct CursorStatusSnapshot: Sendable {
     /// Grok Bot weekly included usage from `/api/dashboard/get-sand-usage-status`.
     public let sandUsage: CursorSandUsageStatus?
 
+    /// Authoritative monthly additional spend for unified Cursor/Grok accounts.
+    public let unifiedUsage: CursorUnifiedUsageStatus?
+
     // MARK: - Legacy Plan (Request-Based) Fields
 
     /// Requests used this billing cycle (legacy plans only)
@@ -415,6 +392,7 @@ public struct CursorStatusSnapshot: Sendable {
         accountName: String?,
         rawJSON: String?,
         sandUsage: CursorSandUsageStatus? = nil,
+        unifiedUsage: CursorUnifiedUsageStatus? = nil,
         requestsUsed: Int? = nil,
         requestsLimit: Int? = nil)
     {
@@ -435,12 +413,14 @@ public struct CursorStatusSnapshot: Sendable {
         self.accountName = accountName
         self.rawJSON = rawJSON
         self.sandUsage = sandUsage
+        self.unifiedUsage = unifiedUsage
         self.requestsUsed = requestsUsed
         self.requestsLimit = requestsLimit
     }
 
     /// Convert to UsageSnapshot for the common provider interface
     public func toUsageSnapshot(now: Date = Date()) -> UsageSnapshot {
+        let sandWindow = self.sandUsage?.extraRateWindow(now: now, resetDescription: Self.formatResetDate)
         let cursorRequests: CursorRequestUsage? = if let used = self.requestsUsed,
                                                      let limit = self.requestsLimit,
                                                      limit > 0
@@ -450,82 +430,58 @@ public struct CursorStatusSnapshot: Sendable {
             nil
         }
 
-        // Primary: For usable legacy request quotas, use request usage; otherwise preserve plan percentage.
-        let primaryUsedPercent = cursorRequests?.usedPercent ?? self.planPercentUsed
+        // Keep explicit request quotas. Unified token plans use the shared weekly pool;
+        // usage-summary still reports their old monthly cycle.
+        let sharedWeeklyPool = cursorRequests == nil && self.sandUsage?.isUnified == true
+            && sandWindow?.window.windowMinutes == 10080
+            && sandWindow?.window.resetsAt.map { $0 > now } == true ? sandWindow?.window : nil
+        let hidesMonthlyBreakdown = cursorRequests != nil || sharedWeeklyPool != nil
 
         let billingCycleWindowMinutes = CursorSandUsageStatus.windowMinutes(
             start: self.billingCycleStart,
             end: self.billingCycleEnd)
 
-        let primary = RateWindow(
-            usedPercent: primaryUsedPercent,
-            windowMinutes: billingCycleWindowMinutes,
-            resetsAt: self.billingCycleEnd,
-            resetDescription: cursorRequests.map { "\($0.used) / \($0.limit) requests" }
-                ?? self.billingCycleEnd.map { Self.formatResetDate($0) })
-
-        // Secondary: Auto + Composer usage (shown as its own bar below Total).
-        // Legacy request-based plans don't have the token-based Auto/API breakdown — those percentages
-        // come from the new usage-based pricing and are meaningless next to a request quota, so hide them.
-        let secondary: RateWindow? = cursorRequests != nil ? nil : self.autoPercentUsed.map { pct in
-            RateWindow(
-                usedPercent: pct,
-                windowMinutes: billingCycleWindowMinutes,
-                resetsAt: self.billingCycleEnd,
-                resetDescription: self.billingCycleEnd.map { Self.formatResetDate($0) })
+        lazy var monthlyReset = self.billingCycleEnd.map(Self.formatResetDate)
+        func monthlyWindow(_ percent: Double?, description: String? = nil) -> RateWindow? {
+            percent.map {
+                RateWindow(
+                    usedPercent: $0,
+                    windowMinutes: billingCycleWindowMinutes,
+                    resetsAt: self.billingCycleEnd,
+                    resetDescription: description ?? monthlyReset)
+            }
         }
+        // Primary: For usable legacy request quotas, use request usage; otherwise preserve plan percentage.
+        let primary = sharedWeeklyPool ?? monthlyWindow(
+            cursorRequests?.usedPercent ?? self.planPercentUsed,
+            description: cursorRequests.map { "\($0.used) / \($0.limit) requests" })
+        // Request quotas and unified weekly pools have no monthly Auto/API breakdown.
+        let secondary = hidesMonthlyBreakdown ? nil : monthlyWindow(self.autoPercentUsed)
+        let tertiary = hidesMonthlyBreakdown ? nil : monthlyWindow(self.apiPercentUsed)
 
-        // Tertiary: API (named model) usage — hidden for legacy request-based plans (see above).
-        let tertiary: RateWindow? = cursorRequests != nil ? nil : self.apiPercentUsed.map { pct in
-            RateWindow(
-                usedPercent: pct,
-                windowMinutes: billingCycleWindowMinutes,
-                resetsAt: self.billingCycleEnd,
-                resetDescription: self.billingCycleEnd.map { Self.formatResetDate($0) })
-        }
-
-        // Grok Bot is a weekly included allowance on the same Cursor account, not the monthly
-        // Total/Cursor/Third Party bars. Hide it on legacy request plans so it cannot sit next
-        // to a request quota that does not share that token-based breakdown.
-        let extraRateWindows: [NamedRateWindow]? = if cursorRequests != nil {
-            nil
+        // Prefer authoritative personal billing, then a personal cap or the shared team budget.
+        let monthly = self.unifiedUsage?.currentMonthlyUsage(at: now)
+        let usesTeamBudget = monthly == nil && !((self.onDemandLimitUSD ?? 0) > 0)
+            && (self.teamOnDemandLimitUSD ?? 0) > 0
+        let (used, limit): (Double, Double) = if let monthly {
+            (monthly.usedCents / 100, monthly.limitCents / 100)
+        } else if usesTeamBudget {
+            (self.teamOnDemandUsedUSD ?? 0, self.teamOnDemandLimitUSD ?? 0)
         } else {
-            self.sandUsage?.extraRateWindow(now: now, resetDescription: Self.formatResetDate).map { [$0] }
+            (self.onDemandUsedUSD, self.onDemandLimitUSD ?? 0)
         }
 
-        // Prefer a personal cap. Team accounts with no user cap expose only the shared on-demand budget.
-        let resolvedOnDemandUsed: Double
-        let resolvedOnDemandLimit: Double?
-        if (self.onDemandLimitUSD ?? 0) > 0 {
-            resolvedOnDemandUsed = self.onDemandUsedUSD
-            resolvedOnDemandLimit = self.onDemandLimitUSD
-        } else if (self.teamOnDemandLimitUSD ?? 0) > 0 {
-            resolvedOnDemandUsed = self.teamOnDemandUsedUSD ?? 0
-            resolvedOnDemandLimit = self.teamOnDemandLimitUSD
-        } else {
-            resolvedOnDemandUsed = self.onDemandUsedUSD
-            resolvedOnDemandLimit = self.onDemandLimitUSD
-        }
-
-        // Your own on-demand spend to surface alongside a shared team pool (nil when the budget is personal).
-        let personalOnDemandUsed: Double? = if (self.onDemandLimitUSD ?? 0) > 0 {
-            nil
-        } else if (self.teamOnDemandLimitUSD ?? 0) > 0 {
-            self.onDemandUsedUSD > 0 ? self.onDemandUsedUSD : nil
-        } else {
-            nil
-        }
+        // Your own on-demand spend is separate only when the displayed budget is shared.
+        let personalOnDemandUsed = usesTeamBudget && self.onDemandUsedUSD > 0 ? self.onDemandUsedUSD : nil
 
         // Provider cost snapshot for on-demand usage (include budget before first spend)
-        let providerCost: ProviderCostSnapshot? = if resolvedOnDemandUsed > 0
-            || (resolvedOnDemandLimit ?? 0) > 0
-        {
+        let providerCost: ProviderCostSnapshot? = if monthly != nil || used > 0 || limit > 0 {
             ProviderCostSnapshot(
-                used: resolvedOnDemandUsed,
-                limit: resolvedOnDemandLimit ?? 0,
+                used: used,
+                limit: limit,
                 currencyCode: "USD",
                 period: "Monthly",
-                resetsAt: self.billingCycleEnd,
+                resetsAt: monthly.flatMap { ISO8601DateParser.parse($0.resetsAt) } ?? self.billingCycleEnd,
                 personalUsed: personalOnDemandUsed,
                 updatedAt: now)
         } else {
@@ -536,19 +492,20 @@ public struct CursorStatusSnapshot: Sendable {
             providerID: .cursor,
             accountEmail: self.accountEmail,
             accountOrganization: nil,
-            loginMethod: self.membershipType.map { Self.formatMembershipType($0) },
+            loginMethod: self.membershipType.map(Self.formatMembershipType),
             accountID: self.accountID)
         return UsageSnapshot(
             primary: primary,
             secondary: secondary,
             tertiary: tertiary,
-            extraRateWindows: extraRateWindows,
+            extraRateWindows: hidesMonthlyBreakdown ? nil : sandWindow.map { [$0] },
             providerCost: providerCost,
             details: cursorRequests.map { requests in
                 [.makeSection(title: "Usage", rows: [
                     .makeRow(label: "Request quota", value: "\(requests.used) / \(requests.limit)"),
                 ])]
             } ?? [],
+            cursorHasUnifiedWeeklyPool: sharedWeeklyPool != nil,
             updatedAt: now,
             identity: identity)
     }
@@ -560,30 +517,21 @@ public struct CursorStatusSnapshot: Sendable {
         return "Resets " + formatter.string(from: date)
     }
 
+    private static let planNames = [
+        "enterprise": "Enterprise",
+        "express": "Start",
+        "free": "Free",
+        "free_trial": "Pro Trial",
+        "hobby": "Hobby",
+        "pro": "Pro",
+        "pro_student": "Pro",
+        "pro_plus": "Pro+",
+        "team": "Team",
+        "ultra": "Ultra",
+    ]
+
     private static func formatMembershipType(_ type: String) -> String {
-        let planName = switch type.lowercased() {
-        case "enterprise":
-            "Enterprise"
-        case "express":
-            "Start"
-        case "free":
-            "Free"
-        case "free_trial":
-            "Pro Trial"
-        case "hobby":
-            "Hobby"
-        case "pro", "pro_student":
-            "Pro"
-        case "pro_plus":
-            "Pro+"
-        case "team":
-            "Team"
-        case "ultra":
-            "Ultra"
-        default:
-            type
-        }
-        return "Cursor \(planName)"
+        "Cursor \(self.planNames[type.lowercased()] ?? type)"
     }
 }
 
@@ -594,6 +542,7 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
     case networkError(String)
     case parseFailed(String)
     case noSessionCookie
+    case appSessionExpired
     case costRequestForbidden
 
     static let safariFullDiskAccessHint =
@@ -603,24 +552,27 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
         switch self {
         case .notLoggedIn:
             #if os(macOS)
-            "Not logged in to Cursor. Please log in via the CodexBar menu."
+            "Not logged in to Grok Build. Please log in via the CodexBar menu."
             #else
-            "Not logged in to Cursor. Paste a Cookie header copied from cursor.com into "
+            "Not logged in to Grok Build. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         case let .networkError(msg):
-            "Cursor API error: \(msg)"
+            "Grok Build API error: \(msg)"
         case .costRequestForbidden:
-            "Cursor API error: HTTP 403"
+            "Grok Build API error: HTTP 403"
         case let .parseFailed(msg):
-            "Could not parse Cursor usage: \(msg)"
+            "Could not parse Grok Build usage: \(msg)"
+        case .appSessionExpired:
+            "Grok Build app session expired — open Grok Build to sign in again, "
+                + "or sign in to cursor.com in your browser."
         case .noSessionCookie:
             #if os(macOS)
-            "No Cursor session found. \(Self.safariFullDiskAccessHint) "
+            "No Grok Build session found. \(Self.safariFullDiskAccessHint) "
                 + "Please log in to cursor.com in \(cursorCookieImportOrder.loginHint). "
-                + "You can also sign in to Cursor from the CodexBar menu (Add / switch account)."
+                + "You can also sign in to Grok Build from the CodexBar menu (Add / switch account)."
             #else
-            "No Cursor session found. Paste a Cookie header copied from cursor.com into "
+            "No Grok Build session found. Paste a Cookie header copied from cursor.com into "
                 + "~/.config/codexbar/config.json (legacy: ~/.codexbar/config.json)."
             #endif
         }
@@ -672,9 +624,7 @@ public actor CursorSessionStore {
     }
 
     public func hasValidSession() -> Bool {
-        self.loadFromDiskIfNeeded()
-        self.pruneExpiredCookies()
-        return !self.sessionCookies.isEmpty
+        !self.getCookies().isEmpty
     }
 
     private func loadFromDiskIfNeeded() {
@@ -682,7 +632,11 @@ public actor CursorSessionStore {
         self.hasLoadedFromDisk = true
         // Remediate a session file created 0644 by an earlier build before reading it.
         CredentialFileWriter.repairPermissions(at: self.fileURL)
-        self.loadFromDisk()
+        guard let data = try? Data(contentsOf: self.fileURL),
+              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return }
+
+        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
     }
 
     private func saveToDisk() {
@@ -700,14 +654,6 @@ public actor CursorSessionStore {
         // established before any bytes land, matching the codex/kimi/antigravity credential stores;
         // a plain Data.write leaves them world-readable (0644).
         try? CredentialFileWriter.writePrivate(data, to: self.fileURL)
-    }
-
-    private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: self.fileURL),
-              let cookieArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return }
-
-        self.sessionCookies = CookiePropertyJSON.decode(cookieArray)
     }
 
     private func pruneExpiredCookies(now: Date = Date()) {
@@ -732,15 +678,18 @@ public struct CursorCostReport: Sendable {
     public let daily: CostUsageDailyReport
     public let meteredCostUSD: Double?
     public let credentialScopeFingerprint: String
+    public let grokBot: CursorGrokBotSpend?
 
     public init(
         daily: CostUsageDailyReport,
         meteredCostUSD: Double?,
-        credentialScopeFingerprint: String)
+        credentialScopeFingerprint: String,
+        grokBot: CursorGrokBotSpend? = nil)
     {
         self.daily = daily
         self.meteredCostUSD = meteredCostUSD
         self.credentialScopeFingerprint = credentialScopeFingerprint
+        self.grokBot = grokBot
     }
 }
 
@@ -770,29 +719,13 @@ public struct CursorStatusProbe: Sendable {
         urlSession: (any ProviderHTTPTransport)? = nil,
         sessionStore: CursorSessionStore = .shared)
     {
-        #if os(macOS)
         self.init(
             baseURL: baseURL,
             timeout: timeout,
             browserDetection: browserDetection,
-            browserCookieImportOrder: Self.defaultBrowserCookieImportOrder,
-            urlSession: urlSession,
-            appAuthStore: CursorAppAuthStore(),
-            sessionStore: sessionStore,
-            persistAppAuthSession: { session in
-                await sessionStore.persistAppSession(session)
-            },
-            conditionalMutationCoordinator: .shared)
-        #elseif os(Linux)
-        self.init(
-            baseURL: baseURL,
-            timeout: timeout,
-            browserDetection: browserDetection,
-            browserCookieImportOrder: Self.defaultBrowserCookieImportOrder,
             urlSession: urlSession,
             sessionStore: sessionStore,
             conditionalMutationCoordinator: .shared)
-        #endif
     }
 
     package init(
@@ -908,7 +841,8 @@ public struct CursorStatusProbe: Sendable {
             return CursorCostReport(
                 daily: result.daily,
                 meteredCostUSD: result.meteredCostUSD,
-                credentialScopeFingerprint: CookieHeaderCache.credentialFingerprint(cookieHeader))
+                credentialScopeFingerprint: CookieHeaderCache.credentialFingerprint(cookieHeader),
+                grokBot: result.grokBot)
         }
     }
     #endif
@@ -983,12 +917,15 @@ public struct CursorStatusProbe: Sendable {
                 sourceLabel: importedSession.sourceLabel)
             guard seenCookieHeaders.insert(session.cookieHeader).inserted else { continue }
 
-            let outcome = await self.fetchIfSessionAccepted(
-                importedSession,
-                log: { _ in },
-                fetchSnapshot: fetchSnapshot,
-                // Candidate discovery must not decide which credential owns the cache.
-                cacheAcceptedSession: { _ in })
+            // Discovery only validates candidates. The caller commits the chosen session.
+            let outcome: Result<CursorStatusSnapshot, CursorStatusProbeError>
+            do {
+                outcome = try await .success(fetchSnapshot(session.cookieHeader))
+            } catch let error as CursorStatusProbeError {
+                outcome = .failure(error)
+            } catch {
+                outcome = .failure(.networkError(error.localizedDescription))
+            }
             do {
                 try Self.checkBrowserLoginDeadline(deadline)
             } catch {
@@ -997,16 +934,16 @@ public struct CursorStatusProbe: Sendable {
             }
 
             switch outcome {
-            case let .succeeded(snapshot):
+            case let .success(snapshot):
                 guard Self.hasAccountIdentity(snapshot) else {
                     firstRecoverableError = firstRecoverableError ?? .parseFailed(
-                        "Cursor session from \(session.sourceLabel) did not include an account identity")
+                        "Grok Build session from \(session.sourceLabel) did not include an account identity")
                     continue
                 }
                 results.append(BrowserLoginResult(snapshot: snapshot, session: session))
-            case .tryNextBrowser:
+            case .failure(.notLoggedIn):
                 continue
-            case let .failed(error):
+            case let .failure(error):
                 firstRecoverableError = firstRecoverableError ?? error
             }
         }
@@ -1021,75 +958,9 @@ public struct CursorStatusProbe: Sendable {
     }
 
     private static func hasAccountIdentity(_ snapshot: CursorStatusSnapshot) -> Bool {
-        self.normalizedAccountIdentityValue(snapshot.accountID) != nil ||
-            self.normalizedAccountIdentityValue(snapshot.accountEmail) != nil
-    }
-
-    private static func normalizedAccountIdentityValue(_ value: String?) -> String? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-            return nil
+        [snapshot.accountID, snapshot.accountEmail].contains {
+            $0?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
-        return value
-    }
-    #endif
-
-    #if os(macOS)
-    enum ImportedSessionFetchOutcome {
-        case succeeded(CursorStatusSnapshot)
-        case tryNextBrowser
-        case failed(CursorStatusProbeError)
-    }
-
-    enum ImportedSessionScanResult {
-        case succeeded(CursorStatusSnapshot)
-        case exhausted(CursorStatusProbeError?)
-    }
-
-    func scanBrowsers(
-        _ browsers: [Browser],
-        importSessions: (Browser) -> [CursorCookieImporter.SessionInfo],
-        attemptFetch: (CursorCookieImporter.SessionInfo) async -> ImportedSessionFetchOutcome) async
-        -> ImportedSessionScanResult
-    {
-        var firstFailure: CursorStatusProbeError?
-
-        for browser in browsers {
-            let sessions = importSessions(browser)
-            guard !sessions.isEmpty else { continue }
-            for session in sessions {
-                switch await attemptFetch(session) {
-                case let .succeeded(snapshot):
-                    return .succeeded(snapshot)
-                case .tryNextBrowser:
-                    continue
-                case let .failed(error):
-                    firstFailure = firstFailure ?? error
-                }
-            }
-        }
-
-        return .exhausted(firstFailure)
-    }
-
-    func scanImportedSessions(
-        _ sessions: [CursorCookieImporter.SessionInfo],
-        attemptFetch: (CursorCookieImporter.SessionInfo) async -> ImportedSessionFetchOutcome) async
-        -> ImportedSessionScanResult
-    {
-        var firstFailure: CursorStatusProbeError?
-
-        for session in sessions {
-            switch await attemptFetch(session) {
-            case let .succeeded(snapshot):
-                return .succeeded(snapshot)
-            case .tryNextBrowser:
-                continue
-            case let .failed(error):
-                firstFailure = firstFailure ?? error
-            }
-        }
-
-        return .exhausted(firstFailure)
     }
 
     enum ResolvedSessionFetchOutcome<Value> {
@@ -1118,9 +989,7 @@ public struct CursorStatusProbe: Sendable {
         -> ResolvedSessionScanResult<Value>
     {
         for browser in browsers {
-            let sessions = importSessions(browser)
-            guard !sessions.isEmpty else { continue }
-            for session in sessions {
+            for session in importSessions(browser) {
                 switch try await attemptFetch(session) {
                 case let .succeeded(value):
                     return .succeeded(value)
@@ -1143,13 +1012,9 @@ public struct CursorStatusProbe: Sendable {
         let value: Value
         do {
             value = try await perform(session.cookieHeader, nil)
-        } catch let error as CursorStatusProbeError {
-            if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
-                return .tryNextBrowser
-            }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            throw error
+        } catch CursorStatusProbeError.notLoggedIn {
+            log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
+            return .tryNextBrowser
         } catch {
             log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
             throw error
@@ -1186,7 +1051,7 @@ public struct CursorStatusProbe: Sendable {
         }
         guard let replacement = CookieHeaderCache.load(provider: .cursor) else {
             context.log("Cursor session from \(context.sourceLabel) lost cache ownership without a replacement")
-            throw CursorStatusProbeError.networkError("Cursor session changed during refresh")
+            throw CursorStatusProbeError.networkError("Grok Build session changed during refresh")
         }
         let fetchedFingerprint = CookieHeaderCache.credentialFingerprint(context.cookieHeader)
         let replacementFingerprint = CookieHeaderCache.credentialFingerprint(replacement.cookieHeader)
@@ -1198,57 +1063,6 @@ public struct CursorStatusProbe: Sendable {
         return try await context.perform(replacement.cookieHeader, nil)
     }
 
-    func fetchIfSessionAccepted(
-        _ session: CursorCookieImporter.SessionInfo,
-        log: @escaping (String) -> Void,
-        acceptSnapshot: (@Sendable (CursorStatusSnapshot) -> Bool)? = nil,
-        fetchSnapshot: (@Sendable (String) async throws -> CursorStatusSnapshot)? = nil,
-        cacheObservation: CookieHeaderCache.ConditionalMutationObservation? = nil,
-        cacheAcceptedSession: (@Sendable (CursorCookieImporter.SessionInfo) -> Void)? = nil) async
-        -> ImportedSessionFetchOutcome
-    {
-        log("Trying Cursor session from \(session.sourceLabel)")
-        do {
-            let snapshot: CursorStatusSnapshot = if let fetchSnapshot {
-                try await fetchSnapshot(session.cookieHeader)
-            } else {
-                try await self.fetchWithCookieHeader(session.cookieHeader)
-            }
-            guard acceptSnapshot?(snapshot) != false else {
-                log("Cursor session from \(session.sourceLabel) did not match the requested account; trying next")
-                return .tryNextBrowser
-            }
-            if let cacheAcceptedSession {
-                cacheAcceptedSession(session)
-            } else if let cacheObservation {
-                let stored = CookieHeaderCache.storeIfObservationCurrent(
-                    provider: .cursor,
-                    expected: cacheObservation,
-                    cookieHeader: session.cookieHeader,
-                    sourceLabel: session.sourceLabel)
-                guard stored else {
-                    log("Cursor session from \(session.sourceLabel) lost cache ownership; discarding snapshot")
-                    return .tryNextBrowser
-                }
-            } else {
-                CookieHeaderCache.store(
-                    provider: .cursor,
-                    cookieHeader: session.cookieHeader,
-                    sourceLabel: session.sourceLabel)
-            }
-            return .succeeded(snapshot)
-        } catch let error as CursorStatusProbeError {
-            if case .notLoggedIn = error {
-                log("Cursor API rejected cookies from \(session.sourceLabel); trying next browser if any")
-                return .tryNextBrowser
-            }
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            return .failed(error)
-        } catch {
-            log("Cursor fetch failed using \(session.sourceLabel): \(error.localizedDescription)")
-            return .failed(.networkError(error.localizedDescription))
-        }
-    }
     #endif
 
     func fetchWithCookieHeader(
@@ -1258,38 +1072,34 @@ public struct CursorStatusProbe: Sendable {
     {
         enum FetchPart: Sendable {
             case usageSummary((CursorUsageSummary, String))
-            case userInfo(Result<CursorUserInfo, Error>)
-            case sandUsage(Result<(CursorSandUsageStatus, String), Error>)
+            case userInfo(CursorUserInfo?)
+            case sandUsage((CursorSandUsageStatus, String)?)
         }
 
         try Self.checkBrowserLoginDeadline(deadline)
 
         var usageSummaryResult: (CursorUsageSummary, String)?
         var userInfo: CursorUserInfo?
-        var sandUsage: CursorSandUsageStatus?
-        var sandUsageRawJSON: String?
+        var sandUsage: (CursorSandUsageStatus, String)?
 
         try await withThrowingTaskGroup(of: FetchPart.self) { group in
             group.addTask {
-                try await .usageSummary(self.fetchUsageSummary(cookieHeader: cookieHeader, deadline: deadline))
+                try await .usageSummary(self.fetchJSON(
+                    path: "/api/usage-summary",
+                    cookieHeader: cookieHeader,
+                    timeout: self.requestTimeout(deadline: deadline),
+                    decodingLabel: "JSON"))
             }
             group.addTask {
-                do {
-                    return try await .userInfo(.success(self.fetchUserInfo(
-                        cookieHeader: cookieHeader,
-                        deadline: deadline)))
-                } catch {
-                    return .userInfo(.failure(error))
-                }
+                let response: (CursorUserInfo, String)? = try? await self.fetchJSON(
+                    path: "/api/auth/me",
+                    cookieHeader: cookieHeader,
+                    timeout: self.requestTimeout(deadline: deadline),
+                    failureMessage: "Failed to fetch user info")
+                return .userInfo(response?.0)
             }
             group.addTask {
-                do {
-                    return try await .sandUsage(.success(self.fetchSandUsage(
-                        cookieHeader: cookieHeader,
-                        deadline: deadline)))
-                } catch {
-                    return .sandUsage(.failure(error))
-                }
+                await .sandUsage(try? self.fetchSandUsage(cookieHeader: cookieHeader, deadline: deadline))
             }
 
             while let result = try await group.next() {
@@ -1297,12 +1107,9 @@ public struct CursorStatusProbe: Sendable {
                 case let .usageSummary(value):
                     usageSummaryResult = value
                 case let .userInfo(value):
-                    userInfo = try? value.get()
+                    userInfo = value
                 case let .sandUsage(value):
-                    if let (status, rawJSON) = try? value.get() {
-                        sandUsage = status
-                        sandUsageRawJSON = rawJSON
-                    }
+                    sandUsage = value
                 }
                 // Required usage-summary is enough to finish login. Cancel leftover optional
                 // work if the interactive deadline has already elapsed.
@@ -1314,7 +1121,7 @@ public struct CursorStatusProbe: Sendable {
 
         guard let usageSummaryResult else {
             try Self.checkBrowserLoginDeadline(deadline)
-            throw CursorStatusProbeError.networkError("Cursor usage summary fetch did not complete")
+            throw CursorStatusProbeError.networkError("Grok Build usage summary fetch did not complete")
         }
 
         let (usageSummary, rawJSON) = usageSummaryResult
@@ -1327,31 +1134,36 @@ public struct CursorStatusProbe: Sendable {
         }
         try Task.checkCancellation()
 
-        // Fetch legacy request usage only if user has a sub ID.
-        // Uses try? to avoid breaking the flow for users where this endpoint fails or returns unexpected data.
-        var requestUsage: CursorUsageResponse?
-        var requestUsageRawJSON: String?
-        if teamBudget == nil, let userId = userInfo?.sub ?? identityFallback?.requestUsageUserID {
-            do {
-                let (usage, usageRawJSON) = try await self.fetchRequestUsage(
-                    userId: userId,
-                    cookieHeader: cookieHeader,
-                    deadline: deadline)
-                requestUsage = usage
-                requestUsageRawJSON = usageRawJSON
-            } catch {
-                // Silently ignore - not all plans have this endpoint
-            }
+        // Unified accounts replace the irrelevant legacy request-quota lookup with their billing read.
+        // If optional billing is unavailable or invalid, preserve the existing summary spend and cap.
+        var unifiedUsage: CursorUnifiedUsageStatus?
+        let isUnified = usageSummary.usesUnifiedPersonalBilling
+        if isUnified, let timeout = self.optionalRequestTimeout(deadline: deadline, budget: Self.sandUsageTimeout) {
+            let response: (CursorUnifiedUsageStatus, String)? = try? await self.fetchJSON(
+                path: CursorUnifiedUsageStatus.endpointPath,
+                query: [URLQueryItem(name: "scope", value: "user")],
+                cookieHeader: cookieHeader,
+                timeout: timeout,
+                failureMessage: "Unified additional spend is unavailable")
+            unifiedUsage = response?.0
         }
 
-        // Combine raw JSON for debugging
-        var combinedRawJSON: String? = rawJSON
-        if let usageJSON = requestUsageRawJSON {
-            combinedRawJSON = (combinedRawJSON ?? "") + "\n\n--- /api/usage response ---\n" + usageJSON
+        var requestUsage: (CursorUsageResponse, String)?
+        if !isUnified, teamBudget == nil, let userId = userInfo?.sub ?? identityFallback?.requestUsageUserID {
+            requestUsage = try? await self.fetchJSON(
+                path: "/api/usage",
+                query: [URLQueryItem(name: "user", value: userId)],
+                cookieHeader: cookieHeader,
+                timeout: self.requestTimeout(deadline: deadline),
+                failureMessage: "Failed to fetch request usage")
         }
-        if let sandJSON = sandUsageRawJSON {
-            combinedRawJSON = (combinedRawJSON ?? "") + "\n\n--- /api/dashboard/get-sand-usage-status ---\n"
-                + sandJSON
+
+        var combinedRawJSON = rawJSON
+        if let usageJSON = requestUsage?.1 {
+            combinedRawJSON += "\n\n--- /api/usage response ---\n" + usageJSON
+        }
+        if let sandJSON = sandUsage?.1 {
+            combinedRawJSON += "\n\n--- /api/dashboard/get-sand-usage-status ---\n" + sandJSON
         }
 
         try Task.checkCancellation()
@@ -1359,91 +1171,26 @@ public struct CursorStatusProbe: Sendable {
             usageSummary,
             userInfo: userInfo,
             rawJSON: combinedRawJSON,
-            requestUsage: requestUsage,
-            sandUsage: sandUsage,
+            requestUsage: requestUsage?.0,
+            sandUsage: sandUsage?.0,
+            unifiedUsage: unifiedUsage,
             identityFallback: identityFallback,
             teamBudget: teamBudget)
-    }
-
-    private func fetchUsageSummary(
-        cookieHeader: String,
-        deadline: Date?) async throws -> (CursorUsageSummary, String)
-    {
-        let url = self.baseURL.appendingPathComponent("/api/usage-summary")
-        var request = URLRequest(url: url)
-        request.timeoutInterval = try self.requestTimeout(deadline: deadline)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-
-        let (data, response) = try await self.urlSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw CursorStatusProbeError.networkError("Invalid response")
-        }
-
-        if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-            throw CursorStatusProbeError.notLoggedIn
-        }
-
-        guard httpResponse.statusCode == 200 else {
-            throw CursorStatusProbeError.networkError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let rawJSON = String(data: data, encoding: .utf8) ?? "<binary>"
-
-        do {
-            let decoder = JSONDecoder()
-            let summary = try decoder.decode(CursorUsageSummary.self, from: data)
-            return (summary, rawJSON)
-        } catch {
-            throw CursorStatusProbeError
-                .parseFailed("JSON decode failed: \(error.localizedDescription). Raw: \(rawJSON.prefix(200))")
-        }
     }
 
     private func fetchSandUsage(
         cookieHeader: String,
         deadline: Date?) async throws -> (CursorSandUsageStatus, String)
     {
-        let url = self.baseURL.appendingPathComponent(CursorSandUsageStatus.endpointPath)
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        // Best-effort: cap wait so a stalled Sand endpoint cannot consume the login deadline.
-        guard let sandTimeout = self.optionalRequestTimeout(
-            deadline: deadline,
-            budget: Self.sandUsageTimeout)
-        else {
+        guard let timeout = self.optionalRequestTimeout(deadline: deadline, budget: Self.sandUsageTimeout) else {
             throw CursorStatusProbeError.networkError("Sand usage skipped after login deadline")
         }
-        request.timeoutInterval = sandTimeout
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(self.originHeader, forHTTPHeaderField: "Origin")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.httpBody = Data("{}".utf8)
-
-        let (data, response) = try await self.urlSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw CursorStatusProbeError.networkError("Invalid response")
-        }
-
-        if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-            throw CursorStatusProbeError.notLoggedIn
-        }
-
-        guard httpResponse.statusCode == 200 else {
-            throw CursorStatusProbeError.networkError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let rawJSON = String(data: data, encoding: .utf8) ?? "<binary>"
-        do {
-            let status = try JSONDecoder().decode(CursorSandUsageStatus.self, from: data)
-            return (status, rawJSON)
-        } catch {
-            throw CursorStatusProbeError
-                .parseFailed("Sand usage decode failed: \(error.localizedDescription). Raw: \(rawJSON.prefix(200))")
-        }
+        return try await self.fetchJSON(
+            path: CursorSandUsageStatus.endpointPath,
+            cookieHeader: cookieHeader,
+            timeout: timeout,
+            method: "POST",
+            decodingLabel: "Sand usage")
     }
 
     private var originHeader: String {
@@ -1453,45 +1200,45 @@ public struct CursorStatusProbe: Sendable {
         return "\(scheme)://\(host)"
     }
 
-    private func fetchUserInfo(cookieHeader: String, deadline: Date?) async throws -> CursorUserInfo {
-        let url = self.baseURL.appendingPathComponent("/api/auth/me")
-        var request = URLRequest(url: url)
-        request.timeoutInterval = try self.requestTimeout(deadline: deadline)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-
-        let (data, response) = try await self.urlSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            throw CursorStatusProbeError.networkError("Failed to fetch user info")
-        }
-
-        let decoder = JSONDecoder()
-        return try decoder.decode(CursorUserInfo.self, from: data)
-    }
-
-    private func fetchRequestUsage(
-        userId: String,
+    private func fetchJSON<Response: Decodable>(
+        path: String,
+        query: [URLQueryItem] = [],
         cookieHeader: String,
-        deadline: Date?) async throws -> (CursorUsageResponse, String)
+        timeout: TimeInterval,
+        method: String = "GET",
+        failureMessage: String? = nil,
+        decodingLabel: String? = nil) async throws -> (Response, String)
     {
-        let url = self.baseURL.appendingPathComponent("/api/usage")
-            .appending(queryItems: [URLQueryItem(name: "user", value: userId)])
-        var request = URLRequest(url: url)
-        request.timeoutInterval = try self.requestTimeout(deadline: deadline)
+        let url = self.baseURL.appendingPathComponent(path)
+        var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
+        request.timeoutInterval = timeout
+        request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-
-        let (data, response) = try await self.urlSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            throw CursorStatusProbeError.networkError("Failed to fetch request usage")
+        if method == "POST" {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(self.originHeader, forHTTPHeaderField: "Origin")
+            request.httpBody = Data("{}".utf8)
         }
-
+        let (data, response) = try await self.urlSession.data(for: request)
+        if let failureMessage, (response as? HTTPURLResponse)?.statusCode != 200 {
+            throw CursorStatusProbeError.networkError(failureMessage)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw CursorStatusProbeError.networkError("Invalid response")
+        }
+        if http.statusCode == 401 || http.statusCode == 403 { throw CursorStatusProbeError.notLoggedIn }
+        guard http.statusCode == 200 else {
+            throw CursorStatusProbeError.networkError("HTTP \(http.statusCode)")
+        }
         let rawJSON = String(data: data, encoding: .utf8) ?? "<binary>"
-        let decoder = JSONDecoder()
-        let usage = try decoder.decode(CursorUsageResponse.self, from: data)
-        return (usage, rawJSON)
+        do {
+            return try (JSONDecoder().decode(Response.self, from: data), rawJSON)
+        } catch {
+            guard let decodingLabel else { throw error }
+            throw CursorStatusProbeError.parseFailed(
+                "\(decodingLabel) decode failed: \(error.localizedDescription). Raw: \(rawJSON.prefix(200))")
+        }
     }
 
     private static let sandUsageTimeout: TimeInterval = 5
@@ -1517,7 +1264,7 @@ public struct CursorStatusProbe: Sendable {
     }
 
     private static func browserLoginTimeoutError() -> CursorStatusProbeError {
-        .networkError("Timed out while validating Cursor browser sessions")
+        .networkError("Timed out while validating Grok Build browser sessions")
     }
 
     #if os(macOS)
@@ -1535,7 +1282,7 @@ public enum CursorStatusProbeError: LocalizedError, Sendable {
     case notSupported
 
     public var errorDescription: String? {
-        "Cursor is only supported on macOS."
+        "Grok Build is only supported on macOS."
     }
 }
 

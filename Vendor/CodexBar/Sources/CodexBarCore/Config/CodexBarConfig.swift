@@ -7,6 +7,7 @@ public struct CodexBarConfig: Codable, Sendable {
         case version
         case providers
         case hooks
+        case shareUsageWithCLI
     }
 
     private enum ProviderCodingKeys: String, CodingKey {
@@ -24,15 +25,20 @@ public struct CodexBarConfig: Codable, Sendable {
     public var providers: [ProviderConfig]
     /// Optional external event hooks. Absent (nil) or disabled means no hooks run.
     public var hooks: HooksConfig?
+    /// Opt-in: the app writes a private usage cache that `codexbar usage` falls back to in SSH sessions whose
+    /// locked login keychain breaks a provider's own fetch. Off by default; written to the file only when on.
+    public var shareUsageWithCLI: Bool
 
     public init(
         version: Int = Self.currentVersion,
         providers: [ProviderConfig],
-        hooks: HooksConfig? = nil)
+        hooks: HooksConfig? = nil,
+        shareUsageWithCLI: Bool = false)
     {
         self.version = version
         self.providers = providers
         self.hooks = hooks
+        self.shareUsageWithCLI = shareUsageWithCLI
     }
 
     public init(from decoder: any Decoder) throws {
@@ -69,12 +75,14 @@ public struct CodexBarConfig: Codable, Sendable {
         }
         self.providers = providers
         self.hooks = try container.decodeIfPresent(HooksConfig.self, forKey: .hooks)
+        self.shareUsageWithCLI = try container.decodeIfPresent(Bool.self, forKey: .shareUsageWithCLI) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.version, forKey: .version)
         try container.encodeIfPresent(self.hooks, forKey: .hooks)
+        if self.shareUsageWithCLI { try container.encode(true, forKey: .shareUsageWithCLI) }
         var entries = container.nestedUnkeyedContainer(forKey: .providers)
         var providers = self.providers.makeIterator()
         for unknown in self.unknownProviders {
@@ -117,6 +125,33 @@ public struct CodexBarConfig: Codable, Sendable {
         }
         result.append(Data("]".utf8))
         result.append(data.subdata(in: array.range.upperBound..<data.count))
+        return result
+    }
+
+    package static func replacingPluginConfig(_ entry: ProviderConfig, in data: Data) throws -> Data {
+        struct RecordID: Decodable {
+            let id: String
+        }
+        guard entry.id.firstPartyProvider == nil else { throw CocoaError(.coderInvalidValue) }
+        let array = try OpaqueConfigJSON.providers(in: data)
+        let decoder = JSONDecoder()
+        let matches = try array.entries.filter {
+            let id = try decoder.decode(RecordID.self, from: data.subdata(in: $0)).id
+            return ProviderInstanceID(rawValue: id) == entry.id
+        }
+        guard matches.count <= 1 else { throw CocoaError(.coderInvalidValue) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let replacement = try encoder.encode(entry)
+        var result = data
+        if let range = matches.first {
+            result.replaceSubrange(range, with: replacement)
+        } else {
+            var insertion = Data((array.entries.isEmpty ? "" : ",").utf8)
+            insertion.append(replacement)
+            let index = array.entries.last?.upperBound ?? (array.range.lowerBound + 1)
+            result.insert(contentsOf: insertion, at: index)
+        }
         return result
     }
 
@@ -165,6 +200,7 @@ public struct CodexBarConfig: Codable, Sendable {
         for var provider in self.providers {
             guard !seen.contains(provider.id) else { continue }
             seen.insert(provider.id)
+            provider.modelRateLimits = provider.modelRateLimits.map(ProviderModelRateLimit.validated)
             if let firstPartyProvider = provider.id.firstPartyProvider {
                 ProviderDescriptorRegistry.descriptor(for: firstPartyProvider).normalizeConfig(&provider)
             }
@@ -303,6 +339,7 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
     public var accentColor: String?
     /// Stable menu-card item IDs hidden for this provider. Nil keeps the default of showing every item.
     public var hiddenUsageItemIDs: [String]?
+    public var modelRateLimits: [ProviderModelRateLimit]?
     /// Arbitrary user-plugin values stay scoped to the provider instance. Secure values are redacted from config dumps.
     public var pluginSettings: [String: String]?
     public var pluginSecrets: [String: String]?
@@ -324,6 +361,7 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         quotaWarnings: QuotaWarningConfig? = nil,
         accentColor: String? = nil,
         hiddenUsageItemIDs: [String]? = nil,
+        modelRateLimits: [ProviderModelRateLimit]? = nil,
         pluginSettings: [String: String]? = nil,
         pluginSecrets: [String: String]? = nil)
     {
@@ -342,6 +380,7 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         self.quotaWarnings = quotaWarnings
         self.accentColor = accentColor
         self.hiddenUsageItemIDs = hiddenUsageItemIDs
+        self.modelRateLimits = modelRateLimits.map(ProviderModelRateLimit.validated)
         self.pluginSettings = pluginSettings
         self.pluginSecrets = pluginSecrets
         self.extensionValues = [:]
@@ -371,6 +410,11 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         SettingsValue.cleaned(self.enterpriseHost)
     }
 
+    package var manualTokenField: ProviderCredentialAdapter.ManualTokenField? {
+        guard let provider = self.id.firstPartyProvider else { return nil }
+        return ProviderDescriptorRegistry.descriptor(for: provider).credentials?.manualTokenField
+    }
+
     public func sanitizedForDump() -> ProviderConfig {
         var copy = self
         if copy.apiKey != nil {
@@ -381,6 +425,9 @@ public struct ProviderConfig: Codable, Sendable, Identifiable {
         }
         if copy.cookieHeader != nil {
             copy.cookieHeader = "[REDACTED]"
+        }
+        if let field = self.manualTokenField, copy[keyPath: field] != nil {
+            copy[keyPath: field] = "[REDACTED]"
         }
         if copy.pluginSecrets != nil {
             copy.pluginSecrets = copy.pluginSecrets?.mapValues { _ in "[REDACTED]" }

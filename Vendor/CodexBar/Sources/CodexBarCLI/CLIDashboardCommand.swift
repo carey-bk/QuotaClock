@@ -22,6 +22,9 @@ struct DashboardOptions: CommanderParsable {
     @Flag(name: .long("pretty"), help: "Pretty-print JSON output")
     var pretty: Bool = false
 
+    @Flag(name: .long("no-cost"), help: UsageFormatter.localized("Skip cost refresh"))
+    var noCost: Bool = false
+
     @Option(
         name: .long("timeout"),
         help: "Overall fetch timeout in seconds, 0...86400 (default 30; 0 disables)")
@@ -62,15 +65,17 @@ struct DashboardSnapshotProducer: Sendable {
         refreshInterval: TimeInterval,
         codexBarVersion: String?,
         identityMode: DashboardIdentityMode? = nil,
-        providers requestedProviders: [UsageProvider]? = nil) async throws -> DashboardSnapshotResult
+        providers requestedProviders: [UsageProvider]? = nil,
+        includeCost: Bool = true) async throws -> DashboardSnapshotResult
     {
-        let selection = requestedProviders.map(ProviderSelection.custom) ?? CodexBarCLI.providerSelection(
-            rawOverride: nil,
+        let selection = requestedProviders.map(ProviderSelection.custom) ?? CodexBarCLI.defaultProviderSelection(
             enabled: config.enabledProviders().compactMap(\.firstPartyProvider))
         let usageOutput = try await self.collectUsage(selection.asList)
-        let costPayloads = await self.collectCost(
-            CodexBarCLI.costProviders(from: selection),
-            config)
+        let costPayloads: [CostPayload] = if includeCost {
+            await self.collectCost(CodexBarCLI.costProviders(from: selection), config)
+        } else {
+            []
+        }
         var accountCollections: [UsageProvider: DashboardAccountsInput] = [:]
         for provider in selection.asList {
             if let collection = await self.collectAccounts(config, provider) {
@@ -104,38 +109,15 @@ struct DashboardSnapshotProducer: Sendable {
             collectUsage: { providers in
                 try await CodexBarCLI.serveUsageOutput(
                     selection: .custom(providers),
-                    context: context.usage)
+                    context: context.usage,
+                    collectsDashboardAccounts: true)
             },
             collectCost: { providers, config in
-                let costFetcher = CostUsageFetcher()
-                let piSessionProcessContexts = await CodexBarCLI.piSessionProcessContextsForCost(
-                    providers: providers,
-                    includePiSessions: true)
-                return await CodexBarCLI.collectConfiguredCostPayloads(
+                await CodexBarCLI.collectCostPayloads(
                     providers: providers,
                     config: config,
-                    context: context.costCollection)
-                { provider, cursorCookieHeaderOverride in
-                    do {
-                        let snapshot = try await costFetcher.loadTokenSnapshot(
-                            provider: provider,
-                            antigravityAdditionalProfileHomes:
-                            config.providerConfig(for: provider.instanceID)?.antigravityAdditionalProfileHomes ?? [],
-                            forceRefresh: false,
-                            cursorCookieHeaderOverride: cursorCookieHeaderOverride,
-                            refreshPricingInBackground: context.costRefreshesPricingInBackground,
-                            includePiSessions: CodexBarCLI.costIncludePiSessions(
-                                provider: provider,
-                                selectedProviders: providers,
-                                groupBy: .none,
-                                format: .json,
-                                includePiSessions: true),
-                            piSessionProcessContexts: piSessionProcessContexts)
-                        return CodexBarCLI.makeCostPayload(provider: provider, snapshot: snapshot, error: nil)
-                    } catch {
-                        return CodexBarCLI.makeCostPayload(provider: provider, snapshot: nil, error: error)
-                    }
-                }
+                    context: context.costCollection,
+                    refreshPricingInBackground: context.costRefreshesPricingInBackground)
             },
             now: { Date() },
             collectAccounts: { config, provider in
@@ -147,15 +129,18 @@ struct DashboardSnapshotProducer: Sendable {
                 // Provider-specific by design: Claude uses its opt-in subprocess adapter.
                 guard provider == .claude, CodexBarCLI.dashboardClaudeSwapIsEligible(config: config) else { return nil }
                 let path = config.providerConfig(for: .claude)?.sanitizedClaudeSwapExecutablePath ?? ""
+                let source = config.providerConfig(for: .claude)?.resolvedClaudeSwapSource ?? .claudeSwap
                 let timeout = min(
                     ClaudeSwapAccountReader.defaultTimeout,
                     context.usage.providerTimeout ?? ClaudeSwapAccountReader.defaultTimeout)
                 do {
                     let list = try await ClaudeSwapAccountReader.readAccountList(
                         executablePath: path,
+                        source: source,
                         timeout: timeout)
                     let accounts = ClaudeSwapAccountProjection.accountSnapshots(
                         from: list,
+                        source: source,
                         previousAccounts: ClaudeSwapRetainedUsageStore.load())
                     ClaudeSwapRetainedUsageStore.save(accounts)
                     return DashboardAccountsInput(
@@ -166,7 +151,7 @@ struct DashboardSnapshotProducer: Sendable {
                     let diagnostic = CLIClaudeSwapText.sanitizeDiagnostic(error.localizedDescription)
                     return DashboardAccountsInput(
                         accounts: nil,
-                        adapterError: diagnostic.isEmpty ? "claude-swap list failed." : diagnostic,
+                        adapterError: diagnostic.isEmpty ? "\(source.label) list failed." : diagnostic,
                         weeklyWorkDays: nil)
                 }
             },
@@ -234,8 +219,7 @@ extension CodexBarCLI {
                     startedAt: startedAt,
                     requestTimeout: timeout),
                 providerOperations: providerOperations,
-                includeAllCodexAccounts: false,
-                persistCLISessions: false),
+                includeAllCodexAccounts: false),
             costCollection: ServeCostCollectionContext(
                 configFingerprint: configSnapshot.cacheToken,
                 providerTimeout: providerTimeout,
@@ -253,7 +237,8 @@ extension CodexBarCLI {
                 config: context.config,
                 refreshInterval: context.usage.refreshInterval,
                 codexBarVersion: context.codexBarVersion,
-                identityMode: identityMode)
+                identityMode: identityMode,
+                includeCost: !values.flags.contains("noCost"))
         } catch {
             await Self.shutdownDashboardRuntime(
                 providerOperations: providerOperations,
@@ -408,7 +393,6 @@ extension CodexBarCLI {
     {
         await providerOperations.shutdown()
         await costOperations.shutdown()
-        await ProviderCLISessionLifecycle.shutdownPersistentSessions()
         TTYCommandRunner.terminateActiveProcessesForAppShutdown()
     }
 }

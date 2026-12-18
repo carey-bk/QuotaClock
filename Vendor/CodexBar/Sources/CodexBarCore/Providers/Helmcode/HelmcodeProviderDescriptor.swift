@@ -13,6 +13,13 @@ public enum HelmcodeProviderDescriptor {
         confetti: [0x4934E1, 0x8B7CF6],
         noDataMessage: "Helmcode per-request cost history is not available in CodexBar.",
         presentation: ProviderUsagePresentation(
+            rateWindowLabeler: { metadata, snapshot, _ in
+                ProviderRateWindowLabels(
+                    primary: snapshot.primary?.quotaUnit == "credits" ? "Credits" : metadata.sessionLabel,
+                    secondary: metadata.weeklyLabel,
+                    tertiary: metadata.opusLabel ?? "Sonnet",
+                    showsTertiary: metadata.supportsOpus)
+            },
             costPresenter: { _ in ProviderCostPresentation(menuCardStyle: .prepaidCredits) },
             extraRateWindowSelector: { $0.extraRateWindows ?? [] },
             menuCard: ProviderMenuCardPresentation(showsPrimaryBalanceDescription: true),
@@ -39,8 +46,7 @@ public enum HelmcodeProviderDescriptor {
                         manualCookieHeader: cookies.manualCookieHeader,
                         manualTenant: context.config?.sanitizedRegion)
                 }),
-            browserCookieOrder: BrowserCookieImportSupport.chromeOnly(
-                reason: "Preserve Chrome dashboard sign-in without probing unrelated stores"),
+            browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
             strategySuffix: .web,
             resolveValues: { context in
                 .init(settings: ["TENANT": context.settings?[HelmcodeProviderSettingsKey.self]?.manualTenant
@@ -55,7 +61,7 @@ public enum HelmcodeProviderDescriptor {
             picker: .init(
                 id: "helmcode-cookie-source",
                 allowsOff: true,
-                auto: .literal("Imports Chrome sessions for Helmcode Cloud or NaN Builders; Cloud is preferred."),
+                auto: .literal("Imports browser sessions for Helmcode Cloud or NaN Builders; Cloud is preferred."),
                 manual: .literal("Paste a Cookie header and select its tenant below."),
                 off: .literal("Helmcode dashboard cookies are disabled."))))
 

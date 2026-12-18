@@ -6,11 +6,22 @@ public enum WindsurfProviderDescriptor {
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
             id: .windsurf,
-            settingsSection: .init(WindsurfProviderSettingsKey.self, cookieSettings: { settings in
-                CookieProviderSettings(
-                    cookieSource: settings.cookieSource,
-                    manualCookieHeader: settings.manualCookieHeader)
-            }),
+            settingsSection: .init(
+                WindsurfProviderSettingsKey.self,
+                cookieSettings: { settings in
+                    CookieProviderSettings(
+                        cookieSource: settings.cookieSource,
+                        manualCookieHeader: settings.manualCookieHeader)
+                },
+                credentialSettings: { context in
+                    let cookies = context.cookieSettings(for: .windsurf)
+                    return WindsurfProviderSettings(
+                        usageDataSource: context.config?.source
+                            .flatMap { WindsurfUsageDataSource(rawValue: $0.rawValue) }
+                            ?? .auto,
+                        cookieSource: cookies.cookieSource,
+                        manualCookieHeader: cookies.manualCookieHeader)
+                }),
             metadata: ProviderMetadata(
                 id: .windsurf,
                 displayName: "Windsurf",
@@ -24,8 +35,6 @@ public enum WindsurfProviderDescriptor {
                 cliName: "windsurf",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 sharePlanLabels: [
                     "free": "Free", "pro": "Pro", "team": "Teams", "teams": "Teams",
                     "enterprise": "Enterprise", "ultimate": "Ultimate",
@@ -60,19 +69,16 @@ struct WindsurfWebFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.sourceMode.usesWeb else { return false }
-        guard context.settings?.windsurf?.cookieSource != .off else { return false }
-        return true
+        context.sourceMode.usesWeb && context.settings?.windsurf?.cookieSource != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         #if os(macOS)
-        let cookieSource = context.settings?.windsurf?.cookieSource ?? .auto
-        let manualToken = Self.manualToken(from: context)
+        let settings = context.settings?.windsurf
         let usage = try await WindsurfWebFetcher.fetchUsage(
             browserDetection: context.browserDetection,
-            cookieSource: cookieSource,
-            manualSessionInput: manualToken,
+            cookieSource: settings?.cookieSource ?? .auto,
+            manualSessionInput: settings?.manualCookieHeader,
             timeout: context.webTimeout,
             logger: context.verbose ? { print($0) } : nil)
         return self.makeResult(usage: usage, sourceLabel: "windsurf-web")
@@ -83,12 +89,6 @@ struct WindsurfWebFetchStrategy: ProviderFetchStrategy {
 
     func shouldFallback(on _: Error, context: ProviderFetchContext) -> Bool {
         context.sourceMode == .auto
-    }
-
-    private static func manualToken(from context: ProviderFetchContext) -> String? {
-        guard context.settings?.windsurf?.cookieSource == .manual else { return nil }
-        let header = context.settings?.windsurf?.manualCookieHeader ?? ""
-        return header.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : header
     }
 }
 
@@ -101,15 +101,6 @@ struct WindsurfLocalFetchStrategy: ProviderFetchStrategy {
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
-        let probe = WindsurfStatusProbe()
-        let planInfo = try probe.fetch()
-        let usage = planInfo.toUsageSnapshot()
-        return self.makeResult(
-            usage: usage,
-            sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
+        try self.makeResult(usage: WindsurfStatusProbe().fetch().toUsageSnapshot(), sourceLabel: "local")
     }
 }

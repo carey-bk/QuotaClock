@@ -3,30 +3,43 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Fetches live billing data from `api.commandcode.ai` using a better-auth session
-/// cookie scraped from the user's browser.
+/// Fetches live billing data from `api.commandcode.ai` using either a better-auth session
+/// cookie scraped from the user's browser or a Command Code API key.
 public enum CommandCodeUsageFetcher {
+    /// Browser sessions use the web app's `/internal` routes; API keys use the CLI's `/alpha` routes.
+    enum Credential {
+        case cookieHeader(String)
+        case apiKey(String)
+
+        var value: String {
+            switch self {
+            case let .cookieHeader(value), let .apiKey(value): value
+            }
+        }
+
+        var pathPrefix: String {
+            switch self {
+            case .cookieHeader: "/internal"
+            case .apiKey: "/alpha"
+            }
+        }
+    }
+
     private static let log = CodexBarLog.logger(LogCategories.provider(.commandcode, scope: "usage"))
     private static let requestTimeoutSeconds: TimeInterval = 15
-    private static let subscriptionGraceSeconds: TimeInterval = 2
     private static let defaultAPIBase = URL(string: "https://api.commandcode.ai")!
     #if DEBUG
     /// Debug-only loopback endpoint for synthetic transport proof.
     static let apiURLEnvironmentKey = "COMMANDCODE_API_URL"
     #endif
-    private static let creditsPath = "/internal/billing/credits"
-    private static let subscriptionsPath = "/internal/billing/subscriptions"
+    private static let creditsPath = "/billing/credits"
+    private static let subscriptionsPath = "/billing/subscriptions"
     private static let webOrigin = "https://commandcode.ai"
     private static let userAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
-    private static let sharedPlanCache = CommandCodePlanCache()
-    @TaskLocal private static var planCacheOverrideForTesting: CommandCodePlanCache?
-
-    private static var planCache: CommandCodePlanCache {
-        self.planCacheOverrideForTesting ?? self.sharedPlanCache
-    }
+    @TaskLocal static var planCache: CommandCodePlanCache = .init()
 
     public static func fetchUsage(
         cookieHeader: String,
@@ -34,68 +47,37 @@ public enum CommandCodeUsageFetcher {
         now: Date = Date()) async throws -> CommandCodeUsageSnapshot
     {
         try await self.fetchUsage(
-            cookieHeader: cookieHeader,
+            credential: .cookieHeader(cookieHeader),
             transport: transport,
-            now: now,
-            subscriptionGrace: .seconds(self.subscriptionGraceSeconds))
+            now: now)
     }
 
-    static func _fetchUsageForTesting(
-        cookieHeader: String,
-        transport: any ProviderHTTPTransport,
-        now: Date = Date(),
-        subscriptionGrace: Duration) async throws -> CommandCodeUsageSnapshot
+    public static func fetchUsage(
+        apiKey: String,
+        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        now: Date = Date()) async throws -> CommandCodeUsageSnapshot
     {
         try await self.fetchUsage(
-            cookieHeader: cookieHeader,
+            credential: .apiKey(apiKey),
             transport: transport,
-            now: now,
-            subscriptionGrace: subscriptionGrace)
+            now: now)
     }
 
-    #if DEBUG
-    /// Runs `operation` against a plan memory of its own, so a test can neither read nor write the
-    /// process-wide one.
-    static func withIsolatedPlanCacheForTesting<T>(
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$planCacheOverrideForTesting.withValue(CommandCodePlanCache()) {
-            try await operation()
-        }
-    }
-    #endif
-
-    private static func fetchUsage(
-        cookieHeader: String,
+    static func fetchUsage(
+        credential: Credential,
         transport: any ProviderHTTPTransport,
-        now: Date,
-        subscriptionGrace: Duration) async throws -> CommandCodeUsageSnapshot
+        now: Date = Date(),
+        subscriptionGrace: Duration = .seconds(2)) async throws -> CommandCodeUsageSnapshot
     {
         let (credits, subscription, subscriptionEnrichmentUnavailable) = try await self.fetchPayloads(
-            cookieHeader: cookieHeader,
+            credential: credential,
             transport: transport,
             subscriptionGrace: subscriptionGrace)
-
-        let plan: CommandCodePlanCatalog.Plan? = subscription.flatMap { sub in
-            CommandCodePlanCatalog.plan(forID: sub.planID)
-        }
-
-        // If we got an active subscription with an unrecognised plan ID, surface that
-        // explicitly rather than silently dropping the totals row.
-        if let sub = subscription, sub.status.lowercased() == "active", plan == nil {
-            Self.log.error("Unknown CommandCode planId: \(sub.planID)")
-            // That answer also proves any remembered plan is superseded, so a later timed-out
-            // refresh must not keep sizing the lane from it.
-            await self.planCache.clear(
-                fingerprint: CookieHeaderCache.credentialFingerprint(cookieHeader),
-                now: now)
-            throw CommandCodeUsageError.unknownPlan(sub.planID)
-        }
 
         let resolved = await self.resolveSubscription(
             subscription: subscription,
             enrichmentUnavailable: subscriptionEnrichmentUnavailable,
-            cookieHeader: cookieHeader,
+            credential: credential,
             now: now)
 
         return CommandCodeUsageSnapshot(
@@ -113,84 +95,68 @@ public enum CommandCodeUsageFetcher {
             updatedAt: now)
     }
 
-    /// Resolves the plan and billing period from this refresh when the subscription lookup answered, and
-    /// from the plan remembered for this billing period when it did not. The plan names the grant and sizes
-    /// it when the credits response omits `monthlyCreditsGranted`. The percentage always comes from the
-    /// fresh credits response, so a remembered plan reports current spend rather than a stale reading.
-    ///
-    /// Only the grant size and its period are remembered. `subscriptionStatus` describes the current
-    /// subscription, so the remembered path reports it as unknown rather than repeating an old value.
+    /// Only the grant size and period are remembered. Spend and status belong to this refresh.
     private static func resolveSubscription(
         subscription: SubscriptionPayload?,
         enrichmentUnavailable: Bool,
-        cookieHeader: String,
+        credential: Credential,
         now: Date) async -> (plan: CommandCodePlanCatalog.Plan?, periodEnd: Date?, status: String?)
     {
-        let fingerprint = CookieHeaderCache.credentialFingerprint(cookieHeader)
-        guard enrichmentUnavailable else {
-            guard let subscription,
-                  let plan = CommandCodePlanCatalog.plan(forID: subscription.planID)
-            else {
-                // The lookup succeeded and reported no subscription: the free tier owns this account
-                // until a later refresh says otherwise.
-                await self.planCache.clear(fingerprint: fingerprint, now: now)
-                return (nil, subscription?.currentPeriodEnd, subscription?.status)
-            }
+        let fingerprint = CookieHeaderCache.credentialFingerprint(credential.value)
+        if enrichmentUnavailable {
+            let remembered = await self.planCache.entry(fingerprint: fingerprint, now: now)
+            if remembered != nil { Self.log.debug("Command Code monthly grant sized from the remembered plan") }
+            return (remembered?.plan, remembered?.periodEnd, nil)
+        }
+
+        let plan = subscription.flatMap { CommandCodePlanCatalog.plan(forID: $0.planID) }
+        if let plan {
             await self.planCache.store(
-                plan: plan,
-                periodEnd: subscription.currentPeriodEnd,
-                fingerprint: fingerprint,
-                now: now)
-            return (plan, subscription.currentPeriodEnd, subscription.status)
+                plan: plan, periodEnd: subscription?.currentPeriodEnd, fingerprint: fingerprint, now: now)
+        } else {
+            // A free tier or unknown plan supersedes the remembered allowance.
+            await self.planCache.clear(fingerprint: fingerprint, now: now)
         }
-        guard let remembered = await self.planCache.entry(fingerprint: fingerprint, now: now) else {
-            return (nil, nil, nil)
+        let displayPlan = plan ?? subscription.map {
+            CommandCodePlanCatalog.Plan(id: $0.planID, displayName: $0.planID, monthlyCreditsUSD: nil)
         }
-        Self.log.debug("Command Code monthly grant sized from the remembered plan")
-        return (remembered.plan, remembered.periodEnd, nil)
+        return (displayPlan, subscription?.currentPeriodEnd, subscription?.status)
     }
 
     private static func fetchPayloads(
-        cookieHeader: String,
+        credential: Credential,
         transport: any ProviderHTTPTransport,
         subscriptionGrace: Duration) async throws -> (CreditsPayload, SubscriptionPayload?, Bool)
     {
         let subscriptionTask = Task<SubscriptionPayload?, Error> {
-            try await self.fetchSubscription(cookieHeader: cookieHeader, transport: transport)
+            let data = try await self.send(path: self.subscriptionsPath, credential: credential, transport: transport)
+            return try self.parseSubscription(data: data)
         }
         let credits: CreditsPayload
         do {
             credits = try await withTaskCancellationHandler {
-                try await self.fetchCredits(cookieHeader: cookieHeader, transport: transport)
+                let data = try await self.send(path: self.creditsPath, credential: credential, transport: transport)
+                return try self.parseCredits(data: data)
             } onCancel: {
                 subscriptionTask.cancel()
             }
-        } catch {
-            subscriptionTask.cancel()
-            throw error
-        }
-
-        do {
             try Task.checkCancellation()
         } catch {
             subscriptionTask.cancel()
             throw error
         }
-        let race = BoundedTaskJoin(sourceTask: subscriptionTask)
-        switch await race.value(joinGrace: subscriptionGrace) {
+        let outcome = await BoundedTaskJoin(sourceTask: subscriptionTask).value(joinGrace: subscriptionGrace)
+        if case .failure = outcome { subscriptionTask.cancel() }
+        try Task.checkCancellation()
+        switch outcome {
         case let .value(subscription):
-            try Task.checkCancellation()
             return (credits, subscription, false)
         case .timedOut:
-            try Task.checkCancellation()
             Self.log.warning("Command Code subscription enrichment timed out")
-            return (credits, nil, true)
         case let .failure(error):
-            subscriptionTask.cancel()
-            try Task.checkCancellation()
             Self.log.warning("Command Code subscription enrichment failed: \(error.localizedDescription)")
-            return (credits, nil, true)
         }
+        return (credits, nil, true)
     }
 
     // MARK: - Endpoints
@@ -209,24 +175,6 @@ public enum CommandCodeUsageFetcher {
         let planID: String
         let status: String
         let currentPeriodEnd: Date?
-    }
-
-    private static func fetchCredits(
-        cookieHeader: String,
-        transport: any ProviderHTTPTransport) async throws -> CreditsPayload
-    {
-        let url = self.apiBase().appendingPathComponent(self.creditsPath)
-        let data = try await self.send(url: url, cookieHeader: cookieHeader, transport: transport)
-        return try self.parseCredits(data: data)
-    }
-
-    private static func fetchSubscription(
-        cookieHeader: String,
-        transport: any ProviderHTTPTransport) async throws -> SubscriptionPayload?
-    {
-        let url = self.apiBase().appendingPathComponent(self.subscriptionsPath)
-        let data = try await self.send(url: url, cookieHeader: cookieHeader, transport: transport)
-        return try self.parseSubscription(data: data)
     }
 
     static func apiBase(
@@ -251,19 +199,24 @@ public enum CommandCodeUsageFetcher {
     }
 
     private static func send(
-        url: URL,
-        cookieHeader: String,
+        path: String,
+        credential: Credential,
         transport: any ProviderHTTPTransport) async throws -> Data
     {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = self.requestTimeoutSeconds
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-        request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue(self.webOrigin, forHTTPHeaderField: "Origin")
-        request.setValue("\(self.webOrigin)/", forHTTPHeaderField: "Referer")
+        let url = self.apiBase().appendingPathComponent(credential.pathPrefix + path)
+        var request = URLRequest(url: url, timeoutInterval: self.requestTimeoutSeconds)
+        switch credential {
+        case let .cookieHeader(cookieHeader):
+            request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+            request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+            request.setValue(self.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue(self.webOrigin, forHTTPHeaderField: "Origin")
+            request.setValue("\(self.webOrigin)/", forHTTPHeaderField: "Referer")
+        case let .apiKey(apiKey):
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+        }
 
         let response: ProviderHTTPResponse
         do {
@@ -275,11 +228,11 @@ public enum CommandCodeUsageFetcher {
             throw CommandCodeUsageError.networkError(error.localizedDescription)
         }
         if response.statusCode == 401 || response.statusCode == 403 {
+            if case .apiKey = credential { throw CommandCodeUsageError.invalidAPIKey }
             throw CommandCodeUsageError.invalidCredentials
         }
         guard (200..<300).contains(response.statusCode) else {
-            let body = String(data: response.data, encoding: .utf8) ?? ""
-            Self.log.error("CommandCode \(url.path) → \(response.statusCode): \(body)")
+            Self.log.error("CommandCode \(url.path) → \(response.statusCode)")
             throw CommandCodeUsageError.apiError(response.statusCode)
         }
         return response.data
@@ -378,7 +331,6 @@ public enum CommandCodeUsageFetcher {
         }
         guard let s = value as? String else { return nil }
         let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
         return ISO8601DateParser.parse(trimmed)
     }
 }

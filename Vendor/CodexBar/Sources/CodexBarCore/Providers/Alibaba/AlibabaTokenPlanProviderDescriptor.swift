@@ -1,9 +1,5 @@
 import Foundation
 
-#if os(macOS)
-import SweetCookieKit
-#endif
-
 public enum AlibabaTokenPlanProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
     private static let credentials = ProviderCredentialAdapter(
@@ -24,22 +20,8 @@ public enum AlibabaTokenPlanProviderDescriptor {
     }
 
     static func makeDescriptor() -> ProviderDescriptor {
-        #if os(macOS)
-        let browserOrder: BrowserCookieImportOrder = [
-            .chrome,
-            .chromeBeta,
-            .brave,
-            .edge,
-            .arc,
-            .firefox,
-            .safari,
-        ]
-        #else
-        let browserOrder: BrowserCookieImportOrder? = nil
-        #endif
-
         // Provider-specific by design: The Alibaba folder co-locates the distinct Alibaba Token Plan descriptor.
-        return ProviderDescriptor(
+        ProviderDescriptor(
             id: .alibabatokenplan,
             settingsSection: .init(
                 AlibabaTokenPlanProviderSettingsKey.self,
@@ -78,7 +60,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
                     "token plan plus": "Token Plan Plus",
                 ],
                 debugLogUnavailableMessage: "Alibaba Token Plan debug log not yet implemented",
-                browserCookieOrder: browserOrder,
+                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: AlibabaTokenPlanUsageFetcher.dashboardURL.absoluteString,
                 statusPageURL: nil,
                 statusLinkURL: "https://status.aliyun.com"),
@@ -103,7 +85,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
                 pipeline: ProviderFetchPipeline(resolveStrategies: self.resolveStrategies)),
             cli: ProviderCLIConfig(
                 name: "alibaba-token-plan",
-                aliases: ["alibaba-token", "bailian-token-plan"],
+                aliases: ["alibaba-token", "bailian-token-plan", "qwen-cn", "qianwen", "qianwenai"],
                 versionDetector: nil,
                 browserSupportExemption: { sourceMode, _, settings in
                     if sourceMode == .auto || sourceMode == .cli {
@@ -127,7 +109,7 @@ public enum AlibabaTokenPlanProviderDescriptor {
             return context.settings?.alibabaTokenPlan?.cookieSource == .off
                 ? []
                 : [AlibabaTokenPlanWebFetchStrategy()]
-        case .api, .oauth:
+        case .api, .oauth, .statusline:
             return []
         }
     }
@@ -146,12 +128,6 @@ struct AlibabaTokenPlanCLIFetchStrategy: ProviderFetchStrategy {
         try await AlibabaTokenPlanCLIUsageFetcher.fetch(region: region, environment: environment)
     }) {
         self.fetchUsage = fetchUsage
-    }
-
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        // Run explicit CLI mode even when the binary is absent so the user gets an actionable error.
-        // Auto uses the same path and falls through softly when any CLI step fails.
-        true
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -203,11 +179,8 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         }
 
         #if os(macOS)
-        if let cached = Self.cachedCookieEntry(region: region),
-           !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return true
-        }
+        // Preserve migration of the former China-only cache during availability checks.
+        _ = Self.cachedCookieEntry(region: region)
         return true
         #else
         return false
@@ -240,9 +213,16 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         context.sourceMode == .auto
     }
 
-    static func resolveCookieHeader(context: ProviderFetchContext, allowCached: Bool) throws -> String {
-        try self.resolveCookieHeaders(context: context, allowCached: allowCached, region: .international)
-            .apiCookieHeader
+    private static func cookieMetadata(
+        _ headers: AlibabaTokenPlanCookieHeaders, source: String? = nil) -> [String: String]
+    {
+        var metadata = [
+            "apiCookieNames": headers.apiCookieNames.joined(separator: ","),
+            "dashboardCookieNames": headers.dashboardCookieNames.joined(separator: ","),
+            "hasSecToken": headers.hasCookie(named: "sec_token") ? "1" : "0",
+        ]
+        metadata["source"] = source
+        return metadata
     }
 
     static func resolveCookieHeaders(
@@ -259,11 +239,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
             }
             Self.log.info(
                 "Alibaba Token Plan using manual cookie header",
-                metadata: [
-                    "apiCookieNames": headers.apiCookieNames.joined(separator: ","),
-                    "dashboardCookieNames": headers.dashboardCookieNames.joined(separator: ","),
-                    "hasSecToken": headers.hasCookie(named: "sec_token") ? "1" : "0",
-                ])
+                metadata: self.cookieMetadata(headers))
             return headers
         }
 
@@ -272,11 +248,7 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         {
             Self.log.info(
                 "Alibaba Token Plan using environment cookie header",
-                metadata: [
-                    "apiCookieNames": headers.apiCookieNames.joined(separator: ","),
-                    "dashboardCookieNames": headers.dashboardCookieNames.joined(separator: ","),
-                    "hasSecToken": headers.hasCookie(named: "sec_token") ? "1" : "0",
-                ])
+                metadata: self.cookieMetadata(headers))
             return headers
         }
 
@@ -287,20 +259,15 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
         {
             Self.log.info(
                 "Alibaba Token Plan using cached browser cookie header",
-                metadata: [
-                    "source": cached.sourceLabel,
-                    "apiCookieNames": headers.apiCookieNames.joined(separator: ","),
-                    "dashboardCookieNames": headers.dashboardCookieNames.joined(separator: ","),
-                    "hasSecToken": headers.hasCookie(named: "sec_token") ? "1" : "0",
-                ])
+                metadata: self.cookieMetadata(headers, source: cached.sourceLabel))
             return headers
         }
 
         do {
-            var importLog: [String] = []
+            var importLogLines = 0
             let session = try AlibabaCodingPlanCookieImporter.importSession(
                 browserDetection: context.browserDetection,
-                logger: { importLog.append($0) })
+                logger: { _ in importLogLines += 1 })
             let rawCookieNames = session.cookies.map(\.name).filter { !$0.isEmpty }.uniquedSorted()
             guard let headers = AlibabaTokenPlanCookieHeader.headers(
                 from: session.cookies,
@@ -322,16 +289,10 @@ struct AlibabaTokenPlanWebFetchStrategy: ProviderFetchStrategy {
                 scope: region.cookieCacheScope,
                 cookieHeader: headers.cacheAlibabaTokenPlanCookieHeader(),
                 sourceLabel: session.sourceLabel)
-            Self.log.info(
-                "Alibaba Token Plan imported browser cookies",
-                metadata: [
-                    "source": session.sourceLabel,
-                    "rawCookieNames": rawCookieNames.joined(separator: ","),
-                    "apiCookieNames": headers.apiCookieNames.joined(separator: ","),
-                    "dashboardCookieNames": headers.dashboardCookieNames.joined(separator: ","),
-                    "hasSecToken": headers.hasCookie(named: "sec_token") ? "1" : "0",
-                    "importLogLines": "\(importLog.count)",
-                ])
+            var metadata = self.cookieMetadata(headers, source: session.sourceLabel)
+            metadata["rawCookieNames"] = rawCookieNames.joined(separator: ",")
+            metadata["importLogLines"] = String(importLogLines)
+            Self.log.info("Alibaba Token Plan imported browser cookies", metadata: metadata)
             return headers
         } catch {
             Self.log.warning(

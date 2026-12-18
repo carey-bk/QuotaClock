@@ -15,15 +15,6 @@ public enum MuseProviderDescriptor {
             "Muse Code login not found. Run `muse login`, then refresh CodexBar."
         })
 
-    /// Chrome needs a no-UI Safe Storage grant and Firefox needs none; Safari's store can require Full Disk Access.
-    private static var browserCookieOrder: BrowserCookieImportOrder? {
-        #if os(macOS)
-        [.chrome, .firefox]
-        #else
-        nil
-        #endif
-    }
-
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
             id: .muse,
@@ -56,7 +47,7 @@ public enum MuseProviderDescriptor {
                 cliName: "muse",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                browserCookieOrder: self.browserCookieOrder,
+                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://dev.meta.ai",
                 subscriptionDashboardURL: "https://dev.meta.ai",
                 statusPageURL: nil),
@@ -72,11 +63,11 @@ public enum MuseProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
                 noDataMessage: { "No readable Muse session token history found." },
-                menuHintLines: [.literal("Local token history · dollar costs unavailable")],
+                menuHintLines: [.estimate],
                 supportsTokenSnapshot: true,
                 showsHintInProviderDetails: true,
-                estimateDisclaimer: "Local token history · dollar costs unavailable",
-                presentation: .tokensOnly),
+                chartEstimateDisclaimer: .estimate,
+                presentation: .costWhenAvailable),
             presentation: ProviderUsagePresentation(
                 menuCard: ProviderMenuCardPresentation(supportsInlineTokenCostDashboard: true)),
             fetchPlan: ProviderFetchPlan(
@@ -117,9 +108,5 @@ struct MuseOAuthFetchStrategy: ProviderFetchStrategy {
             cookieSessionInvalidator: { cookies.rejectCookie(domain: $0, id: $1) },
             cookieResolver: { _, domain in try cookies.cookieHeader(domain: domain) })
         return self.makeResult(usage: result.usage, sourceLabel: result.sourceLabel ?? "oauth")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

@@ -10,7 +10,7 @@ struct TypeSafeResolvedSession: Sendable {
 
 final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable {
     typealias UsageLoader = @Sendable (String) async throws -> UsageSnapshot
-    typealias SessionLoader = @Sendable (BrowserDetection) throws -> [TypeSafeResolvedSession]
+    typealias SessionLoader = @Sendable (BrowserDetection) throws -> AnySequence<TypeSafeResolvedSession>
     typealias CacheObservation = CookieHeaderCache.ConditionalMutationObservation
     typealias CacheLoader = @Sendable () -> CacheObservation
     typealias CacheClearer = @Sendable (CookieHeaderCache.Entry?) -> Bool
@@ -31,11 +31,21 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
         transport: any ProviderHTTPTransport = TypeSafeWebFetchStrategy.isolatedTransport,
         usageLoader: UsageLoader? = nil,
         sessionLoader: @escaping SessionLoader = TypeSafeWebFetchStrategy.loadSessions,
-        cacheLoader: @escaping CacheLoader = { CookieHeaderCache.observeForConditionalMutation(provider: .typesafe) },
-        cacheClearer: @escaping CacheClearer = { CookieHeaderCache.clearIfCurrent(provider: .typesafe, expected: $0) },
+        cacheLoader: @escaping CacheLoader = {
+            CookieHeaderCache.observeForConditionalMutation(
+                provider: .typesafe,
+                scope: .typesafeBilling)
+        },
+        cacheClearer: @escaping CacheClearer = {
+            CookieHeaderCache.clearIfCurrent(
+                provider: .typesafe,
+                scope: .typesafeBilling,
+                expected: $0)
+        },
         cacheWriter: @escaping CacheWriter = { expected, session in
             CookieHeaderCache.storeIfObservationCurrent(
                 provider: .typesafe,
+                scope: .typesafeBilling,
                 expected: expected,
                 cookieHeader: session.cookieHeader,
                 sourceLabel: session.sourceLabel)
@@ -77,55 +87,55 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
             guard let header = CookieHeaderNormalizer.normalize(settings?.manualCookieHeader) else {
                 throw TypeSafeCredentialError.invalidCookie
             }
-            let usage = try await self.fetchUsage(cookieHeader: header)
-            try Task.checkCancellation()
-            return self.makeResult(usage: usage, sourceLabel: "web")
+            return try await self.fetchResult(cookieHeader: header)
         }
         var observation = self.cacheLoader()
         guard case .authoritative = observation else { throw TypeSafeCredentialError.cacheUnavailable }
         if let cached = observation.entry {
             do {
-                let usage = try await self.fetchUsage(cookieHeader: cached.cookieHeader)
-                try Task.checkCancellation()
-                return self.makeResult(usage: usage, sourceLabel: "web")
+                return try await self.fetchResult(cookieHeader: cached.cookieHeader)
             } catch {
                 try Task.checkCancellation()
-                guard Self.isAuthenticationFailure(error) else { throw error }
-                guard cached.authenticationFailurePolicy != .stopFallback else { throw error }
+                guard Self.isAuthenticationFailure(error),
+                      cached.authenticationFailurePolicy != .stopFallback else { throw error }
                 // A late refresh must not erase credentials published by another refresh.
                 if self.cacheClearer(cached) { observation = observation.afterOwnedClear() }
             }
         }
         try Task.checkCancellation()
         let sessions = try self.sessionLoader(context.browserDetection)
-        guard !sessions.isEmpty else { throw TypeSafeCredentialError.missingCookie }
-        return try await ProviderCandidateRetryRunner.run(
-            sessions,
-            shouldRetry: Self.isAuthenticationFailure,
-            attempt: { session in
-                try Task.checkCancellation()
-                let usage = try await self.fetchUsage(cookieHeader: session.cookieHeader)
-                try Task.checkCancellation()
-                self.cacheWriter(observation, session)
-                return self.makeResult(usage: usage, sourceLabel: "web")
-            })
+        do {
+            return try await ProviderCandidateRetryRunner.run(
+                sessions,
+                shouldRetry: Self.isAuthenticationFailure,
+                attempt: { session in
+                    try Task.checkCancellation()
+                    let result = try await self.fetchResult(cookieHeader: session.cookieHeader)
+                    self.cacheWriter(observation, session)
+                    return result
+                })
+        } catch ProviderCandidateRetryRunnerError.noCandidates {
+            throw TypeSafeCredentialError.missingCookie
+        }
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 
     private static func isAuthenticationFailure(_ error: Error) -> Bool {
         (error as? ProviderFetchClassifiedError)?.kind == .authenticationExpired
     }
 
-    private func fetchUsage(cookieHeader: String) async throws -> UsageSnapshot {
-        if let usageLoader = self.usageLoader { return try await usageLoader(cookieHeader) }
-        let runtime = try self.loadedRuntime()
-        return try await runtime.fetchUsage(cookieResolver: { provider, domain in
-            guard provider == .typesafe, domain == "typesafe.ai" else {
-                throw TypeSafeCredentialError.invalidCookie
-            }
-            return cookieHeader
-        })
+    private func fetchResult(cookieHeader: String) async throws -> ProviderFetchResult {
+        let usage: UsageSnapshot = if let usageLoader = self.usageLoader {
+            try await usageLoader(cookieHeader)
+        } else {
+            try await self.loadedRuntime().fetchUsage(cookieResolver: { provider, domain in
+                guard provider == .typesafe, domain == "typesafe.ai" else {
+                    throw TypeSafeCredentialError.invalidCookie
+                }
+                return cookieHeader
+            })
+        }
+        try Task.checkCancellation()
+        return self.makeResult(usage: usage, sourceLabel: "web")
     }
 
     private func loadedRuntime() throws -> ProviderPluginRuntime {
@@ -141,16 +151,17 @@ final class TypeSafeWebFetchStrategy: ProviderFetchStrategy, @unchecked Sendable
         return runtime
     }
 
-    private static func loadSessions(browserDetection: BrowserDetection) throws -> [TypeSafeResolvedSession] {
+    private static func loadSessions(browserDetection: BrowserDetection) throws
+    -> AnySequence<TypeSafeResolvedSession> {
         #if os(macOS)
-        try TypeSafeCookieImporter.importSessions(browserDetection: browserDetection)
+        try TypeSafeCookieImporter.sessionCandidates(browserDetection: browserDetection)
         #else
         throw TypeSafeCredentialError.missingCookie
         #endif
     }
 }
 
-/// Flattened imported cookies are scoped to the original billing path, including on the same host.
+/// Flattened imported cookies are scoped to the `/api/billing/overview` route, including on the same host.
 final class TypeSafeRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _: URLSession,
@@ -172,7 +183,8 @@ enum TypeSafeCredentialError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingCookie:
-            "No TypeSafe session cookies found. Sign in at console.typesafe.ai/settings/billing or paste a Cookie header."
+            "No TypeSafe session cookies found. Sign in at console.typesafe.ai/billing "
+                + "or paste a Cookie header."
         case .invalidCookie:
             "TypeSafe needs a nonempty Cookie header from the billing page."
         case .disabled:
@@ -181,4 +193,11 @@ enum TypeSafeCredentialError: LocalizedError, Equatable {
             "TypeSafe's saved session is temporarily unavailable. Unlock the Keychain and retry."
         }
     }
+}
+
+extension CookieHeaderCache.Scope {
+    /// TypeSafe cached headers are flattened and keep no cookie-path provenance. The `/api/billing/overview`
+    /// destination owns this dedicated key so headers cached for older billing routes stay unused.
+    public static let typesafeBilling = CookieHeaderCache.Scope
+        .providerVariant("typesafe.billing./api/billing/overview")
 }

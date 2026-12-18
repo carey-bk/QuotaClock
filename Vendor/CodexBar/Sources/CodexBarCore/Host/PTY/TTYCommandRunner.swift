@@ -49,12 +49,7 @@ private enum TTYCommandRunnerActiveProcessRegistry {
         func updateProcessGroup(pid: pid_t, processGroup: pid_t?) {
             guard pid > 0 else { return }
             self.condition.lock()
-            guard var existing = self.processes[pid] else {
-                self.condition.unlock()
-                return
-            }
-            existing.processGroup = processGroup
-            self.processes[pid] = existing
+            self.processes[pid]?.processGroup = processGroup
             self.condition.unlock()
         }
 
@@ -83,27 +78,8 @@ private enum TTYCommandRunnerActiveProcessRegistry {
             return drained
         }
 
-        func reset() {
-            self.condition.lock()
-            self.processes.removeAll()
-            self.isShuttingDown = false
-            self.launchesInProgress = 0
-            self.condition.broadcast()
-            self.condition.unlock()
-        }
-
         func count() -> Int {
-            self.condition.lock()
-            let count = self.processes.count
-            self.condition.unlock()
-            return count
-        }
-
-        func testTrackProcess(pid: pid_t, binary: String, processGroup: pid_t?) {
-            guard pid > 0 else { return }
-            self.condition.lock()
-            self.processes[pid] = ProcessInfo(binary: binary, processGroup: processGroup)
-            self.condition.unlock()
+            self.condition.withLock { self.processes.count }
         }
     }
 
@@ -116,13 +92,6 @@ private enum TTYCommandRunnerActiveProcessRegistry {
 
     static func withIsolatedStateForTesting<T>(_ operation: () throws -> T) rethrows -> T {
         try self.$stateOverrideForTesting.withValue(State(), operation: operation)
-    }
-
-    static func makeDrainOperationForTesting(onFenceSet: (@Sendable () -> Void)? = nil)
-        -> @Sendable () -> [(pid: pid_t, binary: String, processGroup: pid_t?)]
-    {
-        let state = self.current
-        return { state.drainForShutdown(onFenceSet: onFenceSet) }
     }
 }
 
@@ -204,14 +173,7 @@ enum TTYProcessTreeTerminator {
         guard pid > 0 else { return nil }
 
         #if canImport(Darwin)
-        var info = proc_bsdinfo()
-        let size = proc_pidinfo(
-            pid,
-            PROC_PIDTBSDINFO,
-            0,
-            &info,
-            Int32(MemoryLayout<proc_bsdinfo>.stride))
-        guard size == Int32(MemoryLayout<proc_bsdinfo>.stride) else { return nil }
+        guard let info = DarwinProcessEnumerator.processInfo(pid: pid) else { return nil }
         let startToken = UInt64(info.pbi_start_tvsec) * 1_000_000 + UInt64(info.pbi_start_tvusec)
         return ProcessIdentity(pid: pid, startToken: startToken)
         #else
@@ -258,12 +220,6 @@ private enum TTYCommandRunnerTestingOverrides {
     @TaskLocal static var outputLimitBytes: Int?
 }
 
-enum TTYCommandRunnerDrainReadResult {
-    case data(Data)
-    case wouldBlock
-    case closed
-}
-
 /// Executes an interactive CLI inside a pseudo-terminal and returns all captured text.
 /// Keeps it minimal so we can reuse for Codex and Claude without tmux.
 public struct TTYCommandRunner {
@@ -273,6 +229,8 @@ public struct TTYCommandRunner {
     @TaskLocal static var allocatePTY: @Sendable (inout Int32, inout Int32, inout winsize) -> Int32 = {
         openpty(&$0, &$1, nil, nil, &$2)
     }
+
+    @TaskLocal static var beforeInitialReadForTesting: (@Sendable (SpawnedProcessGroup) throws -> Void)?
 
     public struct Result: Sendable {
         public enum Completion: Sendable, Equatable {
@@ -287,16 +245,16 @@ public struct TTYCommandRunner {
     }
 
     public struct Options: Sendable {
-        public var rows: UInt16 = 50
-        public var cols: UInt16 = 160
-        public var timeout: TimeInterval = 20.0
+        public var rows: UInt16
+        public var cols: UInt16
+        public var timeout: TimeInterval
         /// Stop early once output has been idle for this long (only for non-Codex flows).
         /// Useful for interactive TUIs that render once and then wait for input indefinitely.
         public var idleTimeout: TimeInterval?
         public var workingDirectory: URL?
-        public var extraArgs: [String] = []
+        public var extraArgs: [String]
         @ProcessEnvironment public var baseEnvironment: [String: String]?
-        public var initialDelay: TimeInterval = 0.4
+        public var initialDelay: TimeInterval
         public var sendEnterEvery: TimeInterval?
         public var sendOnSubstrings: [String: String]
         public var stopOnURL: Bool
@@ -374,30 +332,22 @@ public struct TTYCommandRunner {
             hostProcessGroup: getpgrp(),
             groupResolver: { getpgid($0) })
 
-        for target in resolvedTargets where target.pid > 0 {
-            TTYProcessTreeTerminator.terminateProcessTree(
-                rootPID: target.pid,
-                processGroup: target.processGroup,
-                signal: SIGTERM)
-        }
-
-        for target in resolvedTargets where target.pid > 0 {
-            TTYProcessTreeTerminator.terminateProcessTree(
-                rootPID: target.pid,
-                processGroup: target.processGroup,
-                signal: SIGKILL)
+        for signal in [SIGTERM, SIGKILL] {
+            for target in resolvedTargets where target.pid > 0 {
+                TTYProcessTreeTerminator.terminateProcessTree(
+                    rootPID: target.pid,
+                    processGroup: target.processGroup,
+                    signal: signal)
+            }
         }
     }
 
-    private static func resolveShutdownTargets(
+    static func resolveShutdownTargets(
         _ targets: [(pid: pid_t, binary: String, processGroup: pid_t?)],
         hostProcessGroup: pid_t,
         groupResolver: (pid_t) -> pid_t) -> [(pid: pid_t, binary: String, processGroup: pid_t?)]
     {
-        var resolvedTargets: [(pid: pid_t, binary: String, processGroup: pid_t?)] = []
-        resolvedTargets.reserveCapacity(targets.count)
-
-        for target in targets {
+        targets.map { target in
             var resolvedGroup = target.processGroup
             if resolvedGroup == nil {
                 let pgid = groupResolver(target.pid)
@@ -408,12 +358,15 @@ public struct TTYCommandRunner {
                 resolvedGroup = nil
             }
 
-            resolvedTargets.append((pid: target.pid, binary: target.binary, processGroup: resolvedGroup))
+            return (pid: target.pid, binary: target.binary, processGroup: resolvedGroup)
         }
-        return resolvedTargets
     }
 
-    typealias DrainReadResult = TTYCommandRunnerDrainReadResult
+    enum DrainReadResult {
+        case data(Data)
+        case wouldBlock
+        case closed
+    }
 
     @discardableResult
     static func drainRemainingOutput(
@@ -438,8 +391,12 @@ public struct TTYCommandRunner {
         }
     }
 
-    static func locateBundledHelper(_ name: String) -> String? {
-        if let override = ProcessInfo.processInfo.environment["CODEXBAR_HELPER_\(name.uppercased())"],
+    static func locateBundledHelper(
+        _ name: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
+    {
+        let key = "CODEXBAR_HELPER_\(name.uppercased())"
+        if let override = environment[key] ?? ProcessInfo.processInfo.environment[key],
            FileManager.default.isExecutableFile(atPath: override)
         {
             return override
@@ -536,7 +493,7 @@ public struct TTYCommandRunner {
         let executable: String
         let arguments: [String]
         if let watchdogName = ttyLaunch?.bundledWatchdogHelperName,
-           let watchdog = Self.locateBundledHelper(watchdogName)
+           let watchdog = Self.locateBundledHelper(watchdogName, environment: baseEnv)
         {
             executable = watchdog
             arguments = ["--", resolved] + options.extraArgs
@@ -612,7 +569,6 @@ public struct TTYCommandRunner {
                 workingDirectory: workingDirectory,
                 fileDescriptors: (primary: primaryFD, secondary: secondaryFD))
             launchedProcess = process
-            try? secondaryHandle.close()
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -633,8 +589,7 @@ public struct TTYCommandRunner {
         Self.log.debug("PTY launched", metadata: ["binary": binaryName])
 
         func send(_ text: String) throws {
-            guard let data = text.data(using: .utf8) else { return }
-            try writeAllToPrimary(data)
+            try writeAllToPrimary(Data(text.utf8))
         }
 
         let deadline = Date().addingTimeInterval(options.timeout)
@@ -690,26 +645,16 @@ public struct TTYCommandRunner {
             return Self.drainReadResult(for: result.data, terminalRead: result.terminalRead, errno: result.errno)
         }
 
-        func firstLink(in data: Data) -> String? {
-            guard let s = String(data: data, encoding: .utf8) else { return nil }
-            let pattern = #"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+"#
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-            let range = NSRange(s.startIndex..<s.endIndex, in: s)
-            guard let match = regex.firstMatch(in: s, range: range), let r = Range(match.range, in: s) else {
-                return nil
-            }
-            var url = String(s[r])
-            while let last = url.unicodeScalars.last,
-                  CharacterSet(charactersIn: ".,;:)]}>\"'").contains(last)
-            {
-                url.unicodeScalars.removeLast()
-            }
-            return url
+        let cursorQuery = Data([0x1B, 0x5B, 0x36, 0x6E])
+        var nextCursorCheckAt = Date(timeIntervalSince1970: 0)
+        func respondToCursorQuery(in scanData: Data) {
+            guard Date() >= nextCursorCheckAt, scanData.range(of: cursorQuery) != nil else { return }
+            try? send("\u{1b}[1;1R")
+            nextCursorCheckAt = Date().addingTimeInterval(1.0)
         }
 
-        let cursorQuery = Data([0x1B, 0x5B, 0x36, 0x6E])
-
         usleep(UInt32(options.initialDelay * 1_000_000))
+        try Self.beforeInitialReadForTesting?(process)
         try checkCancellation()
 
         // Generic path for non-Codex (e.g. Claude /login)
@@ -732,7 +677,6 @@ public struct TTYCommandRunner {
                 [cursorQuery.count]
             let maxNeedle = needleLengths.max() ?? cursorQuery.count
             var scanBuffer = StreamScanBuffer(maxNeedle: maxNeedle)
-            var nextCursorCheckAt = Date(timeIntervalSince1970: 0)
             var lastEnter = Date()
             var stoppedEarly = false
             var urlSeen = false
@@ -741,7 +685,7 @@ public struct TTYCommandRunner {
             var lastOutputAt = Date()
             var terminatedForIdle = false
 
-            func processNonCodexChunk(_ newData: Data, allowSends: Bool, allowStop: Bool) -> Bool {
+            func processNonCodexChunk(_ newData: Data, interactive: Bool) -> Bool {
                 guard !newData.isEmpty else { return false }
 
                 lastOutputAt = Date()
@@ -753,25 +697,16 @@ public struct TTYCommandRunner {
                 }
 
                 let scanData = scanBuffer.append(newData)
-                if Date() >= nextCursorCheckAt,
-                   scanData.range(of: cursorQuery) != nil
-                {
-                    try? send("\u{1b}[1;1R")
-                    nextCursorCheckAt = Date().addingTimeInterval(1.0)
-                }
+                respondToCursorQuery(in: scanData)
 
-                if allowSends, !sendNeedles.isEmpty {
+                if interactive, !sendNeedles.isEmpty {
                     let recentTextCollapsed = recentText.replacingOccurrences(of: "\r", with: "")
                     for item in sendNeedles where !triggeredSends.contains(item.needle) {
                         let matched = scanData.range(of: item.needle) != nil ||
                             recentText.contains(item.needleString) ||
                             recentTextCollapsed.contains(item.needleString)
                         if matched {
-                            if let keysString = String(data: item.keys, encoding: .utf8) {
-                                try? send(keysString)
-                            } else {
-                                try? writeAllToPrimary(item.keys)
-                            }
+                            try? writeAllToPrimary(item.keys)
                             triggeredSends.insert(item.needle)
                         }
                     }
@@ -782,28 +717,19 @@ public struct TTYCommandRunner {
                         urlSeen = true
                         onURLDetected?()
                     }
-                    if allowStop, options.stopOnURL {
+                    if interactive, options.stopOnURL {
                         return true
                     }
                 }
 
-                if allowStop, !stopNeedles.isEmpty, stopNeedles.contains(where: { scanData.range(of: $0) != nil }) {
-                    return true
-                }
-
-                return false
+                return interactive && stopNeedles.contains { scanData.range(of: $0) != nil }
             }
 
             while Date() < deadline {
                 try checkCancellation()
-                let newData: Data = switch readDrainChunk() {
-                case let .data(data):
-                    data
-                case .wouldBlock, .closed:
-                    Data()
-                }
+                let newData = readChunk()
                 try checkOutputLimit()
-                if processNonCodexChunk(newData, allowSends: true, allowStop: true) {
+                if processNonCodexChunk(newData, interactive: true) {
                     stoppedEarly = true
                     break
                 }
@@ -829,13 +755,8 @@ public struct TTYCommandRunner {
 
             let exitedBeforeDeadline = !stoppedEarly
                 && process.exitObservationDate.map { $0 <= deadline } == true
-            let exitStatusBeforeDrain: Int32?
-            if exitedBeforeDeadline {
-                exitStatusBeforeDrain = process.terminateSynchronously()
-                didTerminateSynchronously = true
-            } else {
-                exitStatusBeforeDrain = nil
-            }
+            let exitStatusBeforeDrain = exitedBeforeDeadline ? process.terminateSynchronously() : nil
+            didTerminateSynchronously = exitedBeforeDeadline
 
             func drainNonCodexOutput(for duration: TimeInterval) throws -> Bool {
                 let drainFor = max(0, duration)
@@ -843,7 +764,7 @@ public struct TTYCommandRunner {
                 let closed = Self.drainRemainingOutput(
                     until: Date().addingTimeInterval(drainFor),
                     readChunk: readDrainChunk,
-                    processChunk: { _ = processNonCodexChunk($0, allowSends: false, allowStop: false) },
+                    processChunk: { _ = processNonCodexChunk($0, interactive: false) },
                     shouldContinue: { !options.cancellationCheck() })
                 try checkCancellation()
                 return closed
@@ -860,19 +781,15 @@ public struct TTYCommandRunner {
                         let newData = readChunk()
                         try checkOutputLimit()
                         let scanData = scanBuffer.append(newData)
-                        if Date() >= nextCursorCheckAt,
-                           !scanData.isEmpty,
-                           scanData.range(of: cursorQuery) != nil
-                        {
-                            try? send("\u{1b}[1;1R")
-                            nextCursorCheckAt = Date().addingTimeInterval(1.0)
-                        }
+                        respondToCursorQuery(in: scanData)
                         usleep(50000)
                     }
                 }
             } else if exitedBeforeDeadline {
-                // Exit observation, reaping, and PTY delivery are separate kernel events. Reaping alone is not
-                // enough: do not classify an empty result until the master has also drained through EOF/EIO.
+                // Darwin can discard unread output when the last slave closes. Harvest it before closing
+                // our copy, then drain through EOF/EIO before classifying an empty result.
+                _ = processNonCodexChunk(readChunk(), interactive: false)
+                try? secondaryHandle.close()
                 guard try drainNonCodexOutput(for: Self.postExitDrainTimeout) else {
                     Self.log.warning("PTY did not close after process exit", metadata: ["binary": binaryName])
                     throw Error.timedOut
@@ -912,8 +829,7 @@ public struct TTYCommandRunner {
         }
 
         // Codex-specific behavior (/status and update handling)
-        let delayInitialSend = isCodexStatus
-        if !delayInitialSend {
+        if !isCodexStatus {
             try send(script)
             try send("\r")
             usleep(150_000)
@@ -922,105 +838,75 @@ public struct TTYCommandRunner {
         }
 
         var skippedCodexUpdate = false
-        var sentScript = !delayInitialSend
-        var updateSkipAttempts = 0
         var lastEnter = Date(timeIntervalSince1970: 0)
-        var scriptSentAt: Date? = sentScript ? Date() : nil
+        var scriptSentAt: Date? = isCodexStatus ? nil : Date()
         var resendStatusRetries = 0
         var enterRetries = 0
         var sawCodexStatus = false
-        var sawCodexUpdatePrompt = false
         var statusScanBuffer = StreamScanBuffer(maxNeedle: max(cursorQuery.count, CodexStatusMarkers.longestStatus))
         var updateScanBuffer = StreamScanBuffer(maxNeedle: CodexStatusMarkers.longestUpdatePrompt)
-        var nextCursorCheckAt = Date(timeIntervalSince1970: 0)
+
+        func resetStatusOutput() {
+            buffer.removeAll()
+            statusScanBuffer.reset()
+            updateScanBuffer.reset()
+            sawCodexStatus = false
+        }
 
         while Date() < deadline {
             try checkCancellation()
             let newData = readChunk()
             try checkOutputLimit()
             let scanData = statusScanBuffer.append(newData)
-            if Date() >= nextCursorCheckAt,
-               !scanData.isEmpty,
-               scanData.range(of: cursorQuery) != nil
-            {
-                try? send("\u{1b}[1;1R")
-                nextCursorCheckAt = Date().addingTimeInterval(1.0)
-            }
+            respondToCursorQuery(in: scanData)
             if !scanData.isEmpty, !sawCodexStatus {
-                if CodexStatusMarkers.status.contains(where: { scanData.range(of: $0) != nil }) {
-                    sawCodexStatus = true
-                }
+                sawCodexStatus = CodexStatusMarkers.status.contains { scanData.range(of: $0) != nil }
             }
 
-            if !skippedCodexUpdate, !sawCodexUpdatePrompt, !newData.isEmpty {
-                let lowerData = StreamScanBuffer.lowercasedASCII(newData)
-                let lowerScan = updateScanBuffer.append(lowerData)
-                if !sawCodexUpdatePrompt {
-                    if CodexStatusMarkers.updatePrompt.contains(where: { lowerScan.range(of: $0) != nil }) {
-                        sawCodexUpdatePrompt = true
-                    }
+            if !skippedCodexUpdate, !newData.isEmpty {
+                let lowerScan = updateScanBuffer.append(StreamScanBuffer.lowercasedASCII(newData))
+                skippedCodexUpdate = CodexStatusMarkers.updatePrompt.contains { lowerScan.range(of: $0) != nil }
+                if skippedCodexUpdate {
+                    // Prompt shows options: 1) Update now, 2) Skip, 3) Skip until next version.
+                    // Users report one Down + Enter is enough; follow with an extra Enter for safety, then re-run
+                    // /status.
+                    try? send("\u{1b}[B") // highlight option 2 (Skip)
+                    usleep(120_000)
+                    try? send("\r")
+                    usleep(150_000)
+                    try? send("\r") // if still focused on prompt, confirm again
+                    try? send("/status")
+                    try? send("\r")
+                    scriptSentAt = nil // re-send /status after dismissing
+                    resetStatusOutput()
+                    usleep(300_000)
                 }
             }
-
-            if !skippedCodexUpdate, sawCodexUpdatePrompt {
-                // Prompt shows options: 1) Update now, 2) Skip, 3) Skip until next version.
-                // Users report one Down + Enter is enough; follow with an extra Enter for safety, then re-run
-                // /status.
-                try? send("\u{1b}[B") // highlight option 2 (Skip)
-                usleep(120_000)
-                try? send("\r")
-                usleep(150_000)
-                try? send("\r") // if still focused on prompt, confirm again
-                try? send("/status")
-                try? send("\r")
-                updateSkipAttempts += 1
-                if updateSkipAttempts >= 1 {
-                    skippedCodexUpdate = true
-                    sentScript = false // re-send /status after dismissing
-                    scriptSentAt = nil
-                    buffer.removeAll()
-                    statusScanBuffer.reset()
-                    updateScanBuffer.reset()
-                    sawCodexStatus = false
-                }
-                usleep(300_000)
-            }
-            if !sentScript, !sawCodexUpdatePrompt || skippedCodexUpdate {
+            guard let sentAt = scriptSentAt else {
                 try? send(script)
                 try? send("\r")
-                sentScript = true
                 scriptSentAt = Date()
                 lastEnter = Date()
                 usleep(200_000)
                 continue
             }
-            if sentScript, !sawCodexStatus {
-                if Date().timeIntervalSince(lastEnter) >= 1.2, enterRetries < 6 {
-                    try? send("\r")
-                    enterRetries += 1
-                    lastEnter = Date()
-                    usleep(120_000)
-                    continue
-                }
-                if let sentAt = scriptSentAt,
-                   Date().timeIntervalSince(sentAt) >= 3.0,
-                   resendStatusRetries < 2
-                {
-                    try? send("/status")
-                    try? send("\r")
-                    resendStatusRetries += 1
-                    buffer.removeAll()
-                    statusScanBuffer.reset()
-                    updateScanBuffer.reset()
-                    sawCodexStatus = false
-                    scriptSentAt = Date()
-                    lastEnter = Date()
-                    usleep(220_000)
-                    continue
-                }
+            if sawCodexStatus { break }
+            if Date().timeIntervalSince(lastEnter) >= 1.2, enterRetries < 6 {
+                try? send("\r")
+                enterRetries += 1
+                lastEnter = Date()
+                usleep(120_000)
+                continue
             }
-            if sawCodexStatus {
-                break
+            if Date().timeIntervalSince(sentAt) >= 3.0, resendStatusRetries < 2 {
+                try? send("/status")
+                try? send("\r")
+                resendStatusRetries += 1
+                resetStatusOutput()
+                scriptSentAt = Date()
+                lastEnter = Date()
+                usleep(220_000)
+                continue
             }
             usleep(120_000)
         }
@@ -1032,13 +918,7 @@ public struct TTYCommandRunner {
                 let newData = readChunk()
                 try checkOutputLimit()
                 let scanData = statusScanBuffer.append(newData)
-                if Date() >= nextCursorCheckAt,
-                   !scanData.isEmpty,
-                   scanData.range(of: cursorQuery) != nil
-                {
-                    try? send("\u{1b}[1;1R")
-                    nextCursorCheckAt = Date().addingTimeInterval(1.0)
-                }
+                respondToCursorQuery(in: scanData)
                 usleep(100_000)
             }
         }
@@ -1067,19 +947,9 @@ extension TTYCommandRunner {
             return .data(data)
         }
 
-        if terminalRead == 0 {
-            return .closed
+        if terminalRead < 0, err == EAGAIN || err == EWOULDBLOCK || err == EINTR {
+            return .wouldBlock
         }
-
-        if terminalRead < 0 {
-            if err == EAGAIN || err == EWOULDBLOCK || err == EINTR {
-                return .wouldBlock
-            }
-            if err == EIO {
-                return .closed
-            }
-        }
-
         return .closed
     }
 
@@ -1226,32 +1096,8 @@ extension TTYCommandRunner {
         TTYCommandRunnerActiveProcessRegistry.current.unregister(pid: pid)
     }
 
-    static func _test_resetTrackedProcesses() {
-        TTYCommandRunnerActiveProcessRegistry.current.reset()
-    }
-
-    static func _test_trackProcess(pid: pid_t, binary: String, processGroup: pid_t?) {
-        TTYCommandRunnerActiveProcessRegistry.current.testTrackProcess(
-            pid: pid,
-            binary: binary,
-            processGroup: processGroup)
-    }
-
-    @discardableResult
-    static func _test_registerTrackedProcess(pid: pid_t, binary: String) -> Bool {
-        TTYCommandRunnerActiveProcessRegistry.current.register(pid: pid, binary: binary)
-    }
-
     static func _test_trackedProcessCount() -> Int {
         TTYCommandRunnerActiveProcessRegistry.current.count()
-    }
-
-    static func _test_beginTrackedProcessLaunch() -> Bool {
-        TTYCommandRunnerActiveProcessRegistry.current.beginLaunch()
-    }
-
-    static func _test_endTrackedProcessLaunch() {
-        TTYCommandRunnerActiveProcessRegistry.current.endLaunch()
     }
 
     static func _test_drainTrackedProcessesForShutdown(
@@ -1265,14 +1111,7 @@ extension TTYCommandRunner {
         onFenceSet: (@Sendable () -> Void)? = nil)
         -> @Sendable () -> [(pid: pid_t, binary: String, processGroup: pid_t?)]
     {
-        TTYCommandRunnerActiveProcessRegistry.makeDrainOperationForTesting(onFenceSet: onFenceSet)
-    }
-
-    static func _test_resolveShutdownTargets(
-        _ targets: [(pid: pid_t, binary: String, processGroup: pid_t?)],
-        hostProcessGroup: pid_t,
-        groupResolver: (pid_t) -> pid_t) -> [(pid: pid_t, binary: String, processGroup: pid_t?)]
-    {
-        self.resolveShutdownTargets(targets, hostProcessGroup: hostProcessGroup, groupResolver: groupResolver)
+        let state = TTYCommandRunnerActiveProcessRegistry.current
+        return { state.drainForShutdown(onFenceSet: onFenceSet) }
     }
 }

@@ -3,12 +3,24 @@ import Foundation
 /// A read-only adapter for the existing report builders and progress semantics. Its scanner-shaped
 /// storage is private: omitted parser state must never be handed back to scanner persistence.
 struct CostUsageStoreReadView: Sendable {
+    enum HistoryCoverage {
+        case unavailable
+        case settledMissingParent
+        case established
+    }
+
     private let cache: CostUsageCache
     private let purpose: CostUsageStoreReadPurpose
+    private let source: OpenCodeLocalHistoryAdapter.StoredSummary?
 
-    init(cache: CostUsageCache, purpose: CostUsageStoreReadPurpose) {
+    init(
+        cache: CostUsageCache,
+        purpose: CostUsageStoreReadPurpose,
+        source: OpenCodeLocalHistoryAdapter.StoredSummary? = nil)
+    {
         self.cache = cache
         self.purpose = purpose
+        self.source = source
     }
 
     var roots: [String: Int64]? {
@@ -40,63 +52,87 @@ struct CostUsageStoreReadView: Sendable {
     }
 
     var hasPendingScan: Bool {
-        self.cache.codexScanCatchUpPending == true || self.cache.files.values.contains(where: \.hasPendingCodexScanWork)
+        self.source?.hasPendingWork == true || self.cache.codexScanCatchUpPending == true
+            || self.cache.files.values.contains(where: \.hasPendingCodexScanWork)
+    }
+
+    var hasHistory: Bool {
+        !self.cache.days.isEmpty || self.source?.hasRows == true
     }
 
     func scoped(to roots: [URL]) -> Self {
-        Self(cache: CostUsageScanner.codexCache(self.cache, scopedTo: roots), purpose: self.purpose)
+        let source = self.source?.scope.roots == roots.map(\.standardizedFileURL.path).sorted() ? self.source : nil
+        return Self(
+            cache: CostUsageScanner.codexCache(self.cache, scopedTo: roots),
+            purpose: self.purpose,
+            source: source)
     }
 
     func windowExpandsCache(_ range: CostUsageScanner.CostUsageDayRange) -> Bool {
         CostUsageScanner.requestedWindowExpandsCache(range: range, cache: self.cache)
     }
 
+    func sourceHistoryCovers(_ range: CostUsageScanner.CostUsageDayRange) -> Bool {
+        self.source?.covers(range) != false
+    }
+
     func historyCoverageIsEstablished(
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> Bool
     {
-        guard self.lastScanUnixMs > 0,
+        self.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) == .established
+    }
+
+    func historyCoverage(
+        range: CostUsageScanner.CostUsageDayRange,
+        rootsFingerprint: [String: Int64]) -> HistoryCoverage
+    {
+        guard self.sourceHistoryCovers(range),
+              self.lastScanUnixMs > 0,
               self.timeZoneIdentifier == range.calendar.timeZone.identifier,
               self.roots == rootsFingerprint,
               !self.windowExpandsCache(range)
-        else { return false }
+        else { return .unavailable }
 
         let roots = rootsFingerprint.keys.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let scoped = self.scoped(to: roots)
-        // Exhausted parent discovery settles scheduling, not accounting. Only disjoint,
-        // fully parsed windows can be published while the missing baseline is retained.
-        guard scoped.cache.files.values.allSatisfy({ usage in
-            !CostUsageScanner.isUnresolvedMissingParentFork(usage)
-                || (usage.codexScanComplete == true && usage.hasCurrentCodexParser
-                    && !usage.touchesCodexScanWindow(
-                        sinceKey: range.sinceKey, untilKey: range.untilKey, calendar: range.calendar))
-        }) else { return false }
-        guard scoped.hasPendingScan else { return true }
+        var hasSettledMissingParent = false
+        for usage in scoped.cache.files.values where CostUsageScanner.isUnresolvedMissingParentFork(usage) {
+            guard usage.codexScanComplete == true, usage.hasCurrentCodexParser else { return .unavailable }
+            guard usage.touchesCodexScanWindow(
+                sinceKey: range.sinceKey, untilKey: range.untilKey, calendar: range.calendar)
+            else { continue }
+            guard usage.forkBaselineDependencyKey != nil else { return .unavailable }
+            hasSettledMissingParent = true
+        }
+        let hasPendingScan = scoped.hasPendingScan
+        if !hasPendingScan, !hasSettledMissingParent { return .established }
 
         if let discovery = scoped.cache.codexSessionDiscovery,
            !discovery.isComplete, !discovery.pendingSessionIds.isEmpty || discovery.headScan != nil
         {
-            return false
+            return .unavailable
         }
+        // Once discovery finishes and no other work can reach this window, the other reads support a lower bound.
+        let provenCoverage: HistoryCoverage = hasSettledMissingParent ? .settledMissingParent : .established
+        if !hasPendingScan { return provenCoverage }
 
         // Omitted day maps and unfinished or unowned work cannot prove absence from this window.
         guard scoped.purpose != .status,
               scoped.cache.files.values.allSatisfy({ usage in
                   usage.codexScanComplete == true && usage.codexCostCacheComplete == true
                       && usage.hasCurrentCodexParser && !usage.hasPendingCodexForkRetry
-              })
-        else { return false }
-
-        guard let lookback = self.cache.codexActiveLookbackState,
+              }),
+              let lookback = self.cache.codexActiveLookbackState,
               lookback.scanSinceKey <= range.scanSinceKey
-        else { return false }
+        else { return .unavailable }
         let rootPaths = Set(roots.map(Self.resolvedCodexPath))
         guard Set(lookback.rootPaths) == rootPaths,
               Set(lookback.completedRootPaths) == rootPaths,
               lookback.legacyRecursivePendingRootPaths.isEmpty,
               Set(lookback.completedCurrentWindowRootPaths ?? []) == rootPaths,
               Set(lookback.completedCurrentWindowFlatRootPaths ?? []) == rootPaths
-        else { return false }
+        else { return .unavailable }
 
         var filesByResolvedPath: [String: CostUsageFileUsage] = [:]
         for (path, usage) in scoped.cache.files {
@@ -104,14 +140,14 @@ struct CostUsageStoreReadView: Sendable {
         }
         for path in lookback.pendingFilePaths {
             let resolvedPath = Self.resolvedCodexPath(URL(fileURLWithPath: path, isDirectory: false))
-            guard let usage = filesByResolvedPath[resolvedPath] else { return false }
+            guard let usage = filesByResolvedPath[resolvedPath] else { return .unavailable }
             if lookback.cacheWideMigrationQueueActive == true,
                usage.touchesCodexScanWindow(
                    sinceKey: range.scanSinceKey,
                    untilKey: range.scanUntilKey,
                    calendar: range.calendar)
             {
-                return false
+                return .unavailable
             }
             let fileURL = URL(fileURLWithPath: resolvedPath, isDirectory: false)
             guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
@@ -121,18 +157,18 @@ struct CostUsageStoreReadView: Sendable {
                 || usage.mtimeUnixMs != metadata.mtimeUnixMs
                 || usage.codexScanFileId != metadata.fileId
             {
-                return false
+                return .unavailable
             }
         }
 
-        return true
+        return provenCoverage
     }
 
     func previousReport(
         range: CostUsageScanner.CostUsageDayRange,
         rootsFingerprint: [String: Int64]) -> CostUsageCodexPreviousReport?
     {
-        guard !self.historyCoverageIsEstablished(range: range, rootsFingerprint: rootsFingerprint) else {
+        guard self.historyCoverage(range: range, rootsFingerprint: rootsFingerprint) == .unavailable else {
             return nil
         }
         return CostUsageScanner.codexPreviousReport(
@@ -147,7 +183,20 @@ struct CostUsageStoreReadView: Sendable {
     }
 
     func dailyReport(range: CostUsageScanner.CostUsageDayRange, cacheRoot: URL?) -> CostUsageDailyReport {
-        CostUsageScanner.buildCodexReportFromCache(cache: self.cache, range: range, modelsDevCacheRoot: cacheRoot)
+        self.mergingSource(
+            into: CostUsageScanner.buildCodexReportFromCache(
+                cache: self.cache,
+                range: range,
+                modelsDevCacheRoot: cacheRoot),
+            range: range)
+    }
+
+    func mergingSource(
+        into report: CostUsageDailyReport,
+        range: CostUsageScanner.CostUsageDayRange) -> CostUsageDailyReport
+    {
+        guard let source else { return report }
+        return report.merged(with: source.report(range), calendar: range.calendar)
     }
 
     func reports(
@@ -158,13 +207,14 @@ struct CostUsageStoreReadView: Sendable {
         includeProjects: Bool = true)
         -> (daily: CostUsageDailyReport, projects: [CostUsageProjectBreakdown], sessions: [CostUsageSessionBreakdown])
     {
-        CostUsageScanner.buildCodexReportProjectionsFromCache(
+        let result = CostUsageScanner.buildCodexReportProjectionsFromCache(
             cache: self.cache,
             range: range,
             modelsDevCacheRoot: cacheRoot,
             sessionRoots: roots,
             includeBreakdowns: includeBreakdowns,
             includeProjects: includeProjects)
+        return (self.mergingSource(into: result.daily, range: range), result.projects, result.sessions)
     }
 
     func projectSessionIDs(range: CostUsageScanner.CostUsageDayRange) -> [String: Set<String>] {
@@ -195,15 +245,67 @@ struct CostUsageStoreReadView: Sendable {
         let pending = scoped.hasPendingScan
         return .init(
             pending: pending,
-            progressKey: CostUsageFetcher.codexScanProgressKey(cache: self.cache, scopedFiles: scoped.cache.files),
+            progressKey: CostUsageFetcher.codexScanProgressKey(cache: self.cache, scopedFiles: scoped.cache.files)
+                + (scoped.source.map { ":" + $0.progressKey } ?? ""),
             processedBytes: self.cache.codexScanProcessedBytes ?? 0,
             totalBytes: self.cache.codexScanTotalBytes ?? 0,
             completedFiles: self.cache.codexScanCompletedFiles ?? 0,
             totalFiles: self.cache.codexScanTotalFiles ?? 0,
             staleSnapshotUpdatedAt: pending ? self.cache.codexPreviousReport?.updatedAt : nil,
+            // A settled missing parent finishes scheduling; publication marks its totals as lower bounds.
             completionIsConfirmed: !pending && requiredRange.map {
-                self.historyCoverageIsEstablished(range: $0, rootsFingerprint: rootsFingerprint)
+                self.historyCoverage(range: $0, rootsFingerprint: rootsFingerprint) != .unavailable
             } == true)
+    }
+}
+
+extension CostUsageCodexPreviousReport {
+    /// Project a validated wider report onto the requested window without changing the stored report.
+    func report(in range: CostUsageScanner.CostUsageDayRange) -> CostUsageDailyReport {
+        if self.scanSinceKey == range.sinceKey, self.scanUntilKey == range.untilKey {
+            return self.report
+        }
+
+        func containsDay(_ day: String) -> Bool {
+            CostUsageScanner.CostUsageDayRange.isInRange(dayKey: day, since: range.sinceKey, until: range.untilKey)
+        }
+
+        var dayKeys = CostUsageLocalDayKeyMemo(calendar: range.calendar)
+        func containsTimestamp(_ unixMs: Int64) -> Bool {
+            let date = Date(timeIntervalSince1970: Double(unixMs) / 1000)
+            return containsDay(dayKeys.key(for: date, calendar: range.calendar))
+        }
+
+        let entries = self.data.compactMap { containsDay($0.date) ? $0.dailyReportValue : nil }
+        let hourly = (self.hourly ?? []).compactMap { containsTimestamp($0.hourUnixMs) ? $0.hourlyValue : nil }
+        let quotaSlices = (self.quotaSlices ?? []).compactMap {
+            containsTimestamp($0.timestampUnixMs) ? $0.timedValue : nil
+        }
+        return CostUsageDailyReport(
+            data: entries,
+            summary: Self.windowSummary(for: entries),
+            hourly: hourly,
+            quotaSlices: quotaSlices)
+    }
+
+    private static func windowSummary(for entries: [CostUsageDailyReport.Entry]) -> CostUsageDailyReport.Summary? {
+        guard !entries.isEmpty else { return nil }
+        let summary = CostUsageDailyReport.summary(for: entries)
+        // A billed Codex day supplies these counts unless they overflow. An unmetered-only
+        // day has no model usage and can coexist with known subtotals from other days.
+        let billedDays = entries.filter { $0.modelsUsed?.isEmpty == false }
+        func completeCount(_ count: Int?, _ key: KeyPath<CostUsageDailyReport.Entry, Int?>) -> Int? {
+            billedDays.allSatisfy { $0[keyPath: key] != nil } ? count : nil
+        }
+
+        return CostUsageDailyReport.Summary(
+            totalInputTokens: completeCount(summary.totalInputTokens, \.inputTokens),
+            totalOutputTokens: completeCount(summary.totalOutputTokens, \.outputTokens),
+            cacheReadTokens: summary.cacheReadTokens,
+            cacheCreationTokens: summary.cacheCreationTokens,
+            reasoningTokens: summary.reasoningTokens,
+            totalTokens: completeCount(summary.totalTokens, \.totalTokens),
+            totalCostUSD: summary.totalCostUSD)
     }
 }
 
@@ -215,5 +317,206 @@ enum CostUsageStoreReadPurpose: Sendable {
 
     func includes(_ requested: Self) -> Bool {
         self == requested || self == .report || (self == .activity && requested == .status)
+    }
+}
+
+struct CodexReportViewRequest: Sendable {
+    let calendar: Calendar
+    let roots: [URL]
+    let range: CostUsageScanner.CostUsageDayRange
+    let rootsFingerprint: [String: Int64]
+    let sourceScope: OpenCodeLocalHistoryAdapter.ReadScope?
+    let requireCompleteHistory: Bool
+}
+
+extension CostUsageStore {
+    func loadCodexReadView(
+        calendar: Calendar,
+        purpose: CostUsageStoreReadPurpose,
+        sourceScope: OpenCodeLocalHistoryAdapter.ReadScope? = nil) -> CostUsageStoreReadView
+    {
+        self.retainedCodexBaseline = nil
+        _ = self.removeLegacyCodexArtifactIfPresent()
+        return self.withDatabase(default: CostUsageStoreReadView(
+            cache: CostUsageCache(),
+            purpose: purpose))
+        { database in
+            let recorder = self.scopedReadWorkRecorderForTesting
+            guard let before = try self.databaseStamp(database) else {
+                self.retainedCodexRead = nil
+                self.requiresReadReopen = true
+                return CostUsageStoreReadView(cache: CostUsageCache(), purpose: purpose)
+            }
+            if let retained = self.retainedCodexRead,
+               retained.stamp == before,
+               retained.purpose.includes(purpose),
+               retained.source?.scope == sourceScope
+            {
+                guard retained.decoded.timeZoneIdentifier == nil
+                    || retained.decoded.timeZoneIdentifier == calendar.timeZone.identifier
+                else { return CostUsageStoreReadView(cache: CostUsageCache(), purpose: purpose) }
+                recorder?.recordReadViewConversion(database: database)
+                return CostUsageStoreReadView(
+                    cache: Self.reconciledCodexCache(retained.decoded, persistence: retained.persistence),
+                    purpose: retained.purpose,
+                    source: retained.source)
+            }
+            let (snapshot, usageRows, retryPresence, source) = try Self.inReadTransaction(database) {
+                let files = try Self.readFiles(database, home: self.home, recorder: recorder)
+                let snapshot = try CostUsageStoreSnapshot(
+                    metadata: Self.readSingleton(
+                        CostUsageStoreMetadata.self, database: database, table: "scan_metadata", home: self.home) ??
+                        .empty,
+                    files: files,
+                    tokenSnapshots: [],
+                    usageRows: [],
+                    fileDayAggregates: purpose != .status
+                        ? Self.readFileDayAggregates(database, path: nil, home: self.home, nativeOnly: true) : [],
+                    dayAggregates: purpose != .status && !files.contains(where: \.belongsToOpenCodeLocalHistory)
+                        ? Self.readDayAggregates(database, home: self.home, sinceDay: nil, untilDay: nil) : [],
+                    forkLineage: Self.readForkLineage(database, path: nil, home: self.home),
+                    bufferedLines: [],
+                    discoveryState: Self.readSingleton(
+                        CostUsageStoreDiscoveryState.self,
+                        database: database,
+                        table: "discovery_state",
+                        home: self.home),
+                    lookbackState: Self.readSingleton(
+                        CostUsageStoreLookbackState.self, database: database, table: "lookback_state", home: self.home),
+                    accumulators: [])
+                let usageRows = purpose == .report
+                    ? try Self.readDecodedCodexUsageRows(
+                        database,
+                        home: self.home,
+                        recorder: recorder)
+                    : nil
+                let retryPresence = try Self.readRetryBufferPresence(database, home: self.home, recorder: recorder)
+                #if DEBUG
+                try self.runCodexReadCheckpointForTesting()
+                #endif
+                let source = try sourceScope.map {
+                    try OpenCodeLocalHistoryAdapter.StoredSummary.read(database, scope: $0, purpose: purpose)
+                }
+                return (snapshot, usageRows, retryPresence, source)
+            }
+            // A read transaction pins data_version. Cache only a snapshot that is still current
+            // after COMMIT so an external writer can never make a stale warm view authoritative.
+            let after = try self.databaseStamp(database)
+            guard let after, before == after else {
+                self.retainedCodexRead = nil
+                // Re-enter open-time compatibility validation on the next access, after this handle's use ends.
+                self.requiresReadReopen = after == nil
+                return CostUsageStoreReadView(cache: CostUsageCache(), purpose: purpose)
+            }
+            guard snapshot.metadata.timeZoneIdentifier == nil
+                || snapshot.metadata.timeZoneIdentifier == calendar.timeZone.identifier
+            else { return CostUsageStoreReadView(cache: CostUsageCache(), purpose: purpose) }
+            // Identity/anchor reconciliation touches the filesystem; do not pin a SQLite reader during it.
+            let decoded = Self.decodeCodexCache(
+                from: snapshot,
+                recorder: recorder,
+                retryPresence: retryPresence,
+                decodedUsageRows: usageRows?.rowsByPath,
+                // Read-only reports only inspect turn performance; status/activity omit the ledger completely.
+                requestLedgerDecodeMode: purpose == .report ? .turnPerformanceOnly : .omit)
+            let persistence = CodexPersistenceState(snapshot: snapshot, rowCounts: usageRows?.rowCounts)
+            // Activity is a superset of status and becomes the one bounded warm read state.
+            // Detailed reports keep their larger event history transient.
+            if purpose != .report {
+                self.retainedCodexRead = RetainedCodexRead(
+                    decoded: decoded,
+                    persistence: persistence,
+                    stamp: after,
+                    purpose: purpose,
+                    source: source)
+            }
+            recorder?.recordReadViewConversion(database: database)
+            return CostUsageStoreReadView(
+                cache: Self.reconciledCodexCache(decoded, persistence: persistence),
+                purpose: purpose,
+                source: source)
+        }
+    }
+
+    func loadCodexReportView(_ request: CodexReportViewRequest) -> CostUsageStoreReadView {
+        self.retainedCodexBaseline = nil
+        _ = self.removeLegacyCodexArtifactIfPresent()
+        func read(_ purpose: CostUsageStoreReadPurpose) -> CostUsageStoreReadView {
+            self.loadCodexReadView(
+                calendar: request.calendar,
+                purpose: purpose,
+                sourceScope: request.sourceScope)
+                .scoped(to: request.roots)
+        }
+        if self.codexReportPrefersActivityPrecheck(request) {
+            let activity = read(.activity)
+            if activity.previousReport(range: request.range, rootsFingerprint: request.rootsFingerprint) != nil {
+                return activity
+            }
+            if request.requireCompleteHistory,
+               activity.historyCoverage(
+                   range: request.range,
+                   rootsFingerprint: request.rootsFingerprint) == .unavailable
+            {
+                return activity
+            }
+        }
+        return read(.report)
+    }
+
+    private func codexReportPrefersActivityPrecheck(_ request: CodexReportViewRequest) -> Bool {
+        self.withDatabase(default: false) { database in
+            guard let stamp = try self.databaseStamp(database) else {
+                self.retainedCodexRead = nil
+                self.requiresReadReopen = true
+                return false
+            }
+            if let retained = self.retainedCodexRead,
+               retained.stamp == stamp,
+               retained.purpose.includes(.activity),
+               retained.source?.scope == request.sourceScope
+            {
+                guard retained.decoded.timeZoneIdentifier == nil
+                    || retained.decoded.timeZoneIdentifier == request.calendar.timeZone.identifier
+                else { return false }
+                if let previous = retained.decoded.codexPreviousReport,
+                   previous.matches(
+                       scanSinceKey: request.range.sinceKey,
+                       scanUntilKey: request.range.untilKey,
+                       timeZoneIdentifier: request.range.calendar.timeZone.identifier,
+                       roots: request.rootsFingerprint)
+                {
+                    return true
+                }
+                if request.requireCompleteHistory,
+                   retained.persistence.metadata.catchUpPending
+                   || retained.decoded.files.values.contains(where: \.hasPendingCodexScanWork)
+                   || retained.source?.hasPendingWork == true
+                {
+                    return true
+                }
+                return false
+            }
+            guard let metadata = try Self.readSingleton(
+                CostUsageStoreMetadata.self,
+                database: database,
+                table: "scan_metadata",
+                home: self.home)
+            else { return false }
+            guard metadata.timeZoneIdentifier == nil
+                || metadata.timeZoneIdentifier == request.calendar.timeZone.identifier
+            else { return false }
+            if let payload = metadata.previousReportPayload,
+               let previous = try? JSONDecoder().decode(CostUsageCodexPreviousReport.self, from: payload),
+               previous.matches(
+                   scanSinceKey: request.range.sinceKey,
+                   scanUntilKey: request.range.untilKey,
+                   timeZoneIdentifier: request.range.calendar.timeZone.identifier,
+                   roots: request.rootsFingerprint)
+            {
+                return true
+            }
+            return request.requireCompleteHistory && metadata.catchUpPending
+        }
     }
 }

@@ -20,8 +20,16 @@ struct ProviderPluginContextOptions: Sendable {
         try await Task.sleep(until: start.advanced(by: budget), clock: .continuous)
     }
 
+    var waitForHTTPDeadline: (@Sendable (ContinuousClock.Instant, Duration) async throws -> Void)?
+
+    var sleepBeforeRetry: @Sendable (TimeInterval) async throws -> Void = ProviderHTTPRetryTiming.sleep
+    var waitForFetchDeadline: @Sendable (TimeInterval) async throws
+        -> Void = { try await Task.sleep(for: .seconds($0)) }
+
     var storage: ProviderPluginStorage?
     var beforeHTTPAttempt: (@Sendable (URLRequest) async throws -> Void)?
+    // Internal test observation; production never installs a completion hook.
+    var didCollectHTTPCompletion: (@Sendable (ProviderPluginHTTPResponse.Completion) -> Void)?
     var cookieSource: ProviderCookieSource = .auto
     var cookieInvalidator: ProviderPluginRuntime.CookieInvalidator?
     var cookieSessionResolver: ProviderPluginRuntime.CookieSessionResolver?
@@ -99,19 +107,31 @@ enum ProviderPluginEngineFactory {
 protocol ProviderPluginEngine: AnyObject, Sendable {
     var manifest: ProviderPluginManifest { get }
 
-    // swiftlint:disable:next function_parameter_count
     func fetch(
-        settings: [String: String],
-        secrets: [String: String],
-        now: Date,
-        timeZone: TimeZone,
-        contextOptions: ProviderPluginContextOptions,
-        cookieResolver: ProviderPluginRuntime.CookieResolver?,
-        instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?,
+        _ input: ProviderPluginFetchInput,
         completion: @escaping @Sendable (Result<ProviderPluginResult, Error>) -> Void)
 
     func globalType(of name: String) throws -> String
     func requestInterrupt()
+}
+
+struct ProviderPluginFetchInput: Sendable {
+    let settings: [String: String]
+    let secrets: [String: String]
+    let now: Date
+    let timeZone: TimeZone
+    let contextOptions: ProviderPluginContextOptions
+    let cookieResolver: ProviderPluginRuntime.CookieResolver?
+    let instanceCookieResolver: ProviderPluginRuntime.InstanceCookieResolver?
+
+    var timeZoneIdentifier: String {
+        if self.timeZone.secondsFromGMT() == 0,
+           ["GMT", "Etc/GMT", "Etc/UTC", "UTC"].contains(self.timeZone.identifier)
+        {
+            return "UTC"
+        }
+        return self.timeZone.identifier
+    }
 }
 
 protocol ProviderPluginValue {
@@ -132,6 +152,13 @@ protocol ProviderPluginValue {
     func doubleValue() -> Double
     func boolValue() -> Bool
     func dateValue() -> Date?
+}
+
+extension ProviderPluginValue {
+    func optionalProperty(_ name: String) -> (any ProviderPluginValue)? {
+        guard let value = self.property(name), !value.isUndefined, !value.isNull else { return nil }
+        return value
+    }
 }
 
 final class JSONProviderPluginValue: ProviderPluginValue {
@@ -317,6 +344,13 @@ final class ProviderPluginRedactionValues: @unchecked Sendable {
     func insert(_ value: String) {
         guard !value.isEmpty else { return }
         _ = self.lock.withLock { self.values.insert(value) }
+    }
+
+    func failure(for value: any ProviderPluginValue, message: @autoclosure () -> String) -> Error {
+        if let error = self.transportErrors.error(for: value) { return error }
+        let redacted = self.redact(message())
+        if let classified = ProviderPluginClassifiedFailureParser.error(from: redacted) { return classified }
+        return ProviderPluginError.script(redacted)
     }
 
     func redact(_ message: String) -> String {

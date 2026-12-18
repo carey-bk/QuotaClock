@@ -9,6 +9,7 @@ import Security
 public struct KeychainPromptContext: Sendable {
     public enum Kind: Sendable {
         case claudeOAuth
+        case museToken
         case codexCookie
         case claudeCookie
         case cursorCookie
@@ -37,9 +38,9 @@ public struct KeychainPromptContext: Sendable {
 
 public enum KeychainPromptHandler {
     final class HandlerStore: @unchecked Sendable {
-        let handler: (KeychainPromptContext) -> Void
+        let handler: ((KeychainPromptContext) -> Void)?
 
-        init(handler: @escaping (KeychainPromptContext) -> Void) {
+        init(handler: ((KeychainPromptContext) -> Void)?) {
             self.handler = handler
         }
     }
@@ -47,17 +48,22 @@ public enum KeychainPromptHandler {
     @TaskLocal private static var taskHandlerStore: HandlerStore?
     public nonisolated(unsafe) static var handler: ((KeychainPromptContext) -> Void)?
 
+    private static var currentHandler: ((KeychainPromptContext) -> Void)? {
+        if let taskHandlerStore { return taskHandlerStore.handler }
+        return self.handler
+    }
+
+    static var isInstalled: Bool {
+        self.currentHandler != nil
+    }
+
     public static func notify(_ context: KeychainPromptContext) {
         _ = self.notifyIfHandled(context)
     }
 
     @discardableResult
     static func notifyIfHandled(_ context: KeychainPromptContext) -> Bool {
-        if let taskHandlerStore {
-            taskHandlerStore.handler(context)
-            return true
-        }
-        guard let handler else { return false }
+        guard let handler = self.currentHandler else { return false }
         handler(context)
         return true
     }
@@ -67,18 +73,14 @@ public enum KeychainPromptHandler {
         _ handler: ((KeychainPromptContext) -> Void)?,
         operation: () throws -> T) rethrows -> T
     {
-        try self.$taskHandlerStore.withValue(handler.map(HandlerStore.init(handler:))) {
-            try operation()
-        }
+        try self.$taskHandlerStore.withValue(HandlerStore(handler: handler), operation: operation)
     }
 
     static func withHandlerForTesting<T>(
         _ handler: ((KeychainPromptContext) -> Void)?,
         operation: () async throws -> T) async rethrows -> T
     {
-        try await self.$taskHandlerStore.withValue(handler.map(HandlerStore.init(handler:))) {
-            try await operation()
-        }
+        try await self.$taskHandlerStore.withValue(HandlerStore(handler: handler), operation: operation)
     }
     #endif
 }
@@ -86,10 +88,10 @@ public enum KeychainPromptHandler {
 public enum KeychainAccessPreflight {
     public enum Outcome: Sendable, Equatable {
         case allowed
-        /// The item is readable, but its decrypt ACL does not trust the current executable.
+        /// The item is readable, but its access controls do not trust the current executable.
         case interactionRequired
-        /// The check could not complete without UI (for example a locked keychain), or the decrypt
-        /// ACL could not be inspected; unlike `interactionRequired`, nothing proved a stable rejection.
+        /// The check could not complete without UI (for example a locked keychain), or its
+        /// access controls could not be inspected; unlike `interactionRequired`, nothing proved a stable rejection.
         case temporarilyUnavailable
         case notFound
         case failure(Int)
@@ -107,6 +109,7 @@ public enum KeychainAccessPreflight {
     private struct GenericPasswordKey: Hashable {
         let service: String
         let account: String?
+        let requirePartition: Bool
     }
 
     private final class GenericPasswordCheckMemo: @unchecked Sendable {
@@ -139,10 +142,10 @@ public enum KeychainAccessPreflight {
 
     #if DEBUG
     final class CheckGenericPasswordOverrideStore: @unchecked Sendable {
-        let check: (String, String?) -> Outcome
+        let check: (String, String?, Bool) -> Outcome
         let retryDelay: () -> Void
 
-        init(check: @escaping (String, String?) -> Outcome, retryDelay: @escaping () -> Void) {
+        init(check: @escaping (String, String?, Bool) -> Outcome, retryDelay: @escaping () -> Void) {
             self.check = check
             self.retryDelay = retryDelay
         }
@@ -160,10 +163,12 @@ public enum KeychainAccessPreflight {
         operation: () throws -> T) rethrows -> T
     {
         try self.$taskCheckGenericPasswordOverrideStore.withValue(
-            override.map { CheckGenericPasswordOverrideStore(check: $0, retryDelay: retryDelay) })
-        {
-            try operation()
-        }
+            override.map { check in
+                CheckGenericPasswordOverrideStore(
+                    check: { service, account, _ in check(service, account) }, retryDelay: retryDelay)
+            }) {
+                try operation()
+            }
     }
 
     static func withCheckGenericPasswordOverrideForTesting<T>(
@@ -173,10 +178,20 @@ public enum KeychainAccessPreflight {
         operation: () async throws -> T) async rethrows -> T
     {
         try await self.$taskCheckGenericPasswordOverrideStore.withValue(
-            override.map { CheckGenericPasswordOverrideStore(check: $0, retryDelay: retryDelay) })
-        {
-            try await operation()
-        }
+            override.map { check in
+                CheckGenericPasswordOverrideStore(
+                    check: { service, account, _ in check(service, account) }, retryDelay: retryDelay)
+            }) {
+                try await operation()
+            }
+    }
+
+    static func withPartitionCheckOverrideForTesting<T>(
+        _ check: @escaping (String, String?, Bool) -> Outcome,
+        operation: () async throws -> T) async rethrows -> T
+    {
+        try await self.$taskCheckGenericPasswordOverrideStore.withValue(
+            CheckGenericPasswordOverrideStore(check: check, retryDelay: {}), operation: operation)
     }
     #endif
 
@@ -190,14 +205,19 @@ public enum KeychainAccessPreflight {
         }
     }
 
-    public static func checkGenericPassword(service: String, account: String?) -> Outcome {
-        let key = GenericPasswordKey(service: service, account: account)
+    /// Foreign CLI-owned items may also require the caller's signing-team partition.
+    public static func checkGenericPassword(
+        service: String,
+        account: String?,
+        requirePartition: Bool = false) -> Outcome
+    {
+        let key = GenericPasswordKey(service: service, account: account, requirePartition: requirePartition)
         if let memo = self.genericPasswordCheckMemo {
             return memo.outcome(for: key) {
-                self.checkGenericPasswordUncached(service: service, account: account)
+                self.checkGenericPasswordUncached(key)
             }
         }
-        return self.checkGenericPasswordUncached(service: service, account: account)
+        return self.checkGenericPasswordUncached(key)
     }
 
     static func invalidateGenericPasswordChecks(service: String) {
@@ -208,13 +228,13 @@ public enum KeychainAccessPreflight {
     private static let temporarilyUnavailableRetryCount = 3
     private static let temporarilyUnavailableRetryDelayMicroseconds: UInt32 = 30000
 
-    private static func checkGenericPasswordUncached(service: String, account: String?) -> Outcome {
+    private static func checkGenericPasswordUncached(_ key: GenericPasswordKey) -> Outcome {
         #if os(macOS)
-        var outcome = self.performGenericPasswordPreflightAttempt(service: service, account: account)
+        var outcome = self.performGenericPasswordPreflightAttempt(key)
         var attempt = 1
         while case .temporarilyUnavailable = outcome, attempt < self.temporarilyUnavailableRetryCount {
             self.waitBeforePreflightRetry()
-            outcome = self.performGenericPasswordPreflightAttempt(service: service, account: account)
+            outcome = self.performGenericPasswordPreflightAttempt(key)
             attempt += 1
         }
         return outcome
@@ -234,51 +254,92 @@ public enum KeychainAccessPreflight {
         usleep(self.temporarilyUnavailableRetryDelayMicroseconds)
     }
 
-    private static func performGenericPasswordPreflightAttempt(service: String, account: String?) -> Outcome {
+    private static func performGenericPasswordPreflightAttempt(_ key: GenericPasswordKey) -> Outcome {
+        let service = key.service
         #if DEBUG
         if let override = self.taskCheckGenericPasswordOverrideStore {
-            return override.check(service, account)
+            return override.check(service, key.account, key.requirePartition)
         }
         #endif
         guard !KeychainAccessGate.isDisabled else { return .notFound }
+        let inspection = KeychainACLInspectionSubprocess.inspect(
+            service: service,
+            account: key.account,
+            requirePartition: key.requirePartition)
+            ?? self.inspectGenericPassword(
+                service: service,
+                account: key.account,
+                requirePartition: key.requirePartition)
+        return self.outcome(for: inspection, service: service)
+    }
+
+    enum Inspection: Codable, Equatable {
+        case allowed
+        case rejected
+        case aclUninspectable
+        case notFound
+        case interactionNotAllowed
+        case failure(Int32)
+    }
+
+    #if DEBUG
+    @TaskLocal static var inspectionOverrideForTesting: (@Sendable (String, String?, Bool) -> Inspection)?
+    #endif
+
+    static func inspectGenericPassword(service: String, account: String?, requirePartition: Bool) -> Inspection {
+        #if DEBUG
+        if let override = self.inspectionOverrideForTesting { return override(service, account, requirePartition) }
+        #endif
         let query = self.makeGenericPasswordPreflightQuery(service: service, account: account)
 
         var result: AnyObject?
         let status = KeychainSecurity.copyMatching(query as CFDictionary, &result)
         switch status {
         case errSecSuccess:
-            guard let item = self.keychainItem(fromPreflightResult: result) else {
-                self.log.info(
-                    "Keychain preflight could not inspect the item's decrypt ACL",
-                    metadata: ["service": service])
-                return .temporarilyUnavailable
-            }
-            switch self.evaluateDecryptACL(item: item) {
+            guard let item = self.keychainItem(fromPreflightResult: result) else { return .aclUninspectable }
+            switch self.evaluateDecryptACL(item: item, requirePartition: requirePartition) {
             case .allowed:
-                self.log.debug("Keychain preflight allowed", metadata: ["service": service])
                 return .allowed
             case .rejected:
-                self.log.info(
-                    "Keychain preflight requires interaction for the current process",
-                    metadata: ["service": service])
-                return .interactionRequired
+                return .rejected
             case .indeterminate:
-                self.log.info(
-                    "Keychain preflight could not inspect the item's decrypt ACL",
-                    metadata: ["service": service])
-                return .temporarilyUnavailable
+                return .aclUninspectable
             }
         case errSecItemNotFound:
+            return .notFound
+        case errSecInteractionNotAllowed:
+            return .interactionNotAllowed
+        default:
+            return .failure(status)
+        }
+    }
+
+    static func outcome(for inspection: Inspection, service: String) -> Outcome {
+        switch inspection {
+        case .allowed:
+            self.log.debug("Keychain preflight allowed", metadata: ["service": service])
+            return .allowed
+        case .rejected:
+            self.log.info(
+                "Keychain preflight requires interaction for the current process",
+                metadata: ["service": service])
+            return .interactionRequired
+        case .aclUninspectable:
+            self.log.info(
+                "Keychain preflight could not inspect the item's decrypt ACL",
+                metadata: ["service": service])
+            return .temporarilyUnavailable
+        case .notFound:
             self.log.debug(
                 "Keychain preflight not found",
                 metadata: ["service": service])
             return .notFound
-        case errSecInteractionNotAllowed:
+        case .interactionNotAllowed:
             self.log.info(
                 "Keychain preflight requires interaction",
                 metadata: ["service": service])
             return .temporarilyUnavailable
-        default:
+        case let .failure(status):
             self.log.warning(
                 "Keychain preflight failed",
                 metadata: ["service": service, "status": "\(status)"])
@@ -342,7 +403,7 @@ public enum KeychainAccessPreflight {
         case indeterminate
     }
 
-    private static func evaluateDecryptACL(item: SecKeychainItem) -> DecryptACLEvaluation {
+    private static func evaluateDecryptACL(item: SecKeychainItem, requirePartition: Bool) -> DecryptACLEvaluation {
         guard let copyItemAccess = self.securityFunction(
             named: "SecKeychainItemCopyAccess",
             as: SecKeychainItemCopyAccessFunction.self),
@@ -355,14 +416,14 @@ public enum KeychainAccessPreflight {
         else { return .indeterminate }
 
         var access: SecAccess?
-        guard copyItemAccess(item, &access) == errSecSuccess,
+        let accessStatus = copyItemAccess(item, &access)
+        KeychainLockWitness.note(accessStatus)
+        guard accessStatus == errSecSuccess,
               let access,
               let rawACLs = copyMatchingACLs(access, kSecACLAuthorizationDecrypt)?.takeRetainedValue(),
               let acls = rawACLs as? [SecACL],
-              !acls.isEmpty
-        else { return .indeterminate }
-
-        guard let currentPath = KeychainCacheStore.invokingApplicationPathsForCacheAccess().first
+              !acls.isEmpty,
+              let currentPath = KeychainCacheStore.invokingApplicationPathsForCacheAccess().first
         else { return .indeterminate }
 
         var inspectionIncomplete = false
@@ -374,28 +435,19 @@ public enum KeychainAccessPreflight {
                 inspectionIncomplete = true
                 continue
             }
-            guard let applications else {
-                if self.evaluateDecryptACL(
-                    trustedApplicationValidationStatuses: nil,
-                    promptSelector: selector) == .allowed
-                {
-                    return .allowed
-                }
-                continue
+            let validationResults = (applications as? [SecTrustedApplication])?.map {
+                self.trustedApplication($0, validatesExecutableAt: currentPath)
             }
-            guard let trustedApplications = applications as? [SecTrustedApplication] else {
+            if applications != nil, validationResults == nil {
                 inspectionIncomplete = true
                 continue
-            }
-            let validationResults = trustedApplications.map { application in
-                self.trustedApplication(application, validatesExecutableAt: currentPath)
             }
             switch self.evaluateDecryptACL(
                 trustedApplicationValidationStatuses: validationResults,
                 promptSelector: selector)
             {
             case .allowed:
-                return .allowed
+                return requirePartition ? self.evaluatePartitionList(access: access) : .allowed
             case .indeterminate:
                 inspectionIncomplete = true
             case .rejected:
@@ -403,6 +455,75 @@ public enum KeychainAccessPreflight {
             }
         }
         return inspectionIncomplete ? .indeterminate : .rejected
+    }
+
+    /// Partition ACLs are separate from decrypt grants. Muse rewrites this list on token refresh.
+    static func evaluatePartitionList(
+        access: SecAccess,
+        callerTeam: String? = KeychainAccessPreflight.currentCallerTeam()) -> DecryptACLEvaluation
+    {
+        guard let copyACLs = self.securityFunction(
+            named: "SecAccessCopyACLList",
+            as: SecAccessCopyACLListFunction.self),
+            let authorizations = self.securityFunction(
+                named: "SecACLCopyAuthorizations", as: SecACLCopyAuthorizationsFunction.self),
+            let contents = self.securityFunction(named: "SecACLCopyContents", as: SecACLCopyContentsFunction.self)
+        else { return .indeterminate }
+        var rawACLs: Unmanaged<CFArray>?
+        guard copyACLs(access, &rawACLs) == errSecSuccess,
+              let acls = rawACLs?.takeRetainedValue() as? [SecACL]
+        else { return .indeterminate }
+        var descriptions: [String] = []
+        for acl in acls {
+            guard let ids = authorizations(acl)?.takeRetainedValue() as? [String] else { return .indeterminate }
+            guard ids.contains(kSecACLAuthorizationPartitionID as String) else { continue }
+            var applications: CFArray?
+            var description: CFString?
+            var selector = SecKeychainPromptSelector()
+            guard contents(acl, &applications, &description, &selector) == errSecSuccess,
+                  let description
+            else { return .indeterminate }
+            descriptions.append(description as String)
+        }
+        return self.evaluatePartitionList(descriptions: descriptions, callerTeam: callerTeam)
+    }
+
+    static func evaluatePartitionList(descriptions: [String], callerTeam: String?) -> DecryptACLEvaluation {
+        guard !descriptions.isEmpty else { return .allowed }
+        var partitions: [String] = []
+        for description in descriptions {
+            guard let ids = self.partitionIDs(fromACLDescription: description) else { return .indeterminate }
+            partitions += ids
+        }
+        guard let callerTeam, !callerTeam.isEmpty else { return .indeterminate }
+        return partitions.contains("teamid:\(callerTeam)") ? .allowed : .rejected
+    }
+
+    static func partitionIDs(fromACLDescription description: String) -> [String]? {
+        let hex = Array(description.utf8)
+        guard !hex.isEmpty, hex.count.isMultiple(of: 2) else { return nil }
+        var bytes = Data(capacity: hex.count / 2)
+        for index in stride(from: 0, to: hex.count, by: 2) {
+            guard let pair = String(bytes: hex[index..<index + 2], encoding: .ascii),
+                  let byte = UInt8(pair, radix: 16)
+            else { return nil }
+            bytes.append(byte)
+        }
+        guard let plist = try? PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any]
+        else { return nil }
+        return plist["Partitions"] as? [String]
+    }
+
+    private static func currentCallerTeam() -> String? {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+              == errSecSuccess
+        else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
     private static let validationMemo = ValidationMemo()
@@ -479,6 +600,10 @@ public enum KeychainAccessPreflight {
     private typealias SecAccessCopyMatchingACLListFunction = @convention(c) (
         SecAccess,
         CFTypeRef) -> Unmanaged<CFArray>?
+    private typealias SecAccessCopyACLListFunction = @convention(c) (
+        SecAccess,
+        UnsafeMutablePointer<Unmanaged<CFArray>?>) -> OSStatus
+    private typealias SecACLCopyAuthorizationsFunction = @convention(c) (SecACL) -> Unmanaged<CFArray>?
     private typealias SecACLCopyContentsFunction = @convention(c) (
         SecACL,
         UnsafeMutablePointer<CFArray?>,

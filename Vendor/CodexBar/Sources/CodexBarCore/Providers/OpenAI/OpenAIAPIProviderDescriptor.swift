@@ -5,7 +5,13 @@ public enum OpenAIAPIProviderDescriptor {
     private static let credentials = ProviderCredentialAdapter.apiKey(
         environmentKey: OpenAIAPISettingsReader.adminAPIKeyEnvironmentKey,
         apiKeyDebugLabel: OpenAIAPISettingsReader.apiKeyEnvironmentKey,
-        additionalProjections: [.workspaceID(OpenAIAPISettingsReader.projectIDEnvironmentKey)],
+        additionalProjections: [
+            .workspaceID(OpenAIAPISettingsReader.projectIDEnvironmentKey),
+            .init(
+                key: "OPENAI_ORGANIZATION_ID",
+                value: { SettingsValue.cleaned($0.pluginSettings?["OPENAI_ORGANIZATION_ID"]) }),
+            .init(key: "OPENAI_LIVE_MINUTES", value: { $0.pluginSettings?["OPENAI_LIVE_MINUTES"] }),
+        ],
         resolve: OpenAIAPISettingsReader.apiKey,
         tokenAccountSupport: TokenAccountSupport(
             title: "API keys",
@@ -14,7 +20,8 @@ public enum OpenAIAPIProviderDescriptor {
             injection: .environment(key: OpenAIAPISettingsReader.adminAPIKeyEnvironmentKey),
             requiresManualCookieSource: false,
             cookieName: nil,
-            environmentKeysToScrub: [OpenAIAPISettingsReader.projectIDEnvironmentKey]))
+            environmentKeysToScrub: [OpenAIAPISettingsReader.projectIDEnvironmentKey]
+                + OpenAIAPISettingsReader.organizationIDEnvironmentKeys))
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -35,8 +42,6 @@ public enum OpenAIAPIProviderDescriptor {
                 cliName: "openai",
                 defaultEnabled: false,
                 widgetSelectable: false,
-                isPrimaryProvider: false,
-                usesAccountFallback: false,
                 dashboardURL: "https://platform.openai.com/usage",
                 statusPageURL: "https://status.openai.com"),
             branding: ProviderBranding(
@@ -52,8 +57,10 @@ public enum OpenAIAPIProviderDescriptor {
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
                 noDataMessage: { "OpenAI usage needs an Admin API key for organization usage." },
-                menuHintLines: [.literal("Reported by OpenAI Admin API organization usage.")],
-                showsCostMenuSection: false),
+                showsCostMenuSection: false,
+                // The KPI grid already shows requests; the source label sits in the card header.
+                showsRequestHistory: false,
+                chartCalendar: CostUsageBucketTimeZone.calendar(identifier: "UTC")),
             presentation: ProviderUsagePresentation(
                 costPresenter: { snapshot in
                     let style: ProviderCostMenuCardStyle = (snapshot.providerCost?.limit ?? 1) <= 0
@@ -61,6 +68,7 @@ public enum OpenAIAPIProviderDescriptor {
                         : .generic
                     return ProviderCostPresentation(menuCardStyle: style)
                 },
+                menuBarBalanceUsesPrepaidCost: true,
                 menuCard: ProviderMenuCardPresentation(
                     usageNotesResolver: { context in
                         context.snapshot?.openAIAPIUsage.map(ProviderUsageNotesResolution.openAIAPI) ?? .unhandled
@@ -68,24 +76,40 @@ public enum OpenAIAPIProviderDescriptor {
                     costVisibilityResolver: { $0.snapshot?.openAIAPIUsage == nil },
                     usesProviderCostHistoryAsPrimaryDashboard: true,
                     primaryCostHistoryResolver: { snapshot, tokenSnapshot in
-                        if let projected = snapshot?.openAIAPIUsage?.toCostUsageTokenSnapshot() {
-                            return projected
-                        }
-                        return snapshot == nil ? tokenSnapshot : nil
+                        guard let snapshot else { return tokenSnapshot }
+                        return snapshot.openAIAPIUsage?.toCostUsageTokenSnapshot()
                     }),
                 optionalDetails: ProviderOptionalDetailsPresentation(
                     costSummaryTitles: ["Usage summary"])),
-            fetchPlan: self.fetchPlan(),
+            fetchPlan: ProviderFetchPlan(
+                sourceModes: [.auto, .api],
+                pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [Self.scriptStrategy()] })),
             cli: ProviderCLIConfig(
                 name: "openai",
                 aliases: ["openai-api"],
-                versionDetector: nil))
-    }
-
-    private static func fetchPlan() -> ProviderFetchPlan {
-        ProviderFetchPlan(sourceModes: [.auto, .api], pipeline: ProviderFetchPipeline(resolveStrategies: { _ in
-            [Self.scriptStrategy()]
-        }))
+                versionDetector: nil),
+            setup: ProviderSetup(routes: [
+                .init(
+                    id: "admin-api-key",
+                    method: .apiKey,
+                    platforms: [.macOS, .linux],
+                    requiredInputs: [.init(
+                        id: "admin-api-key",
+                        configFields: ["apiKey", "tokenAccounts.accounts[].token"],
+                        environmentVariables: OpenAIAPISettingsReader.apiKeyEnvironmentKeys)],
+                    hint: "Use an organization Admin API key for organization costs and usage. " +
+                        "Project/service-account keys cannot read those endpoints."),
+                .init(
+                    id: "legacy-api-key",
+                    method: .apiKey,
+                    platforms: [.macOS, .linux],
+                    requiredInputs: [.init(
+                        id: "legacy-api-key",
+                        configFields: ["apiKey", "tokenAccounts.accounts[].token"],
+                        environmentVariables: [OpenAIAPISettingsReader.apiKeyEnvironmentKey])],
+                    hint: "A normal API key supports only best-effort legacy balance fallback, " +
+                        "not organization usage. Configured keys with project scoping do not use that fallback."),
+            ]))
     }
 
     static func scriptStrategy(transport: any ProviderHTTPTransport = ProviderHTTPClient
@@ -100,10 +124,13 @@ public enum OpenAIAPIProviderDescriptor {
             resolveValues: { context in
                 guard let credential = OpenAIAPIUsageCredential(environment: context.env) else { return nil }
                 var settings = [
+                    "OPENAI_LIVE_MINUTES": context.env["OPENAI_LIVE_MINUTES"] == "0" ? "0" : "60",
                     "OPENAI_HISTORY_DAYS": String(context.costUsageHistoryDays),
                     "OPENAI_ALLOW_BALANCE_FALLBACK": credential.allowsLegacyBalanceFallback ? "1" : "0",
                 ]
                 settings[OpenAIAPISettingsReader.projectIDEnvironmentKey] = credential.projectID
+                settings["OPENAI_ORGANIZATION_ID"] = SettingsValue.first(
+                    in: context.env, keys: OpenAIAPISettingsReader.organizationIDEnvironmentKeys)
                 return .init(
                     settings: settings,
                     secrets: [OpenAIAPISettingsReader.apiKeyEnvironmentKey: credential.apiKey])
@@ -114,23 +141,14 @@ public enum OpenAIAPIProviderDescriptor {
 struct OpenAIAPIUsageCredential: Equatable {
     let apiKey: String
     let projectID: String?
-    let usesAdminKey: Bool
+    let allowsLegacyBalanceFallback: Bool
 
     init?(environment: [String: String]) {
-        if let adminKey = OpenAIAPISettingsReader.adminAPIKey(environment: environment) {
-            self.apiKey = adminKey
-            self.usesAdminKey = true
-        } else if let apiKey = OpenAIAPISettingsReader.apiKey(environment: environment) {
-            self.apiKey = apiKey
-            self.usesAdminKey = false
-        } else {
-            return nil
-        }
+        guard let apiKey = OpenAIAPISettingsReader.apiKey(environment: environment) else { return nil }
+        self.apiKey = apiKey
         self.projectID = OpenAIAPISettingsReader.projectID(environment: environment)
-    }
-
-    var allowsLegacyBalanceFallback: Bool {
-        self.projectID == nil || !self.usesAdminKey
+        self.allowsLegacyBalanceFallback = self.projectID == nil
+            || OpenAIAPISettingsReader.adminAPIKey(environment: environment) == nil
     }
 }
 
@@ -145,13 +163,14 @@ extension OpenAIAPIProviderDescriptor {
         guard let payload = card.property("openAIAPIUsage") else {
             throw ProviderPluginError.invalidSnapshot("card.openAIAPIUsage is required")
         }
-        try Mapper.object(payload, allowed: ["daily", "historyDays", "projectID"], path: "card.openAIAPIUsage")
+        try Mapper.object(payload, allowed: ["daily", "historyDays", "projectID", "live"], path: "card.openAIAPIUsage")
         let historyDays = try Self.cardInteger(payload, "historyDays", maximum: 365)
         guard historyDays > 0 else { throw ProviderPluginError.invalidSnapshot("historyDays must be positive") }
         let project = payload.property("projectID")
         let projectID = try project.flatMap { $0.isUndefined || $0.isNull ? nil : try Mapper.resultString(
             $0,
             path: "projectID") }
+        let dayFormatter = ISO8601DateFormatter()
         var remainingEntries = 10000
         let daily = try Self.cardArray(payload, "daily", maximum: 366).map { day in
             try Mapper.object(
@@ -173,7 +192,7 @@ extension OpenAIAPIProviderDescriptor {
             remainingEntries -= models.count
             let startDate = Date(timeIntervalSince1970: start)
             return try OpenAIAPIUsageSnapshot.DailyBucket(
-                day: ISO8601DateFormatter().string(from: startDate).prefix(10).description,
+                day: dayFormatter.string(from: startDate).prefix(10).description,
                 startTime: startDate,
                 endTime: Date(timeIntervalSince1970: end),
                 costUSD: Self.cardNumber(day, "costUSD"),
@@ -216,6 +235,9 @@ extension OpenAIAPIProviderDescriptor {
             providerCost: usage.providerCost,
             costUsage: usage.costUsage,
             details: usage.details,
+            throughput: payload.property("live").flatMap {
+                try? Self.mapLiveUsage($0, projectID: projectID, maximumEntries: remainingEntries).throughput
+            },
             openAIAPIUsage: history,
             subscriptionExpiresAt: usage.subscriptionExpiresAt,
             subscriptionRenewsAt: usage.subscriptionRenewsAt,
@@ -224,13 +246,14 @@ extension OpenAIAPIProviderDescriptor {
             dataConfidence: usage.dataConfidence)
     }
 
-    private static func cardArray(
+    static func cardArray(
         _ object: any ProviderPluginValue, _ key: String, maximum: Int) throws -> [any ProviderPluginValue]
     {
         guard let value = object.property(key), value.isArray,
-              let length = value.property("length"), length.doubleValue() <= Double(maximum)
+              let length = value.property("length"), length.isNumber,
+              let count = Int(exactly: length.doubleValue()), count >= 0, count <= maximum
         else { throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded array") }
-        return try (0..<Int(length.doubleValue())).map { index in
+        return try (0..<count).map { index in
             guard let element = value.element(at: index) else {
                 throw ProviderPluginError.invalidSnapshot("card.\(key) contains a missing value")
             }
@@ -238,25 +261,26 @@ extension OpenAIAPIProviderDescriptor {
         }
     }
 
-    private static func cardNumber(_ object: any ProviderPluginValue, _ key: String) throws -> Double {
-        guard let value = object.property(key), value.isNumber,
-              value.doubleValue().isFinite, abs(value.doubleValue()) <= 9_007_199_254_740_991
-        else { throw ProviderPluginError.invalidSnapshot("card.\(key) must be a finite safe number") }
-        return value.doubleValue()
+    static func cardNumber(_ object: any ProviderPluginValue, _ key: String) throws -> Double {
+        let number = object.property(key).flatMap { $0.isNumber ? $0.doubleValue() : nil }
+        guard let number, abs(number) <= 9_007_199_254_740_991 else {
+            throw ProviderPluginError.invalidSnapshot("card.\(key) must be a finite safe number")
+        }
+        return number
     }
 
-    private static func cardInteger(
+    static func cardInteger(
         _ object: any ProviderPluginValue, _ key: String, maximum: Int = 900_719_925_474) throws -> Int
     {
         // The aggregate of every bounded card row must also fit in a JavaScript-safe integer.
         let number = try Self.cardNumber(object, key)
-        guard number >= 0, number.rounded() == number, number <= Double(maximum) else {
+        guard let integer = Int(exactly: number), integer >= 0, integer <= maximum else {
             throw ProviderPluginError.invalidSnapshot("card.\(key) must be a bounded nonnegative integer")
         }
-        return Int(number)
+        return integer
     }
 
-    private static func cardName(_ object: any ProviderPluginValue) throws -> String {
+    static func cardName(_ object: any ProviderPluginValue) throws -> String {
         guard let name = object.property("name")
         else { throw ProviderPluginError.invalidSnapshot("card.name is required") }
         return try ProviderPluginSnapshotMapper.resultString(name, path: "card.name")

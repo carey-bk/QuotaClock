@@ -1,7 +1,7 @@
 import Foundation
 
 public struct MiniMaxUsageSnapshot: Sendable {
-    public let planName: String?
+    public private(set) var planName: String?
     public let availablePrompts: Int?
     public let currentPrompts: Int?
     public let remainingPrompts: Int?
@@ -10,58 +10,30 @@ public struct MiniMaxUsageSnapshot: Sendable {
     public let resetsAt: Date?
     public let updatedAt: Date
     public let services: [MiniMaxServiceUsage]?
-    public let billingSummary: MiniMaxBillingSummary?
+    public private(set) var billingSummary: MiniMaxBillingSummary?
     public let pointsBalance: Double?
-    public let subscriptionExpiresAt: Date?
-    public let subscriptionRenewsAt: Date?
+    public private(set) var subscriptionExpiresAt: Date?
+    public private(set) var subscriptionRenewsAt: Date?
 
     public var primaryService: MiniMaxServiceUsage? {
         self.orderedQuotaServices.first
     }
 
     public var secondaryService: MiniMaxServiceUsage? {
-        let services = self.orderedQuotaServices
-        guard services.count >= 2 else { return nil }
-        return services[1]
+        self.orderedQuotaServices.dropFirst().first
     }
 
     public var tertiaryService: MiniMaxServiceUsage? {
-        let services = self.orderedQuotaServices
-        guard services.count >= 3 else { return nil }
-        return services[2]
+        self.orderedQuotaServices.dropFirst(2).first
     }
 
     public var orderedQuotaServices: [MiniMaxServiceUsage] {
-        guard let services, !services.isEmpty else { return [] }
-        return services.enumerated().sorted { lhs, rhs in
-            let lhsRank = self.quotaServiceRank(lhs.element, originalIndex: lhs.offset)
-            let rhsRank = self.quotaServiceRank(rhs.element, originalIndex: rhs.offset)
-            if lhsRank.primary != rhsRank.primary {
-                return lhsRank.primary < rhsRank.primary
-            }
-            if lhsRank.window != rhsRank.window {
-                return lhsRank.window < rhsRank.window
-            }
-            return lhsRank.originalIndex < rhsRank.originalIndex
-        }.map(\.element)
-    }
-
-    private func quotaServiceRank(
-        _ service: MiniMaxServiceUsage,
-        originalIndex: Int) -> (primary: Int, window: Int, originalIndex: Int)
-    {
-        (
-            primary: service.isPrimaryTextQuotaLane ? 0 : 1,
-            window: self.quotaWindowRank(service),
-            originalIndex: originalIndex)
-    }
-
-    private func quotaWindowRank(_ service: MiniMaxServiceUsage) -> Int {
-        let window = service.windowType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if window == "weekly" {
-            return 1
+        /// Swift's stable sort keeps equal-ranked services in response order.
+        func rank(_ service: MiniMaxServiceUsage) -> (Int, Int) {
+            let window = service.windowType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return (service.isPrimaryTextQuotaLane ? 0 : 1, window == "weekly" ? 1 : 0)
         }
-        return 0
+        return self.services?.sorted { rank($0) < rank($1) } ?? []
     }
 
     public init(
@@ -95,59 +67,39 @@ public struct MiniMaxUsageSnapshot: Sendable {
     }
 
     public func withBillingSummary(_ billingSummary: MiniMaxBillingSummary?) -> MiniMaxUsageSnapshot {
-        MiniMaxUsageSnapshot(
-            planName: self.planName,
-            availablePrompts: self.availablePrompts,
-            currentPrompts: self.currentPrompts,
-            remainingPrompts: self.remainingPrompts,
-            windowMinutes: self.windowMinutes,
-            usedPercent: self.usedPercent,
-            resetsAt: self.resetsAt,
-            updatedAt: self.updatedAt,
-            services: self.services,
-            billingSummary: billingSummary,
-            pointsBalance: self.pointsBalance,
-            subscriptionExpiresAt: self.subscriptionExpiresAt,
-            subscriptionRenewsAt: self.subscriptionRenewsAt)
+        var copy = self
+        copy.billingSummary = billingSummary
+        return copy
+    }
+
+    func withPlanNameIfMissing(_ planName: String?) -> MiniMaxUsageSnapshot {
+        guard self.planName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
+              let name = planName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return self }
+        var copy = self
+        copy.planName = name
+        return copy
+    }
+
+    func withSubscriptionMetadata(_ metadata: MiniMaxSubscriptionMetadata) -> MiniMaxUsageSnapshot {
+        var copy = self
+        if let name = metadata.planName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            copy.planName = name
+        }
+        copy.subscriptionExpiresAt = metadata.subscriptionExpiresAt ?? self.subscriptionExpiresAt
+        copy.subscriptionRenewsAt = metadata.subscriptionRenewsAt ?? self.subscriptionRenewsAt
+        return copy
     }
 }
 
 extension MiniMaxUsageSnapshot {
     public func toUsageSnapshot() -> UsageSnapshot {
-        // If we have services array, use that for multi-service support
-        if let services = self.services, !services.isEmpty {
-            let primaryWindow = self.rateWindow(for: self.primaryService)
-            let secondaryWindow = self.rateWindow(for: self.secondaryService)
-            let tertiaryWindow = self.rateWindow(for: self.tertiaryService)
-
-            let planName = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let loginMethod = (planName?.isEmpty ?? true) ? nil : planName
-            let identity = ProviderIdentitySnapshot(
-                providerID: .minimax,
-                accountEmail: nil,
-                accountOrganization: nil,
-                loginMethod: loginMethod)
-
-            return UsageSnapshot(
-                primary: primaryWindow,
-                secondary: secondaryWindow,
-                tertiary: tertiaryWindow,
-                providerCost: self.pointsBalanceSnapshot(),
-                details: self.detailSections(),
-                subscriptionExpiresAt: self.subscriptionExpiresAt,
-                subscriptionRenewsAt: self.subscriptionRenewsAt,
-                updatedAt: self.updatedAt,
-                identity: identity)
-        }
-
-        // Fallback to single-service mode for backward compatibility
-        let used = max(0, min(100, self.usedPercent ?? 0))
-        let resetDescription = self.limitDescription()
-        let primary = RateWindow(
-            usedPercent: used,
+        let services = self.orderedQuotaServices
+        let windows = services.prefix(3).map(self.rateWindow(for:))
+        let primary = windows.first ?? RateWindow(
+            usedPercent: max(0, min(100, self.usedPercent ?? 0)),
             windowMinutes: self.windowMinutes,
             resetsAt: self.resetsAt,
-            resetDescription: resetDescription)
+            resetDescription: self.limitDescription())
 
         let planName = self.planName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let loginMethod = (planName?.isEmpty ?? true) ? nil : planName
@@ -159,21 +111,20 @@ extension MiniMaxUsageSnapshot {
 
         return UsageSnapshot(
             primary: primary,
-            secondary: nil,
-            tertiary: nil,
+            secondary: windows.dropFirst().first,
+            tertiary: windows.dropFirst(2).first,
             providerCost: self.pointsBalanceSnapshot(),
-            details: self.detailSections(),
+            details: self.detailSections(services: services),
             subscriptionExpiresAt: self.subscriptionExpiresAt,
             subscriptionRenewsAt: self.subscriptionRenewsAt,
             updatedAt: self.updatedAt,
             identity: identity)
     }
 
-    private func detailSections() -> [ProviderDetailSection] {
+    private func detailSections(services: [MiniMaxServiceUsage]) -> [ProviderDetailSection] {
         var sections: [ProviderDetailSection] = []
-        let services = self.orderedQuotaServices
         if !services.isEmpty {
-            let nameCounts = Dictionary(grouping: services.map(\.displayName), by: { $0 }).mapValues(\.count)
+            let nameCounts = services.reduce(into: [String: Int]()) { $0[$1.displayName, default: 0] += 1 }
             sections.append(.makeSection(title: "Quota services", rows: services.map { service in
                 let label = (nameCounts[service.displayName] ?? 0) > 1
                     ? "\(service.displayName) · \(service.windowType)"
@@ -222,8 +173,7 @@ extension MiniMaxUsageSnapshot {
         String(format: "%.2f", max(0, value))
     }
 
-    private func rateWindow(for service: MiniMaxServiceUsage?) -> RateWindow? {
-        guard let service else { return nil }
+    private func rateWindow(for service: MiniMaxServiceUsage) -> RateWindow {
         let windowMinutes = self.windowMinutes(for: service)
         return RateWindow(
             usedPercent: max(0, min(100, service.percent)),
@@ -269,12 +219,8 @@ extension MiniMaxUsageSnapshot {
 
         // Handle time duration formats like "5 hours", "30 minutes", etc.
         let components = windowType.split(separator: " ")
-        guard components.count >= 2 else { return nil }
-
-        guard let value = Int(components[0]) else { return nil }
-        let unit = components[1].lowercased()
-
-        switch unit {
+        guard components.count >= 2, let value = Int(components[0]) else { return nil }
+        switch components[1] {
         case "hour", "hours", "h", "hr", "hrs":
             return value * 60
         case "minute", "minutes", "min", "mins", "m":

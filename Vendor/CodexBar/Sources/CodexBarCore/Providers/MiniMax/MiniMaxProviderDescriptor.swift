@@ -28,7 +28,7 @@ public enum MiniMaxProviderDescriptor {
                 ?? CookieHeaderNormalizer.normalize(settings?.minimax?.manualCookieHeader)
             let mode = MiniMaxAuthMode.resolve(apiToken: apiToken, cookieHeader: cookie)
             return ProviderDiagnosticAuthSummary(
-                configured: mode.usesAPIToken || mode.usesCookie,
+                configured: mode != .none,
                 modes: mode == .none ? [] : [mode.description])
         },
         configValidator: ProviderCredentialAdapter.regionValidator(
@@ -102,10 +102,11 @@ public enum MiniMaxProviderDescriptor {
                 automaticSelectionPrioritizesExhaustedWindow: false,
                 menuBarWindowResolver: { context in
                     guard context.metric == .automatic else { return .unhandled }
-                    return .resolved(ProviderUsagePresentation.mostConstrained(
+                    return .automaticCandidates([
                         context.snapshot.primary,
                         context.snapshot.secondary,
-                        context.snapshot.tertiary))
+                        context.snapshot.tertiary,
+                    ].compactMap(\.self))
                 },
                 optionalDetails: ProviderOptionalDetailsPresentation(
                     hiddenTitlesWithoutOptionalUsage: ["Billing history"],
@@ -120,8 +121,8 @@ public enum MiniMaxProviderDescriptor {
                 browserSupportExemption: { sourceMode, environment, _ in
                     // Standard sk-api keys select the Coding Plan web strategy; other tokens use HTTPS directly.
                     guard sourceMode == .auto, let environment,
-                          MiniMaxAPISettingsReader.apiToken(environment: environment) != nil else { return false }
-                    return MiniMaxAPISettingsReader.apiKeyKind(environment: environment) != .standard
+                          let token = MiniMaxAPISettingsReader.apiToken(environment: environment) else { return false }
+                    return MiniMaxAPISettingsReader.apiKeyKind(token: token) != .standard
                 }))
     }
 
@@ -131,20 +132,12 @@ public enum MiniMaxProviderDescriptor {
             return [MiniMaxCodingPlanFetchStrategy()]
         case .api:
             return [MiniMaxAPIFetchStrategy()]
-        case .cli, .oauth:
+        case .cli, .oauth, .statusline:
             return []
         case .auto:
             break
         }
-        let apiToken = ProviderTokenResolver.token(for: .minimax, environment: context.env)
-        let apiKeyKind = MiniMaxAPISettingsReader.apiKeyKind(token: apiToken)
-        let authMode = MiniMaxAuthMode.resolve(
-            apiToken: apiToken,
-            cookieHeader: ProviderTokenResolver.token(for: .minimax, kind: .secondary, environment: context.env))
-        if authMode.usesAPIToken {
-            if apiKeyKind == .standard {
-                return [MiniMaxCodingPlanFetchStrategy()]
-            }
+        if MiniMaxAPIFetchStrategy.acceptsToken(in: context) {
             return [MiniMaxAPIFetchStrategy(), MiniMaxCodingPlanFetchStrategy()]
         }
         return [MiniMaxCodingPlanFetchStrategy()]
@@ -156,15 +149,12 @@ struct MiniMaxAPIFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .apiToken
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        let authMode = MiniMaxAuthMode.resolve(
-            apiToken: ProviderTokenResolver.token(for: .minimax, environment: context.env),
-            cookieHeader: ProviderTokenResolver.token(for: .minimax, kind: .secondary, environment: context.env))
-        if let kind = MiniMaxAPISettingsReader.apiKeyKind(environment: context.env),
-           kind == .standard
-        {
-            return false
-        }
-        return authMode.usesAPIToken
+        Self.acceptsToken(in: context)
+    }
+
+    static func acceptsToken(in context: ProviderFetchContext) -> Bool {
+        guard let token = ProviderTokenResolver.token(for: .minimax, environment: context.env) else { return false }
+        return MiniMaxAPISettingsReader.apiKeyKind(token: token) != .standard
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
@@ -200,6 +190,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         if Self.resolveCookieOverride(context: context) != nil {
             return true
         }
+        guard (context.settings?.minimax?.cookieSource ?? .auto) == .auto else { return false }
         #if os(macOS)
         if let cached = CookieHeaderCache.load(provider: .minimax),
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -229,95 +220,66 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                 region: fetchContext.region,
                 environment: fetchContext.environment,
                 includeBillingHistory: context.includeOptionalUsage)
-            return self.makeResult(
-                usage: snapshot.toUsageSnapshot(),
-                sourceLabel: "web")
+            return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
         }
 
+        guard (context.settings?.minimax?.cookieSource ?? .auto) == .auto else {
+            throw MiniMaxSettingsError.missingCookie
+        }
         #if os(macOS)
         let tokenContext = Self.loadTokenContext(browserDetection: context.browserDetection)
 
-        var lastError: Error?
+        var lastError: Error = MiniMaxSettingsError.missingCookie
         if let cached = CookieHeaderCache.load(provider: .minimax),
            !cached.cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
-            switch await Self.attemptFetch(
-                cookieHeader: cached.cookieHeader,
-                sourceLabel: cached.sourceLabel,
-                tokenContext: tokenContext,
-                logLabel: "cached",
-                fetchContext: fetchContext)
-            {
-            case let .success(snapshot):
-                return self.makeResult(
-                    usage: snapshot.toUsageSnapshot(),
-                    sourceLabel: "web")
-            case let .failure(error):
+            do {
+                let snapshot = try await Self.attemptFetch(
+                    cookieHeader: cached.cookieHeader,
+                    sourceLabel: cached.sourceLabel,
+                    tokenContext: tokenContext,
+                    logLabel: "cached",
+                    fetchContext: fetchContext)
+                return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
+            } catch {
+                guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
-                if Self.shouldTryNextBrowser(for: error) {
-                    CookieHeaderCache.clear(provider: .minimax)
-                } else {
-                    throw error
-                }
+                CookieHeaderCache.clear(provider: .minimax)
             }
         }
 
-        guard Self.allowsBrowserCookieImport(context: context) else {
-            if let lastError {
-                throw lastError
-            }
-            throw MiniMaxSettingsError.missingCookie
-        }
-
-        let sessions = (try? MiniMaxCookieImporter.importSessions(
-            browserDetection: context.browserDetection)) ?? []
-        guard !sessions.isEmpty else {
-            if let lastError {
-                throw lastError
-            }
-            throw MiniMaxSettingsError.missingCookie
-        }
+        guard Self.allowsBrowserCookieImport(context: context) else { throw lastError }
+        let sessions = (try? MiniMaxCookieImporter.sessionCandidates(
+            browserDetection: context.browserDetection)) ?? AnySequence([])
 
         for session in sessions {
-            switch await Self.attemptFetch(
-                cookieHeader: session.cookieHeader,
-                sourceLabel: session.sourceLabel,
-                tokenContext: tokenContext,
-                logLabel: "",
-                fetchContext: fetchContext)
-            {
-            case let .success(snapshot):
+            do {
+                let snapshot = try await Self.attemptFetch(
+                    cookieHeader: session.cookieHeader,
+                    sourceLabel: session.sourceLabel,
+                    tokenContext: tokenContext,
+                    logLabel: "",
+                    fetchContext: fetchContext)
                 CookieHeaderCache.store(
                     provider: .minimax,
                     cookieHeader: session.cookieHeader,
                     sourceLabel: session.sourceLabel)
-                return self.makeResult(
-                    usage: snapshot.toUsageSnapshot(),
-                    sourceLabel: "web")
-            case let .failure(error):
+                return self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "web")
+            } catch {
+                guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
-                if Self.shouldTryNextBrowser(for: error) {
-                    Self.log.debug("MiniMax cookies invalid from \(session.sourceLabel), trying next browser")
-                    continue
-                }
-                throw error
+                Self.log.debug("MiniMax cookies invalid from \(session.sourceLabel), trying next browser")
             }
         }
-
-        if let lastError {
-            throw lastError
-        }
-        #endif
-
+        throw lastError
+        #else
         throw MiniMaxSettingsError.missingCookie
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
+        #endif
     }
 
     static func allowsBrowserCookieImport(context: ProviderFetchContext) -> Bool {
-        context.runtime == .app && ProviderInteractionContext.current == .userInitiated
+        // The shared cookie gate keeps automatic recovery noninteractive.
+        context.runtime == .app && (context.settings?.minimax?.cookieSource ?? .auto) == .auto
     }
 
     private struct TokenContext {
@@ -329,11 +291,6 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         let region: MiniMaxAPIRegion
         @ProcessEnvironment private(set) var environment: [String: String]
         let includeBillingHistory: Bool
-    }
-
-    private enum FetchAttemptResult {
-        case success(MiniMaxUsageSnapshot)
-        case failure(Error)
     }
 
     private static func resolveCookieOverride(context: ProviderFetchContext) -> MiniMaxCookieOverride? {
@@ -357,13 +314,8 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
 
     private static func loadTokenContext(browserDetection: BrowserDetection) -> TokenContext {
         #if os(macOS)
-        let tokenLog: (String) -> Void = { msg in Self.log.debug(msg) }
-        let accessTokens = MiniMaxLocalStorageImporter.importAccessTokens(
-            browserDetection: browserDetection,
-            logger: tokenLog)
-        let groupIDs = MiniMaxLocalStorageImporter.importGroupIDs(
-            browserDetection: browserDetection,
-            logger: tokenLog)
+        let (accessTokens, groupIDs) = MiniMaxLocalStorageImporter.importCredentials(
+            browserDetection: browserDetection, logger: { Self.log.debug($0) })
         var tokensByLabel: [String: [String]] = [:]
         var groupIDByLabel: [String: String] = [:]
         for token in accessTokens {
@@ -391,7 +343,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         sourceLabel: String,
         tokenContext: TokenContext,
         logLabel: String,
-        fetchContext: FetchContext) async -> FetchAttemptResult
+        fetchContext: FetchContext) async throws -> MiniMaxUsageSnapshot
     {
         let normalizedLabel = Self.normalizeStorageLabel(sourceLabel)
         let tokenCandidates = tokenContext.tokensByLabel[normalizedLabel] ?? []
@@ -404,7 +356,7 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
         attempts.append(nil)
 
         let prefix = logLabel.isEmpty ? "" : "\(logLabel) "
-        var lastError: Error?
+        var lastError: Error = MiniMaxSettingsError.missingCookie
         for token in attempts {
             let tokenLabel: String = {
                 guard let token else { return "" }
@@ -423,20 +375,13 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
                     environment: fetchContext.environment,
                     includeBillingHistory: fetchContext.includeBillingHistory)
                 Self.log.debug("MiniMax \(prefix)cookies valid from \(sourceLabel)")
-                return .success(snapshot)
+                return snapshot
             } catch {
+                guard Self.shouldTryNextBrowser(for: error) else { throw error }
                 lastError = error
-                if Self.shouldTryNextBrowser(for: error) {
-                    continue
-                }
-                return .failure(error)
             }
         }
-
-        if let lastError {
-            return .failure(lastError)
-        }
-        return .failure(MiniMaxSettingsError.missingCookie)
+        throw lastError
     }
 
     private static func cookieValue(named name: String, in header: String) -> String? {
@@ -450,12 +395,9 @@ struct MiniMaxCodingPlanFetchStrategy: ProviderFetchStrategy {
     }
 
     private static func shouldTryNextBrowser(for error: Error) -> Bool {
-        if case MiniMaxUsageError.invalidCredentials = error {
-            return true
+        switch error {
+        case MiniMaxUsageError.invalidCredentials, MiniMaxUsageError.parseFailed: true
+        default: false
         }
-        if case MiniMaxUsageError.parseFailed = error {
-            return true
-        }
-        return false
     }
 }

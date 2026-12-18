@@ -22,7 +22,11 @@ package final class BoundedTaskJoin<Value: Sendable>: @unchecked Sendable {
         self.sourceTask = sourceTask
     }
 
-    package func value(joinGrace: Duration?) async -> BoundedTaskJoinOutcome<Value> {
+    package func value(
+        joinGrace: Duration?,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = BoundedTaskJoinTiming.sleep)
+        async -> BoundedTaskJoinOutcome<Value>
+    {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 self.lock.lock()
@@ -46,7 +50,7 @@ package final class BoundedTaskJoin<Value: Sendable>: @unchecked Sendable {
                     self.timeoutTask = Task { [weak self] in
                         do {
                             if joinGrace > .zero {
-                                try await BoundedTaskJoinTiming.sleep(joinGrace)
+                                try await sleep(joinGrace)
                             }
                             self?.resolve(.timedOut, cancelSource: true)
                         } catch {
@@ -77,11 +81,14 @@ package final class BoundedTaskJoin<Value: Sendable>: @unchecked Sendable {
         self.timeoutTask = nil
         self.lock.unlock()
 
+        // Cancellation handlers can block. Publish the result and request source
+        // cancellation off the caller's thread, including before registration.
+        continuation?.resume(returning: outcome)
         if cancelSource {
-            self.sourceTask.cancel()
+            let sourceTask = self.sourceTask
+            DispatchQueue.global().async { sourceTask.cancel() }
         }
         observerTask?.cancel()
         timeoutTask?.cancel()
-        continuation?.resume(returning: outcome)
     }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import SweetCookieKit
 
 public enum OpenCodeProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.makeDescriptor()
@@ -10,15 +9,6 @@ public enum OpenCodeProviderDescriptor {
         injection: .cookieHeader,
         requiresManualCookieSource: true,
         cookieName: nil))
-
-    /// Auto stays Chrome-only by default, with Dia as the bounded exception for a confirmed reporter need.
-    private static var browserCookieOrder: BrowserCookieImportOrder? {
-        #if os(macOS)
-        [.chrome, .dia]
-        #else
-        nil
-        #endif
-    }
 
     static func makeDescriptor() -> ProviderDescriptor {
         ProviderDescriptor(
@@ -54,7 +44,7 @@ public enum OpenCodeProviderDescriptor {
                 isPrimaryProvider: false,
                 usesAccountFallback: false,
                 debugLogUnavailableMessage: "OpenCode debug log not yet implemented",
-                browserCookieOrder: self.browserCookieOrder,
+                browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
                 dashboardURL: "https://opencode.ai/auth",
                 statusPageURL: nil),
             branding: ProviderBranding(
@@ -92,16 +82,15 @@ struct OpenCodeUsageFetchStrategy: ProviderFetchStrategy {
     let kind: ProviderFetchKind = .web
 
     func isAvailable(_ context: ProviderFetchContext) async -> Bool {
-        guard context.settings?.opencode?.cookieSource != .off else { return false }
-        return true
+        context.settings?.opencode?.cookieSource != .off
     }
 
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let workspaceOverride = context.settings?.opencode?.workspaceID
             ?? context.env["CODEXBAR_OPENCODE_WORKSPACE_ID"]
         let cookieSource = context.settings?.opencode?.cookieSource ?? .auto
-        do {
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: true)
+        func fetch(allowCached: Bool) async throws -> ProviderFetchResult {
+            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: allowCached)
             let snapshot = try await OpenCodeUsageFetcher.fetchUsage(
                 cookieHeader: cookieHeader,
                 timeout: context.webTimeout,
@@ -109,25 +98,17 @@ struct OpenCodeUsageFetchStrategy: ProviderFetchStrategy {
             return self.makeResult(
                 usage: snapshot.toUsageSnapshot(),
                 sourceLabel: "web")
+        }
+        do {
+            return try await fetch(allowCached: true)
         } catch OpenCodeUsageError.invalidCredentials where cookieSource != .manual {
             #if os(macOS)
             CookieHeaderCache.clear(provider: .opencode)
-            let cookieHeader = try Self.resolveCookieHeader(context: context, allowCached: false)
-            let snapshot = try await OpenCodeUsageFetcher.fetchUsage(
-                cookieHeader: cookieHeader,
-                timeout: context.webTimeout,
-                workspaceIDOverride: workspaceOverride)
-            return self.makeResult(
-                usage: snapshot.toUsageSnapshot(),
-                sourceLabel: "web")
+            return try await fetch(allowCached: false)
             #else
             throw OpenCodeUsageError.invalidCredentials
             #endif
         }
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 
     private static func resolveCookieHeader(context: ProviderFetchContext, allowCached: Bool) throws -> String {

@@ -7,8 +7,8 @@ final class ProviderEngineTests: XCTestCase {
         try ProviderEngineAdapter.parse(Data(body.utf8), definition: definition, at: Date(timeIntervalSince1970: 1_700_000_000))
     }
     func testRegistryPreservesAllPinnedIDsWithoutReplacingNativeProducts() {
-        XCTAssertEqual(ProviderEngineCatalog.all.count, 100)
-        XCTAssertEqual(Set(ProviderEngineCatalog.all.map(\.id)).count, 100)
+        XCTAssertEqual(ProviderEngineCatalog.all.count, 119)
+        XCTAssertEqual(Set(ProviderEngineCatalog.all.map(\.id)).count, 119)
         XCTAssertEqual(Set(ProviderCatalog.products.map(\.id)).count, ProviderCatalog.products.count)
         XCTAssertEqual(ProviderCatalog.product("codex.subscription").connection, "local")
         XCTAssertTrue(PlatformPreferences().enabledProducts.isEmpty)

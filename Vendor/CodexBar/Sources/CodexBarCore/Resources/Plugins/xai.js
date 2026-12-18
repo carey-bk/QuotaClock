@@ -35,6 +35,31 @@ defineProvider({
       throw ctx.fail.parseFailure("Could not parse xAI billing data: balance total.val is not a cent amount");
     }
     const balance = -Number(raw) / 100;
+    const parseSignedCents = (value) => {
+      if (typeof value !== "string" || !/^-?\d+$/.test(value)) return undefined;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : undefined;
+    };
+    let liveRemaining;
+    try {
+      const preview = await ctx.http.getJSON(`${root}/postpaid/invoice/preview`, { timeoutSeconds: 5 });
+      if (preview.status >= 200 && preview.status < 300) {
+        const invoice = preview.json?.coreInvoice;
+        const invoiceDueCents = parseSignedCents(invoice?.amountAfterVat);
+        const rawPrepaidUsed = invoice?.prepaidCreditsUsed;
+        const prepaidUsedVal =
+          rawPrepaidUsed === undefined || rawPrepaidUsed === null ? 0 : parseSignedCents(rawPrepaidUsed?.val);
+        if (
+          invoiceDueCents !== undefined &&
+          prepaidUsedVal !== undefined &&
+          Number.isSafeInteger(invoiceDueCents - prepaidUsedVal)
+        ) {
+          liveRemaining = balance - (invoiceDueCents - prepaidUsedVal) / 100;
+        }
+      }
+    } catch (error) {
+      if (error.transportClass === "cancelled") throw error;
+    }
     const now = ctx.date.now();
     const start = new Date(now);
     start.setUTCDate(start.getUTCDate() - 29);
@@ -98,6 +123,9 @@ defineProvider({
           title: "Billing summary",
           rows: [
             { label: "Prepaid balance", value: `$${balance.toFixed(2)}` },
+            ...(liveRemaining === undefined
+              ? []
+              : [{ label: "Live remaining (est.)", value: `$${liveRemaining.toFixed(2)}` }]),
             {
               label: partial ? "Last 30 days (partial)" : "Last 30 days",
               value: `$${daily.reduce((sum, point) => sum + point.value, 0).toFixed(2)}`,

@@ -25,11 +25,19 @@ public enum ProviderTokenCostHintPlacement: Sendable, Equatable {
 public enum ProviderTokenHistoryPresentation: Sendable, Equatable {
     case costAndTokens
     case tokensOnly
+    case costWhenAvailable
+
+    /// Keeps the token history visible when the provider has no price for any recorded turn.
+    public func showsTokensOnly(hasEstimates: Bool) -> Bool {
+        self == .tokensOnly || (self == .costWhenAvailable && !hasEstimates)
+    }
 }
 
 public struct ProviderTokenCostConfig: Sendable {
     public let supportsTokenCost: Bool
     public let noDataMessage: @Sendable () -> String
+    /// Evaluated when the usage snapshot has no cost projection; balance alone need not prove zero spend.
+    public let isUsageUnavailable: @Sendable (UsageSnapshot) -> Bool
     public let menuHintLines: [ProviderTokenCostHint]
     public let supportsTokenSnapshot: Bool
     public let settingsStatusOrder: Int?
@@ -41,13 +49,14 @@ public struct ProviderTokenCostConfig: Sendable {
     public let showsRequestHistory: Bool
     public let hintPlacement: ProviderTokenCostHintPlacement
     public let chartEstimateDisclaimer: ProviderTokenCostHint?
-    /// Keep calendar slots for missing dates; coverage determines whether their costs are known.
-    public let preservesCalendarDaysInCharts: Bool
+    /// Billing-day calendar for history selection and charts; nil follows the local-log bucket calendar.
+    public let chartCalendar: Calendar?
     public let presentation: ProviderTokenHistoryPresentation
 
     public init(
         supportsTokenCost: Bool,
         noDataMessage: @escaping @Sendable () -> String,
+        isUsageUnavailable: @escaping @Sendable (UsageSnapshot) -> Bool = { _ in false },
         menuHintLines: [ProviderTokenCostHint] = [],
         supportsTokenSnapshot: Bool = false,
         settingsStatusOrder: Int? = nil,
@@ -59,11 +68,12 @@ public struct ProviderTokenCostConfig: Sendable {
         showsRequestHistory: Bool = true,
         hintPlacement: ProviderTokenCostHintPlacement = .afterRequestHistory,
         chartEstimateDisclaimer: ProviderTokenCostHint? = nil,
-        preservesCalendarDaysInCharts: Bool = false,
+        chartCalendar: Calendar? = nil,
         presentation: ProviderTokenHistoryPresentation = .costAndTokens)
     {
         self.supportsTokenCost = supportsTokenCost
         self.noDataMessage = noDataMessage
+        self.isUsageUnavailable = isUsageUnavailable
         self.menuHintLines = menuHintLines
         self.supportsTokenSnapshot = supportsTokenSnapshot
         self.settingsStatusOrder = settingsStatusOrder
@@ -75,7 +85,7 @@ public struct ProviderTokenCostConfig: Sendable {
         self.showsRequestHistory = showsRequestHistory
         self.hintPlacement = hintPlacement
         self.chartEstimateDisclaimer = chartEstimateDisclaimer
-        self.preservesCalendarDaysInCharts = preservesCalendarDaysInCharts
+        self.chartCalendar = chartCalendar
         self.presentation = presentation
     }
 }
@@ -127,15 +137,31 @@ public struct ProviderMenuBarMetricCapabilities: Sendable, Equatable {
     public let supported: Set<ProviderMenuBarMetric>
     public let tertiaryRequiresWindow: Bool
     public let namedExtras: [String: String]
+    /// Compact menu bar tags (e.g. `TP`) for lane percentages. Full lane titles stay in menus, editor
+    /// chips, and accessibility; lanes without a tag render bare.
+    public let laneShortLabels: [ProviderUsageLane: String]
+    /// Compact menu bar tags keyed like `namedExtras`; extras without a tag render their full title.
+    public let namedExtraShortLabels: [String: String]
+    public let namedExtraFamilyTags: [String: String]
+    /// Picker overrides when family lane names differ from Session and Weekly.
+    public let pickerLabels: [ProviderMenuBarMetric: String]
 
     public init(
         supported: Set<ProviderMenuBarMetric>,
         tertiaryRequiresWindow: Bool = false,
-        namedExtras: [String: String] = [:])
+        namedExtras: [String: String] = [:],
+        laneShortLabels: [ProviderUsageLane: String] = [:],
+        namedExtraShortLabels: [String: String] = [:],
+        namedExtraFamilyTags: [String: String] = [:],
+        pickerLabels: [ProviderMenuBarMetric: String] = [:])
     {
         self.supported = supported
         self.tertiaryRequiresWindow = tertiaryRequiresWindow
         self.namedExtras = namedExtras
+        self.laneShortLabels = laneShortLabels
+        self.namedExtraShortLabels = namedExtraShortLabels
+        self.namedExtraFamilyTags = namedExtraFamilyTags
+        self.pickerLabels = pickerLabels
     }
 
     public func supports(_ metric: ProviderMenuBarMetric) -> Bool {
@@ -291,6 +317,8 @@ public struct ProviderPaceCapability: Sendable {
             windowMinutes: minutes,
             resetsAt: window.resetsAt,
             resetDescription: window.resetDescription,
+            quotaLimit: window.quotaLimit,
+            quotaUnit: window.quotaUnit,
             nextRegenPercent: window.nextRegenPercent,
             isSyntheticPlaceholder: window.isSyntheticPlaceholder)
     }
@@ -337,6 +365,7 @@ public struct ProviderDescriptor: Sendable {
     public let menuBarMetrics: ProviderMenuBarMetricCapabilities
     public let fetchPlan: ProviderFetchPlan
     public let cli: ProviderCLIConfig
+    public let setup: ProviderSetup
     public let nativeAppBundleIdentifiers: Set<String>
     private let configNormalizer: @Sendable (inout ProviderConfig) -> Void
 
@@ -355,6 +384,7 @@ public struct ProviderDescriptor: Sendable {
         presentation: ProviderUsagePresentation = ProviderUsagePresentation(),
         fetchPlan: ProviderFetchPlan,
         cli: ProviderCLIConfig,
+        setup: ProviderSetup = .unknown,
         nativeAppBundleIdentifiers: Set<String> = [],
         configNormalizer: @escaping @Sendable (inout ProviderConfig) -> Void = { _ in })
     {
@@ -372,6 +402,7 @@ public struct ProviderDescriptor: Sendable {
         self.menuBarMetrics = menuBarMetrics ?? (metadata.balanceOnly ? .automaticOnly : .standard)
         self.fetchPlan = fetchPlan
         self.cli = cli
+        self.setup = setup
         self.nativeAppBundleIdentifiers = nativeAppBundleIdentifiers
         self.configNormalizer = configNormalizer
     }
@@ -450,7 +481,7 @@ public enum ProviderDescriptorRegistry {
     }
 
     public static var cliNameMap: [String: UsageProvider] {
-        var map: [String: UsageProvider] = [:]
+        var map = Dictionary(uniqueKeysWithValues: self.all.map { ($0.id.rawValue, $0.id) })
         for descriptor in self.all {
             map[descriptor.cli.name] = descriptor.id
             for alias in descriptor.cli.aliases {

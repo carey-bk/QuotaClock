@@ -10,20 +10,13 @@ public struct KimiCookieOverride: Sendable {
 
 public enum KimiCookieHeader {
     public static func resolveCookieOverride(context: ProviderFetchContext) -> KimiCookieOverride? {
-        if let settings = context.settings?.kimi, settings.cookieSource == .manual {
-            if let manual = settings.manualCookieHeader, !manual.isEmpty {
-                return self.override(from: manual)
-            }
+        if let settings = context.settings?.kimi, settings.cookieSource == .manual,
+           let manual = settings.manualCookieHeader, !manual.isEmpty
+        {
+            return self.override(from: manual)
         }
-
-        if let envToken = self.override(from: context.env["KIMI_MANUAL_COOKIE"]) {
-            return envToken
-        }
-        if let envToken = self.override(from: context.env["KIMI_AUTH_TOKEN"]) {
-            return envToken
-        }
-
-        return nil
+        return self.override(from: context.env["KIMI_MANUAL_COOKIE"])
+            ?? self.override(from: context.env["KIMI_AUTH_TOKEN"])
     }
 
     public static func override(from raw: String?) -> KimiCookieOverride? {
@@ -31,34 +24,15 @@ public enum KimiCookieHeader {
             return nil
         }
 
-        if let token = self.extractKIMAuthToken(from: raw) {
+        if let token = CookieHeaderNormalizer.extractHeader(from: raw, patterns: [
+            #"(?i)kimi-auth=([A-Za-z0-9._\-+=/]+)"#,
+            #"(?i)kimi-auth:\s*([A-Za-z0-9._\-+=/]+)"#,
+        ]) {
             return KimiCookieOverride(token: token)
         }
 
         if raw.hasPrefix("eyJ"), raw.split(separator: ".").count == 3 {
             return KimiCookieOverride(token: raw)
-        }
-
-        return nil
-    }
-
-    private static func extractKIMAuthToken(from raw: String) -> String? {
-        let patterns = [
-            #"(?i)kimi-auth=([A-Za-z0-9._\-+=/]+)"#,
-            #"(?i)kimi-auth:\s*([A-Za-z0-9._\-+=/]+)"#,
-        ]
-
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { continue }
-            let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-            guard let match = regex.firstMatch(in: raw, options: [], range: range),
-                  match.numberOfRanges >= 2,
-                  let captureRange = Range(match.range(at: 1), in: raw)
-            else {
-                continue
-            }
-            let token = String(raw[captureRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !token.isEmpty { return token }
         }
 
         return nil

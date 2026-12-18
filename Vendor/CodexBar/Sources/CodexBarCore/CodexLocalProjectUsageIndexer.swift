@@ -71,6 +71,7 @@ enum CodexLocalProjectUsageIndexer {
 
         var cache = CostUsageStoreAccess.readWithoutTokenSnapshots(
             cacheRoot: scannerOptions.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: scannerOptions),
             calendar: scannerOptions.calendar)
         let expectedRoots = CostUsageScanner.codexRootsFingerprint(options: scannerOptions)
         // Sidecar rehydration stamps the requested roots, so validate the scanner cache before importing it.
@@ -169,6 +170,7 @@ enum CodexLocalProjectUsageIndexer {
             calendar: options.calendar)
         let cache = cacheOverride ?? CostUsageStoreAccess.readWithoutTokenSnapshots(
             cacheRoot: options.cacheRoot,
+            home: CodexHomeCostStoreScope.key(options: options),
             calendar: options.calendar)
         let catalog = catalogOverride ?? CodexThreadCatalogReader.load(options: options)
         let pricing = PricingContext(
@@ -983,22 +985,6 @@ extension CodexLocalProjectUsageIndexer {
     fileprivate static func date(fromUnixMilliseconds unixMs: Int64?) -> Date? {
         guard let unixMs else { return nil }
         return Date(timeIntervalSince1970: Double(unixMs) / 1000)
-    }
-
-    fileprivate static func scopeSignature(
-        options: CostUsageScanner.Options,
-        cache: CostUsageCache,
-        catalogFingerprint: String? = nil) -> String
-    {
-        let roots = self.rootsFingerprint(CostUsageScanner.codexRootsFingerprint(options: options))
-        var parts = roots.sorted { $0.key < $1.key }.map { "root:\($0.key)=\($0.value)" }
-        parts.append("store=\(CostUsageStore.cacheGeneration)")
-        parts.append("pricing=\(cache.codexPricingKey ?? "")")
-        parts.append("priorityMetadata=\(cache.codexPriorityMetadataKey ?? "")")
-        if let catalogFingerprint {
-            parts.append("catalog=\(catalogFingerprint)")
-        }
-        return "codex-local-project:" + parts.joined(separator: "|")
     }
 
     fileprivate static func stableScopeSignature(options: CostUsageScanner.Options) -> String {

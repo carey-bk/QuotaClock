@@ -8,18 +8,24 @@ extension CodexBarCLI {
 
     static func runCost(_ values: ParsedValues) async {
         let output = CLIOutputPreferences.from(values: values)
+        if values.flags.contains("identifiedOnly") || values.options["identifiedEnd"] != nil {
+            await Self.runCodexIdentifiedUsage(values, output: output)
+            return
+        }
+        await Self.runStandardCost(values, output: output)
+    }
+
+    private static func runStandardCost(_ values: ParsedValues, output: CLIOutputPreferences) async {
         let config = CodexBarCLI.loadConfig(output: output)
-        let selection = CodexBarCLI.decodeProvider(from: values, config: config)
+        let selection = CodexBarCLI.decodeProvider(from: values, config: config, output: output)
         let providers = Self.costProviders(from: selection)
         let unsupported = selection.asList.filter { !Self.costSupportedProviders.contains($0) }
-        if !unsupported.isEmpty {
+        if !unsupported.isEmpty, !output.jsonOnly {
             let names = unsupported
                 .map { ProviderDescriptorRegistry.descriptor(for: $0).metadata.displayName }
                 .sorted()
                 .joined(separator: ", ")
-            if !output.jsonOnly {
-                Self.writeStderr("Skipping providers without local cost usage: \(names)\n")
-            }
+            Self.writeStderr("Skipping providers without local cost usage: \(names)\n")
         }
         guard !providers.isEmpty else {
             Self.exit(
@@ -62,16 +68,16 @@ extension CodexBarCLI {
         }
         let groupBy = Self.decodeCostGroupBy(from: values)
         Self.warnSkippedGroupingProviders(groupBy: groupBy, providers: providers, jsonOnly: output.jsonOnly)
-        // Provider-specific by design: this warning applies only when Codex is among the requested providers.
-        if providers.contains(.codex),
-           !output.jsonOnly,
-           let warning = Self.sessionGroupingPiOmissionWarning(
-               provider: .codex,
-               groupBy: groupBy,
-               format: format,
-               includePiSessions: includePiSessions)
-        {
-            Self.writeStderr("Warning: \(warning)\n")
+        for provider in providers where !output.jsonOnly {
+            if let warning = Self.sessionGroupingPiOmissionWarning(
+                provider: provider,
+                selectedProviders: providers,
+                groupBy: groupBy,
+                format: format,
+                includePiSessions: includePiSessions)
+            {
+                Self.writeStderr("Warning: \(warning)\n")
+            }
         }
 
         let fetcher = CostUsageFetcher(calendar: bucketCalendar)
@@ -83,24 +89,16 @@ extension CodexBarCLI {
         var payload: [CostPayload] = []
         var exitCode: ExitCode = .success
 
-        // Provider-specific by design: project/session grouping is available only for Codex local session data.
+        // Provider-specific by design: project/session grouping is available only for local session data.
         for provider in outputProviders {
-            if let error = Self.cursorCostAvailabilityError(
-                provider,
-                settings: cursorCookieSettings,
-                resolutionError: cursorCookieSettingsError)
-            {
-                exitCode = Self.mapError(error)
-                if format == .json {
-                    payload.append(Self.makeCostPayload(provider: provider, snapshot: nil, error: error))
-                } else if !output.jsonOnly {
-                    Self.writeStderr("Error: \(error.localizedDescription)\n")
-                }
-                continue
-            }
             do {
-                // Claude/Codex cost comes from local logs; Cursor cost is fetched from its
-                // cookie-authenticated dashboard API via the shared session resolution.
+                if let error = Self.cursorCostAvailabilityError(
+                    provider,
+                    settings: cursorCookieSettings,
+                    resolutionError: cursorCookieSettingsError)
+                {
+                    throw error
+                }
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
                     antigravityAdditionalProfileHomes:
@@ -171,14 +169,17 @@ extension CodexBarCLI {
         case project
         case session
 
-        /// Groupings that depend on Codex-local session data and only apply to text output.
-        var requiresCodexLocalSessions: Bool {
+        /// Groupings that depend on local project/session data and only apply to text output.
+        var requiresLocalSessionData: Bool {
             switch self {
             case .none: false
             case .project, .session: true
             }
         }
     }
+
+    /// Providers whose local session ledgers publish project and session rows.
+    static let costGroupingProviders: Set<UsageProvider> = [.codex, .claude, .pi]
 
     static func renderCostText(
         provider: UsageProvider,
@@ -195,7 +196,9 @@ extension CodexBarCLI {
         // Other providers keep the cost shape and render their unknown values as dashes.
         let costIsEntirelyUnknown = provider == .antigravity
             && (snapshot.last30DaysCostUSD == nil || (snapshot.daily.isEmpty && snapshot.last30DaysCostUSD == 0))
-        if descriptor.tokenCost.presentation == .tokensOnly || costIsEntirelyUnknown {
+        let tokensOnly = descriptor.tokenCost.presentation
+            .showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
+        if tokensOnly || costIsEntirelyUnknown {
             return Self.renderLocalTokenHistoryText(name: name, snapshot: snapshot, useColor: useColor)
         }
         // Provider-specific by design: Codex cost is explicitly an API-equivalent local-session estimate.
@@ -203,16 +206,29 @@ extension CodexBarCLI {
             ? "\(name) API-equivalent estimate (not billed)"
             : "\(name) Cost (API-rate estimate)"
         let header = Self.costHeaderLine(title, useColor: useColor)
-        if groupBy == .project, provider == .codex {
-            return Self.renderProjectCostText(header: header, snapshot: snapshot)
+        let historyNotice = snapshot.historyIsFullyScanned ? nil : "Partial local history · recorded token subtotal"
+        let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
+        let unpriced = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
+        var notices: [String] = []
+        if incomplete > 0 {
+            notices
+                .append("Incomplete: \(incomplete) requests lacked final usage and were excluded from tokens and cost.")
         }
-        if groupBy == .session, provider == .codex {
-            return Self.renderSessionCostText(header: header, snapshot: snapshot)
+        if unpriced > 0 {
+            notices.append("Partial estimate: \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
+        }
+        if groupBy == .project, Self.costGroupingProviders.contains(provider) {
+            return Self.renderProjectCostText(
+                provider: provider,
+                header: ([header, historyNotice].compactMap(\.self) + notices).joined(separator: "\n"),
+                snapshot: snapshot)
+        }
+        if groupBy == .session, Self.costGroupingProviders.contains(provider) {
+            return Self.renderSessionCostText(
+                provider: provider, header: ([header] + notices).joined(separator: "\n"), snapshot: snapshot)
         }
 
         let todayIncomplete = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
-        let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
-        let unpriced = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let todayCost = snapshot.sessionCostUSD
             .map { UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode) } ?? "—"
         let todayTokens = snapshot.sessionTokens.map { UsageFormatter.tokenCountString($0) }
@@ -230,54 +246,51 @@ extension CodexBarCLI {
         // alongside the API-rate estimate. Only providers like Cursor report it.
         let meteredLine: String? = snapshot.meteredCostUSD.map {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
-            return "Cursor-metered: \(amount) (\(historyLabel.lowercased()))"
+            return "Grok Build-metered: \(amount) (\(historyLabel.lowercased()))"
+        }
+        let grokBotLine: String? = snapshot.cursorGrokBot.map { spend in
+            let amount = UsageFormatter.currencyString(spend.chargedUSD, currencyCode: snapshot.currencyCode)
+            let noun = spend.requests == 1 ? "request" : "requests"
+            return "Grok Bot: \(amount) charged · \(spend.requests) \(noun) (\(historyLabel.lowercased()))"
         }
 
-        let hintLine = Self.costEstimateHint(provider: provider)
         var lines: [String?] = [
             header,
             todayLine + (todayIncomplete > 0 ? " · Incomplete" : ""),
             monthLine + (incomplete > 0 ? " · Incomplete" : ""),
             meteredLine,
+            grokBotLine,
         ]
-        if incomplete > 0 {
-            lines
-                .append("Incomplete: \(incomplete) requests lacked final usage and were excluded from tokens and cost.")
-        }
-        if unpriced > 0 {
-            lines.append("Partial estimate: \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
-        }
-        if !snapshot.historyIsFullyScanned {
-            lines.append("Partial local history · recorded token subtotal")
-        }
-        // Provider-specific by design: only Claude local history currently guarantees model attribution.
-        if includeBreakdown, provider == .claude, !snapshot.daily.isEmpty {
-            lines.append(contentsOf: Self.claudeTokenDetailLines(
+        lines.append(contentsOf: notices)
+        lines.append(historyNotice)
+        // Provider-specific by design: Claude and OpenCode Go local history retain model attribution.
+        if includeBreakdown, provider == .claude || provider == .opencodego, !snapshot.daily.isEmpty {
+            lines.append(contentsOf: Self.tokenDetailLines(
                 snapshot: snapshot,
                 calendar: calendar,
                 useColor: useColor))
         }
-        lines.append(hintLine)
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.compactMap(\.self).joined(separator: "\n")
     }
 
-    // MARK: - Tokscale-inspired Claude token detail (daily + model breakdown)
+    // MARK: - Local token detail (daily + model breakdown)
 
-    private static func claudeTokenDetailLines(
+    private static func tokenDetailLines(
         snapshot: CostUsageTokenSnapshot,
         calendar: Calendar,
         useColor: Bool) -> [String]
     {
         // Single shared selection: daily and top-model sections describe the same window.
-        let selection = Self.claudeRecentEntries(snapshot: snapshot, calendar: calendar)
+        let selection = Self.recentCostEntries(snapshot: snapshot, calendar: calendar)
         guard !selection.entries.isEmpty else { return [] }
         var out: [String] = []
-        out.append(contentsOf: Self.claudeDailyLines(
+        out.append(contentsOf: Self.dailyCostLines(
             entries: selection.entries,
             snapshot: snapshot,
             periodLabel: selection.periodLabel,
             useColor: useColor))
-        out.append(contentsOf: Self.claudeTopModelsLines(
+        out.append(contentsOf: Self.topCostModelLines(
             entries: selection.entries,
             snapshot: snapshot,
             periodLabel: selection.periodLabel,
@@ -285,7 +298,7 @@ extension CodexBarCLI {
         return out
     }
 
-    private static func claudeRecentEntries(
+    private static func recentCostEntries(
         snapshot: CostUsageTokenSnapshot,
         calendar: Calendar) -> (entries: [CostUsageDailyReport.Entry], periodLabel: String)
     {
@@ -314,7 +327,7 @@ extension CodexBarCLI {
         return (Array(recorded), label)
     }
 
-    private static func claudeDailyLines(
+    private static func dailyCostLines(
         entries: [CostUsageDailyReport.Entry],
         snapshot: CostUsageTokenSnapshot,
         periodLabel: String,
@@ -352,7 +365,7 @@ extension CodexBarCLI {
         return out
     }
 
-    private static func claudeTopModelsLines(
+    private static func topCostModelLines(
         entries: [CostUsageDailyReport.Entry],
         snapshot: CostUsageTokenSnapshot,
         periodLabel: String,
@@ -391,22 +404,13 @@ extension CodexBarCLI {
                 }
                 cur.hasUsage = true
                 // Once unknown (nil), later additions must not resurrect a partial sum.
-                if cur.cost != nil {
-                    if let c = breakdown.costUSD {
-                        cur.cost = cur.cost! + c
-                    } else {
-                        cur.cost = nil
-                    }
+                cur.cost = cur.cost.flatMap { total in breakdown.costUSD.map { total + $0 } }
+                if let total = cur.tokens, let tokens = breakdown.totalTokens {
+                    let (result, overflow) = total.addingReportingOverflow(tokens)
+                    cur.tokens = overflow ? nil : result
+                } else {
+                    cur.tokens = nil
                 }
-                if cur.tokens != nil {
-                    if let t = breakdown.totalTokens {
-                        let (result, overflow) = cur.tokens!.addingReportingOverflow(t)
-                        cur.tokens = overflow ? nil : result
-                    } else {
-                        cur.tokens = nil
-                    }
-                }
-                cur.days.insert(entry.date)
                 modelAgg[breakdown.modelName] = cur
             }
         }
@@ -471,69 +475,66 @@ extension CodexBarCLI {
         return lines.compactMap(\.self).joined(separator: "\n")
     }
 
-    private static func renderProjectCostText(header: String, snapshot: CostUsageTokenSnapshot) -> String {
+    private static func costSummary(costUSD: Double?, tokens: Int?, currencyCode: String) -> String {
+        let cost = costUSD.map { UsageFormatter.currencyString($0, currencyCode: currencyCode) } ?? "—"
+        guard let tokens else { return cost }
+        return "\(cost) · \(UsageFormatter.tokenCountString(tokens)) tokens"
+    }
+
+    private static func renderProjectCostText(
+        provider: UsageProvider,
+        header: String,
+        snapshot: CostUsageTokenSnapshot) -> String
+    {
         let historyLabel = snapshot.periodLabel
         var lines = [header, "Projects (\(historyLabel)):"]
-        guard !snapshot.projects.isEmpty else {
-            lines.append("—")
-            lines.append(Self.costEstimateHint(provider: .codex))
-            return lines.joined(separator: "\n")
-        }
+        if snapshot.projects.isEmpty { lines.append("—") }
         for project in snapshot.projects {
-            let cost = project.totalCostUSD
-                .map { UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode) } ?? "—"
-            let tokens = project.totalTokens.map { UsageFormatter.tokenCountString($0) }
-            let summary = tokens.map { "\(cost) · \($0) tokens" } ?? cost
+            let summary = Self.costSummary(
+                costUSD: project.totalCostUSD, tokens: project.totalTokens, currencyCode: snapshot.currencyCode)
             lines.append("\(project.name): \(summary)")
             if let path = project.path {
                 lines.append("  \(path)")
             }
-            for source in project.sources {
-                let sourceCost = source.totalCostUSD
-                    .map { UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode) } ?? "—"
-                let sourceTokens = source.totalTokens.map { UsageFormatter.tokenCountString($0) }
-                let sourceSummary = sourceTokens.map { "\(sourceCost) · \($0) tokens" } ?? sourceCost
+            // A sole source that repeats the project itself adds no information.
+            let sources = project.sources.count == 1 && project.sources[0].path == project.path
+                && project.sources[0].name == project.name ? [] : project.sources
+            for source in sources {
+                let sourceSummary = Self.costSummary(
+                    costUSD: source.totalCostUSD, tokens: source.totalTokens, currencyCode: snapshot.currencyCode)
                 lines.append("  - \(source.name): \(sourceSummary)")
                 if let path = source.path {
                     lines.append("    \(path)")
                 }
             }
         }
-        lines.append(Self.costEstimateHint(provider: .codex))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
-    private static func renderSessionCostText(header: String, snapshot: CostUsageTokenSnapshot) -> String {
+    private static func renderSessionCostText(
+        provider: UsageProvider,
+        header: String,
+        snapshot: CostUsageTokenSnapshot) -> String
+    {
         let historyLabel = snapshot.periodLabel
         var lines = [header, "Conversations (\(historyLabel)):"]
         let historyIncomplete = snapshot.historyCoverageIsEstablished == false
         if historyIncomplete {
             lines.append("Conversation history is incomplete while the local scan catches up.")
         }
-        guard !snapshot.sessions.isEmpty else {
-            if !historyIncomplete {
-                lines.append("—")
-            }
-            // Provider-specific by design: session output uses Codex's local estimate hint.
-            lines.append(Self.costEstimateHint(provider: .codex))
-            return lines.joined(separator: "\n")
-        }
+        if snapshot.sessions.isEmpty, !historyIncomplete { lines.append("—") }
         for session in snapshot.sessions {
-            let cost = session.costUSD
-                .map { UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode) } ?? "—"
-            var summary = [cost]
-            if let tokens = session.totalTokens {
-                summary.append("\(UsageFormatter.tokenCountString(tokens)) tokens")
-            }
+            var summary = Self.costSummary(
+                costUSD: session.costUSD, tokens: session.totalTokens, currencyCode: snapshot.currencyCode)
             if let requests = session.requestCount {
-                summary.append("\(requests) requests")
+                summary += " · \(requests) requests"
             }
-            lines.append("Session \(Self.shortSessionID(session.sessionID)): \(summary.joined(separator: " · "))")
+            lines.append("Session \(Self.shortSessionID(session.sessionID)): \(summary)")
             let modelLabel = Self.sessionModelLabel(session.modelBreakdowns.map(\.modelName))
             lines.append("\(modelLabel) · \(Self.sessionTimestampString(session.lastActivity))")
         }
-        // Provider-specific by design: session output uses Codex's local estimate hint.
-        lines.append(Self.costEstimateHint(provider: .codex))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
@@ -563,8 +564,11 @@ extension CodexBarCLI {
         return formatter.string(from: date)
     }
 
-    private static func costEstimateHint(provider: UsageProvider) -> String {
-        provider == .codex
+    private static func costEstimateHint(provider: UsageProvider, snapshot: CostUsageTokenSnapshot) -> String {
+        if snapshot.isFromTokscaleCache {
+            return "From the local Tokscale cache. API-rate estimates may differ from your invoice."
+        }
+        return provider == .codex
             ? "Not a subscription bill or plan value · local usage × public API prices"
             : UsageFormatter.costEstimateHint(provider: provider)
     }
@@ -590,18 +594,20 @@ extension CodexBarCLI {
         return await LocalAgentSessionScanner().piSessionProcessContexts()
     }
 
-    /// Providers participating in a cost run: text-mode project/session grouping is Codex-only,
-    /// while JSON output always keeps every requested provider.
+    /// Providers participating in a cost run: text-mode project/session grouping keeps only providers with
+    /// local session data, while JSON output always keeps every requested provider.
     static func costProviders(
         _ providers: [UsageProvider],
         groupBy: CostGroupBy,
         format: OutputFormat) -> [UsageProvider]
     {
-        // Provider-specific by design: text grouping relies on Codex local indexes while JSON preserves all providers.
-        providers.filter { !groupBy.requiresCodexLocalSessions || $0 == .codex || format == .json }
+        // Provider-specific by design: text grouping relies on local session indexes while JSON preserves all.
+        providers.filter {
+            !groupBy.requiresLocalSessionData || Self.costGroupingProviders.contains($0) || format == .json
+        }
     }
 
-    /// Session text reports need native Codex rows, so keep Pi/OMP aggregate merging out of that path.
+    /// Session text reports need native rows, so keep Pi/OMP aggregate merging out of that path.
     static func costIncludePiSessions(
         provider: UsageProvider,
         selectedProviders: [UsageProvider] = [],
@@ -614,28 +620,32 @@ extension CodexBarCLI {
         if provider == .claude || provider == .codex, selectedProviders.contains(.pi) {
             return false
         }
-        // Provider-specific by design: only Codex local session text bypasses Pi/OMP merging.
-        guard provider == .codex, groupBy == .session, format == .text else { return includePiSessions }
+        // Provider-specific by design: only local session text bypasses Pi/OMP merging.
+        guard self.costGroupingProviders.contains(provider), groupBy == .session, format == .text
+        else { return includePiSessions }
         return false
     }
 
     static func sessionGroupingPiOmissionWarning(
         provider: UsageProvider,
+        selectedProviders: [UsageProvider] = [],
         groupBy: CostGroupBy,
         format: OutputFormat,
         includePiSessions: Bool) -> String?
     {
-        // Provider-specific by design: only Codex local session text warns about omitted mirrors.
-        guard provider == .codex,
+        // Provider-specific by design: only local session text warns about omitted mirrors.
+        guard provider == .codex || provider == .claude,
+              !selectedProviders.contains(.pi),
               groupBy == .session,
               format == .text,
               includePiSessions
         else { return nil }
-        return "Session grouping shows native Codex conversations only; Pi/OMP usage is omitted from this view. "
+        let name = ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName
+        return "Session grouping shows native \(name) conversations only; Pi/OMP usage is omitted from this view. "
             + "Use the default cost view for merged totals."
     }
 
-    /// Provider-specific by design: only Codex JSONL sessions carry the local project/session indexes,
+    /// Provider-specific by design: only Codex, Claude, and Pi transcripts carry local project/session indexes,
     /// so text-mode grouping skips other providers with a concise stderr notice.
     static func warnSkippedGroupingProviders(
         groupBy: CostGroupBy,
@@ -643,7 +653,7 @@ extension CodexBarCLI {
         jsonOnly: Bool)
     {
         guard !jsonOnly else { return }
-        let unsupported = providers.filter { $0 != .codex }
+        let unsupported = providers.filter { !Self.costGroupingProviders.contains($0) }
         guard !unsupported.isEmpty else { return }
         let names = unsupported
             .map { ProviderDescriptorRegistry.descriptor(for: $0).metadata.displayName }
@@ -651,9 +661,9 @@ extension CodexBarCLI {
             .joined(separator: ", ")
         switch groupBy {
         case .project:
-            Self.writeStderr("Skipping project grouping for providers without Codex project data: \(names)\n")
+            Self.writeStderr("Skipping project grouping for providers without local project data: \(names)\n")
         case .session:
-            Self.writeStderr("Skipping session grouping for providers without Codex session data: \(names)\n")
+            Self.writeStderr("Skipping session grouping for providers without local session data: \(names)\n")
         case .none:
             break
         }
@@ -668,7 +678,7 @@ extension CodexBarCLI {
         let daily = snapshot?.daily.map(Self.costDailyPayload(from:)) ?? []
         let summary = snapshot.map { $0.summary(forLastDays: $0.historyDays, calendar: calendar) }
         let last30Days = snapshot.map { Self.last30DaysTotals(from: $0, calendar: calendar) }
-        let projects = provider == .codex
+        let projects = Self.costGroupingProviders.contains(provider)
             ? snapshot?.projects.map { project in
                 CostProjectPayload(
                     name: project.name,
@@ -691,8 +701,8 @@ extension CodexBarCLI {
 
         return CostPayload(
             provider: provider.rawValue,
-            // Provider-specific by design: Cursor cost comes from its authenticated dashboard, not local logs.
-            source: provider == .cursor ? "web" : "local",
+            // Provider-specific by design: Cursor defaults to web unless Tokscale supplied the history.
+            source: provider == .cursor && snapshot?.isFromTokscaleCache != true ? "web" : "local",
             updatedAt: snapshot?.updatedAt ?? (error == nil ? nil : Date()),
             currencyCode: snapshot?.currencyCode,
             sessionTokens: snapshot?.sessionTokens,
@@ -702,10 +712,12 @@ extension CodexBarCLI {
             last30DaysTokens: last30Days?.tokens,
             last30DaysCostUSD: last30Days?.costUSD,
             meteredCostUSD: snapshot?.meteredCostUSD,
+            cursorGrokBot: snapshot?.cursorGrokBot,
             daily: daily,
             projects: projects,
             totals: snapshot.flatMap { Self.costTotals($0, calendar: calendar) },
-            provenance: summary?.provenance.rawValue,
+            provenance: snapshot?.cursorGrokBot == nil
+                ? summary?.provenance.rawValue : snapshot?.costProvenance.rawValue,
             coverage: summary?.coverage,
             error: error.map { Self.makeErrorPayload($0) },
             incompleteRequestCount: snapshot
@@ -840,7 +852,14 @@ extension CodexBarCLI {
                 output: CLIOutputPreferences.from(values: values),
                 kind: .args)
         }
-        if let raw = values.options["days"]?.last, let days = Int(raw) {
+        if let raw = values.options["days"]?.last {
+            guard let days = Int(raw) else {
+                Self.exit(
+                    code: .failure,
+                    message: "Error: --days must be an integer.",
+                    output: CLIOutputPreferences.from(values: values),
+                    kind: .args)
+            }
             return .rolling(days: max(1, min(365, days)))
         }
         let period = values.options["period"]?.last.flatMap(CostReportingPeriod.init(rawValue:)) ?? saved
@@ -926,9 +945,9 @@ enum CursorCostAvailabilityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .cookieSourceOff:
-            "Cursor cost is unavailable because the Cursor cookie source is set to Off."
+            "Grok Build cost is unavailable because the Grok Build cookie source is set to Off."
         case .manualCookieMissing:
-            "Cursor cost requires a non-empty Manual cookie header."
+            "Grok Build cost requires a non-empty Manual cookie header."
         }
     }
 }
@@ -965,11 +984,19 @@ struct CostOptions: CommanderParsable {
     @Option(name: .long("group-by"), help: "Group text output by: project | session")
     var groupBy: String?
 
-    @Option(name: .long("remote"), help: "Also report native Codex costs from one SSH host as a separate report")
+    @Option(
+        name: .long("remote"),
+        help: "Read an SSH host; repeat only with --identified-only, otherwise separate summaries")
     var remote: String?
 
     @Flag(name: .long("summary-only"), help: "Versioned native Codex JSON totals without account or session details")
     var summaryOnly: Bool = false
+
+    @Flag(name: .long("identified-only"), help: "Native Codex identified-request subtotal JSON; prices unavailable")
+    var identifiedOnly: Bool = false
+
+    @Option(name: .long("identified-end"), help: "Identified subtotal window end, inclusive Unix milliseconds (UTC)")
+    var identifiedEnd: Int64?
 }
 
 struct CostPayload: Encodable, Sendable {
@@ -986,6 +1013,7 @@ struct CostPayload: Encodable, Sendable {
     let last30DaysTokens: Int?
     let last30DaysCostUSD: Double?
     let meteredCostUSD: Double?
+    let cursorGrokBot: CursorGrokBotSpend?
     let daily: [CostDailyEntryPayload]
     let projects: [CostProjectPayload]
     let totals: CostTotalsPayload?
@@ -1007,6 +1035,7 @@ struct CostPayload: Encodable, Sendable {
         last30DaysTokens: Int?,
         last30DaysCostUSD: Double?,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostDailyEntryPayload],
         projects: [CostProjectPayload] = [],
         totals: CostTotalsPayload?,
@@ -1031,6 +1060,7 @@ struct CostPayload: Encodable, Sendable {
         self.last30DaysTokens = last30DaysTokens
         self.last30DaysCostUSD = last30DaysCostUSD
         self.meteredCostUSD = meteredCostUSD
+        self.cursorGrokBot = cursorGrokBot
         self.daily = daily
         self.projects = projects
         self.totals = totals

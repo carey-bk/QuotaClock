@@ -6,48 +6,9 @@ import SweetCookieKit
 #if os(macOS)
 enum WindsurfDevinSessionImporter {
     #if DEBUG
-    final class ImportSessionsOverrideStore: @unchecked Sendable {
-        let importSessions: (BrowserDetection, ((String) -> Void)?) -> [SessionInfo]
-
-        init(importSessions: @escaping (BrowserDetection, ((String) -> Void)?) -> [SessionInfo]) {
-            self.importSessions = importSessions
-        }
-    }
-
-    @TaskLocal private static var taskImportSessionsOverrideStore: ImportSessionsOverrideStore?
-    @TaskLocal private static var taskImportPreferredSessionsOverrideStore: ImportSessionsOverrideStore?
-    @TaskLocal private static var taskImportFallbackSessionsOverrideStore: ImportSessionsOverrideStore?
-
-    static func withImportSessionsOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) -> [SessionInfo])?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskImportSessionsOverrideStore.withValue(override.map(ImportSessionsOverrideStore.init)) {
-            try await operation()
-        }
-    }
-
-    static func withImportPreferredSessionsOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) -> [SessionInfo])?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskImportPreferredSessionsOverrideStore.withValue(
-            override.map(ImportSessionsOverrideStore.init))
-        {
-            try await operation()
-        }
-    }
-
-    static func withImportFallbackSessionsOverrideForTesting<T>(
-        _ override: ((BrowserDetection, ((String) -> Void)?) -> [SessionInfo])?,
-        operation: () async throws -> T) async rethrows -> T
-    {
-        try await self.$taskImportFallbackSessionsOverrideStore.withValue(
-            override.map(ImportSessionsOverrideStore.init))
-        {
-            try await operation()
-        }
-    }
+    typealias ImportOverride = @Sendable (BrowserDetection, ((String) -> Void)?) -> [SessionInfo]
+    @TaskLocal static var preferredOverride: ImportOverride?
+    @TaskLocal static var fallbackOverride: ImportOverride?
     #endif
     static let defaultPreferredBrowsers: [Browser] = [.chrome]
     static let fallbackBrowsers = ChromiumLocalStorageDiscovery.defaultBrowsers.filter { $0 != .chrome }
@@ -57,85 +18,9 @@ enum WindsurfDevinSessionImporter {
         let sourceLabel: String
     }
 
-    static func importSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        #if DEBUG
-        if let override = self.taskImportSessionsOverrideStore?.importSessions {
-            return override(browserDetection, logger)
-        }
-        #endif
-
-        let log: (String) -> Void = { msg in logger?("[windsurf-storage] \(msg)") }
-        let preferredSessions = self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.defaultPreferredBrowsers,
-            logger: log)
-        if !preferredSessions.isEmpty {
-            return preferredSessions
-        }
-
-        log("No Windsurf devin session found in Chrome; trying fallback Chromium browsers")
-        let sessions = self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.fallbackBrowsersExcluding(self.defaultPreferredBrowsers),
-            logger: log)
-
-        if sessions.isEmpty {
-            log("No Windsurf devin session found in browser local storage")
-        }
-
-        return sessions
-    }
-
-    static func importPreferredSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        #if DEBUG
-        if let override = self.taskImportPreferredSessionsOverrideStore?.importSessions {
-            return override(browserDetection, logger)
-        }
-        #endif
-        let log: (String) -> Void = { msg in logger?("[windsurf-storage] \(msg)") }
-        return self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.defaultPreferredBrowsers,
-            logger: log)
-    }
-
-    static func importFallbackSessions(
-        browserDetection: BrowserDetection,
-        logger: ((String) -> Void)? = nil) -> [SessionInfo]
-    {
-        #if DEBUG
-        if let override = self.taskImportFallbackSessionsOverrideStore?.importSessions {
-            return override(browserDetection, logger)
-        }
-        #endif
-        let log: (String) -> Void = { msg in logger?("[windsurf-storage] \(msg)") }
-        return self.importSessions(
-            browserDetection: browserDetection,
-            browsers: self.fallbackBrowsersExcluding(self.defaultPreferredBrowsers),
-            logger: log)
-    }
-
-    static func fallbackBrowsersExcluding(_ preferredBrowsers: [Browser]) -> [Browser] {
-        let preferred = Set(preferredBrowsers)
-        return self.fallbackBrowsers.filter { !preferred.contains($0) }
-    }
-
     static func deduplicateSessions(_ sessions: [SessionInfo]) -> [SessionInfo] {
-        var deduplicated: [SessionInfo] = []
         var seenSessionTokens = Set<String>()
-
-        for session in sessions {
-            guard seenSessionTokens.insert(session.session.sessionToken).inserted else { continue }
-            deduplicated.append(session)
-        }
-
-        return deduplicated
+        return sessions.filter { seenSessionTokens.insert($0.session.sessionToken).inserted }
     }
 
     static func session(from storage: [String: String], sourceLabel: String) -> SessionInfo? {
@@ -160,9 +45,7 @@ enum WindsurfDevinSessionImporter {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
 
-        if let data = trimmed.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode(String.self, from: data)
-        {
+        if let decoded = try? JSONDecoder().decode(String.self, from: Data(trimmed.utf8)) {
             return decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
@@ -184,25 +67,31 @@ enum WindsurfDevinSessionImporter {
         URL(string: "https://windsurf.com")!,
     ]
 
-    private static func importSessions(
+    static func importSessions(
         browserDetection: BrowserDetection,
         browsers: [Browser],
-        logger: @escaping (String) -> Void) -> [SessionInfo]
+        logger: ((String) -> Void)?) -> [SessionInfo]
     {
+        #if DEBUG
+        if let override = browsers == self.defaultPreferredBrowsers ? self.preferredOverride : self.fallbackOverride {
+            return override(browserDetection, logger)
+        }
+        #endif
+        let log: (String) -> Void = { logger?("[windsurf-storage] \($0)") }
         var sessions: [SessionInfo] = []
         let candidates = ChromiumLocalStorageDiscovery.candidates(
             browserDetection: browserDetection,
             browsers: browsers)
         if !candidates.isEmpty {
-            logger("Chrome local storage candidates: \(candidates.count)")
+            log("Chrome local storage candidates: \(candidates.count)")
         }
 
         for candidate in candidates {
-            let snapshots = self.readLocalStorageSnapshots(from: candidate.url, logger: logger)
+            let snapshots = self.readLocalStorageSnapshots(from: candidate.url, logger: log)
             for snapshot in snapshots {
-                let sourceLabel = self.sourceLabel(candidate.label, suffix: snapshot.sourceSuffix)
+                let sourceLabel = snapshot.sourceSuffix.map { "\(candidate.label) (\($0))" } ?? candidate.label
                 guard let session = self.session(from: snapshot.storage, sourceLabel: sourceLabel) else { continue }
-                logger("Found Windsurf devin session in \(sourceLabel)")
+                log("Found Windsurf devin session in \(sourceLabel)")
                 sessions.append(session)
             }
         }
@@ -212,7 +101,7 @@ enum WindsurfDevinSessionImporter {
 
     private static func readLocalStorageSnapshots(
         from levelDBURL: URL,
-        logger: ((String) -> Void)? = nil) -> [LocalStorageSnapshot]
+        logger: @escaping (String) -> Void) -> [LocalStorageSnapshot]
     {
         let originEntries = Self.localStorageOrigins.map { origin in
             let entries = SweetCookieKit.ChromiumLocalStorageReader.readEntries(
@@ -230,52 +119,31 @@ enum WindsurfDevinSessionImporter {
 
     static func localStorageSnapshots(
         from originEntries: [LocalStorageOriginEntries],
-        textEntries: [SweetCookieKit.ChromiumLevelDBTextEntry]) -> [LocalStorageSnapshot]
+        textEntries: [SweetCookieKit.ChromiumLevelDBTextEntry] = []) -> [LocalStorageSnapshot]
     {
-        var snapshots = self.localStorageSnapshots(from: originEntries)
-        let textStorage = self.storage(from: textEntries)
-        if textStorage.count == Self.targetKeys.count {
-            snapshots.append(LocalStorageSnapshot(storage: textStorage, sourceSuffix: nil))
+        var snapshots = originEntries.compactMap { originEntry -> LocalStorageSnapshot? in
+            self.snapshot(
+                from: originEntry.entries.lazy.map { ($0.key, $0.value) },
+                suffix: originEntry.origin.host ?? originEntry.origin.absoluteString)
         }
-
+        if let text = self.snapshot(from: textEntries.lazy.map { ($0.key, $0.value) }, suffix: nil) {
+            snapshots.append(text)
+        }
         return snapshots
     }
 
-    static func localStorageSnapshots(from originEntries: [LocalStorageOriginEntries]) -> [LocalStorageSnapshot] {
-        originEntries.compactMap { originEntry in
-            let storage = self.storage(from: originEntry.entries)
-            guard storage.count == Self.targetKeys.count else { return nil }
-            return LocalStorageSnapshot(
-                storage: storage,
-                sourceSuffix: originEntry.origin.host ?? originEntry.origin.absoluteString)
-        }
-    }
-
-    private static func storage(
-        from entries: [SweetCookieKit.ChromiumLocalStorageEntry]) -> [String: String]
+    private static func snapshot(
+        from entries: some Sequence<(String, String)>,
+        suffix: String?) -> LocalStorageSnapshot?
     {
         var storage: [String: String] = [:]
-        for entry in entries where storage[entry.key] == nil && Self.targetKeys.contains(entry.key) {
-            storage[entry.key] = self.decodedStorageValue(entry.value)
+        for (key, value) in entries where storage[key] == nil && Self.targetKeys.contains(key) {
+            storage[key] = self.decodedStorageValue(value)
+            if storage.count == Self.targetKeys.count {
+                return LocalStorageSnapshot(storage: storage, sourceSuffix: suffix)
+            }
         }
-        return storage
-    }
-
-    private static func storage(
-        from entries: [SweetCookieKit.ChromiumLevelDBTextEntry]) -> [String: String]
-    {
-        var storage: [String: String] = [:]
-        for entry in entries {
-            guard storage[entry.key] == nil, Self.targetKeys.contains(entry.key) else { continue }
-            storage[entry.key] = self.decodedStorageValue(entry.value)
-        }
-
-        return storage
-    }
-
-    private static func sourceLabel(_ label: String, suffix: String?) -> String {
-        guard let suffix else { return label }
-        return "\(label) (\(suffix))"
+        return nil
     }
 
     private static let targetKeys: Set<String> = [

@@ -31,52 +31,41 @@ public struct WindsurfGetPlanStatusResponse: Sendable, Equatable {
 
 extension WindsurfGetPlanStatusResponse {
     public func toUsageSnapshot() -> UsageSnapshot {
-        var primary: RateWindow?
-        var secondary: RateWindow?
-
-        if let status = self.planStatus {
-            if let daily = status.dailyQuotaRemainingPercent {
-                let resetDate = status.dailyQuotaResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                primary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - Double(daily))),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-
-            if let weekly = status.weeklyQuotaRemainingPercent {
-                let resetDate = status.weeklyQuotaResetAtUnix.map {
-                    Date(timeIntervalSince1970: TimeInterval($0))
-                }
-                secondary = RateWindow(
-                    usedPercent: max(0, min(100, 100 - Double(weekly))),
-                    windowMinutes: nil,
-                    resetsAt: resetDate,
-                    resetDescription: UsageFormatter.compactResetDescription(resetDate))
-            }
-        }
-
-        var orgDescription: String?
-        if let endDate = self.planStatus?.planEnd {
-            let formatter = DateFormatter()
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            orgDescription = "Expires \(formatter.string(from: endDate))"
-        }
-
-        let identity = ProviderIdentitySnapshot(
-            providerID: .windsurf,
-            accountEmail: nil,
-            accountOrganization: orgDescription,
-            loginMethod: self.planStatus?.planInfo?.planName)
-
+        let identity = Self.identity(plan: self.planStatus?.planInfo?.planName, end: self.planStatus?.planEnd)
         return UsageSnapshot(
-            primary: primary,
-            secondary: secondary,
+            primary: Self.quotaWindow(
+                remainingPercent: self.planStatus?.dailyQuotaRemainingPercent,
+                resetAtUnix: self.planStatus?.dailyQuotaResetAtUnix),
+            secondary: Self.quotaWindow(
+                remainingPercent: self.planStatus?.weeklyQuotaRemainingPercent,
+                resetAtUnix: self.planStatus?.weeklyQuotaResetAtUnix),
             updatedAt: Date(),
             identity: identity)
+    }
+
+    static func identity(plan: String?, end: Date?) -> ProviderIdentitySnapshot {
+        ProviderIdentitySnapshot(
+            providerID: .windsurf,
+            accountEmail: nil,
+            accountOrganization: end.map { date in
+                let formatter = DateFormatter()
+                formatter.dateStyle = .medium
+                formatter.timeStyle = .none
+                return "Expires \(formatter.string(from: date))"
+            },
+            loginMethod: plan)
+    }
+
+    private static func quotaWindow(remainingPercent: Int?, resetAtUnix: Int64?) -> RateWindow? {
+        let reset = resetAtUnix.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+        // Protobuf can omit a zero remaining percentage. The reset for this specific window tells us it
+        // exists even when exhausted. Plans that report neither field should still omit the window.
+        guard remainingPercent != nil || reset != nil else { return nil }
+        return RateWindow(
+            usedPercent: max(0, min(100, 100 - Double(remainingPercent ?? 0))),
+            windowMinutes: nil,
+            resetsAt: reset,
+            resetDescription: UsageFormatter.compactResetDescription(reset))
     }
 }
 
@@ -140,42 +129,29 @@ public enum WindsurfWebFetcher {
             throw WindsurfWebFetcherError.noSessionData
         }
 
-        let preferredSessionInfos = WindsurfDevinSessionImporter.importPreferredSessions(
-            browserDetection: browserDetection,
-            logger: logger)
-        let sessionInfos = preferredSessionInfos.isEmpty
-            ? WindsurfDevinSessionImporter.importFallbackSessions(
+        typealias Importer = WindsurfDevinSessionImporter
+        for browsers in [Importer.defaultPreferredBrowsers, Importer.fallbackBrowsers] {
+            let sessions = Importer.importSessions(
                 browserDetection: browserDetection,
+                browsers: browsers,
                 logger: logger)
-            : preferredSessionInfos
-        guard !sessionInfos.isEmpty else {
-            throw WindsurfWebFetcherError.noSessionData
-        }
-
-        do {
-            return try await self.fetchUsage(
-                sessionInfos: sessionInfos,
-                timeout: timeout,
-                logger: log,
-                transport: transport)
-        } catch {
-            guard !preferredSessionInfos.isEmpty, self.isRecoverableImportedSessionError(error) else {
-                throw error
+            var lastError: Error?
+            for info in sessions {
+                log("Using devin session from \(info.sourceLabel)")
+                do {
+                    return try await self.fetchPlanStatus(auth: info.session, timeout: timeout, transport: transport)
+                        .toUsageSnapshot()
+                } catch where self.isRecoverableImportedSessionError(error) {
+                    lastError = error
+                    log("Windsurf devin session from \(info.sourceLabel) failed; trying next imported session")
+                }
+            }
+            if let lastError {
+                guard browsers == Importer.defaultPreferredBrowsers else { throw lastError }
+                log("Chrome Windsurf sessions failed; trying fallback Chromium browser sessions")
             }
         }
-
-        log("Chrome Windsurf sessions failed; trying fallback Chromium browser sessions")
-        let fallbackSessionInfos = WindsurfDevinSessionImporter.importFallbackSessions(
-            browserDetection: browserDetection,
-            logger: logger)
-        guard !fallbackSessionInfos.isEmpty else {
-            throw WindsurfWebFetcherError.noSessionData
-        }
-        return try await self.fetchUsage(
-            sessionInfos: fallbackSessionInfos,
-            timeout: timeout,
-            logger: log,
-            transport: transport)
+        throw WindsurfWebFetcherError.noSessionData
     }
 
     static func parseManualSessionInput(_ raw: String) throws -> WindsurfDevinSessionAuth {
@@ -184,10 +160,11 @@ public enum WindsurfWebFetcher {
             throw WindsurfWebFetcherError.invalidManualSession("empty input")
         }
 
-        if let auth = self.parseJSONSessionInput(trimmed) {
+        if let json = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) as? [String: Any],
+           let auth = self.sessionAuth(from: json)
+        {
             return auth
         }
-
         if let auth = self.parseKeyValueSessionInput(trimmed) {
             return auth
         }
@@ -196,33 +173,21 @@ public enum WindsurfWebFetcher {
             "expected JSON with devin_session_token, devin_auth1_token, devin_account_id, and devin_primary_org_id")
     }
 
-    private static func parseJSONSessionInput(_ raw: String) -> WindsurfDevinSessionAuth? {
-        guard let data = raw.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return nil
-        }
-        return self.sessionAuth(from: json)
-    }
-
     private static func parseKeyValueSessionInput(_ raw: String) -> WindsurfDevinSessionAuth? {
         let separators = CharacterSet(charactersIn: "\n,;")
         let segments = raw
             .trimmingCharacters(in: CharacterSet(charactersIn: "{}"))
             .components(separatedBy: separators)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
 
         var values: [String: String] = [:]
-        for segment in segments {
-            let delimiter: Character? = segment.contains("=") ? "=" : (segment.contains(":") ? ":" : nil)
-            guard let delimiter, let index = segment.firstIndex(of: delimiter) else { continue }
+        for rawSegment in segments {
+            let segment = rawSegment.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let index = segment.firstIndex(of: "=") ?? segment.firstIndex(of: ":") else { continue }
             let key = String(segment[..<index]).trimmingCharacters(in: .whitespacesAndNewlines)
             let value = String(segment[segment.index(after: index)...]).trimmingCharacters(in: .whitespacesAndNewlines)
             values[key] = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
         }
 
-        guard !values.isEmpty else { return nil }
         return self.sessionAuth(from: values)
     }
 
@@ -234,44 +199,11 @@ public enum WindsurfWebFetcher {
         return ["HTTP 400", "HTTP 401", "HTTP 403"].contains { message.hasPrefix($0) }
     }
 
-    private static func fetchUsage(
-        sessionInfos: [WindsurfDevinSessionImporter.SessionInfo],
-        timeout: TimeInterval,
-        logger log: (String) -> Void,
-        transport: any ProviderHTTPTransport) async throws -> UsageSnapshot
-    {
-        var lastError: Error?
-        for sessionInfo in sessionInfos {
-            do {
-                log("Using devin session from \(sessionInfo.sourceLabel)")
-                let response = try await self.fetchPlanStatus(
-                    auth: sessionInfo.session,
-                    timeout: timeout,
-                    transport: transport)
-                return response.toUsageSnapshot()
-            } catch {
-                guard self.isRecoverableImportedSessionError(error) else {
-                    throw error
-                }
-                lastError = error
-                log("Windsurf devin session from \(sessionInfo.sourceLabel) failed; trying next imported session")
-            }
-        }
-
-        throw lastError ?? WindsurfWebFetcherError.noSessionData
-    }
-
     private static func sessionAuth(from values: [String: Any]) -> WindsurfDevinSessionAuth? {
         func stringValue(for keys: [String]) -> String? {
-            for key in keys {
-                if let value = values[key] as? String {
-                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        return trimmed
-                    }
-                }
-            }
-            return nil
+            keys.lazy.compactMap { key in
+                (values[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }.first { !$0.isEmpty }
         }
 
         guard let sessionToken = stringValue(for: ["devin_session_token", "devinSessionToken", "sessionToken"]),
@@ -308,18 +240,20 @@ public enum WindsurfWebFetcher {
         request.httpMethod = "POST"
         request.setValue("application/proto", forHTTPHeaderField: "Content-Type")
         request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
-        self.applyWindsurfHeaders(to: &request, auth: auth)
-        request.httpBody = WindsurfPlanStatusProtoCodec.encodeRequest(
-            authToken: auth.sessionToken,
-            includeTopUpStatus: true)
+        request.setValue(self.windsurfOrigin, forHTTPHeaderField: "Origin")
+        request.setValue(self.windsurfProfileReferer, forHTTPHeaderField: "Referer")
+        request.setValue(auth.sessionToken, forHTTPHeaderField: "x-auth-token")
+        request.setValue(auth.sessionToken, forHTTPHeaderField: "x-devin-session-token")
+        request.setValue(auth.auth1Token, forHTTPHeaderField: "x-devin-auth1-token")
+        request.setValue(auth.accountID, forHTTPHeaderField: "x-devin-account-id")
+        request.setValue(auth.primaryOrgID, forHTTPHeaderField: "x-devin-primary-org-id")
+        request.httpBody = WindsurfPlanStatusProtoCodec.encodeRequest(authToken: auth.sessionToken)
 
         let response: ProviderHTTPResponse
         do {
             response = try await transport.response(for: request)
         } catch let error as URLError where error.code == .badServerResponse {
             throw WindsurfWebFetcherError.apiCallFailed("Invalid response")
-        } catch {
-            throw error
         }
 
         guard response.statusCode == 200 else {
@@ -339,56 +273,18 @@ public enum WindsurfWebFetcher {
             throw WindsurfWebFetcherError.apiCallFailed("Parse error: \(error.localizedDescription)")
         }
     }
-
-    private static func applyWindsurfHeaders(to request: inout URLRequest, auth: WindsurfDevinSessionAuth) {
-        request.setValue(self.windsurfOrigin, forHTTPHeaderField: "Origin")
-        request.setValue(self.windsurfProfileReferer, forHTTPHeaderField: "Referer")
-        request.setValue(auth.sessionToken, forHTTPHeaderField: "x-auth-token")
-        request.setValue(auth.sessionToken, forHTTPHeaderField: "x-devin-session-token")
-        request.setValue(auth.auth1Token, forHTTPHeaderField: "x-devin-auth1-token")
-        request.setValue(auth.accountID, forHTTPHeaderField: "x-devin-account-id")
-        request.setValue(auth.primaryOrgID, forHTTPHeaderField: "x-devin-primary-org-id")
-    }
 }
 
 enum WindsurfPlanStatusProtoCodec {
     /// Field numbers come from Windsurf's bundled protobuf metadata in
     /// `/Applications/Windsurf.app/.../extension.js` and were re-verified against live browser traffic on 2026-04-17.
-    struct Request: Equatable {
-        let authToken: String
-        let includeTopUpStatus: Bool
-    }
-
-    static func encodeRequest(authToken: String, includeTopUpStatus: Bool) -> Data {
-        var data = Data()
-        self.appendFieldKey(1, wireType: .lengthDelimited, to: &data)
-        self.appendString(authToken, to: &data)
-        self.appendFieldKey(2, wireType: .varint, to: &data)
-        self.appendVarint(includeTopUpStatus ? 1 : 0, to: &data)
+    static func encodeRequest(authToken: String) -> Data {
+        var data = Data([0x0A])
+        let token = Data(authToken.utf8)
+        self.appendVarint(UInt64(token.count), to: &data)
+        data.append(token)
+        data.append(contentsOf: [0x10, 0x01])
         return data
-    }
-
-    static func decodeRequest(_ data: Data) throws -> Request {
-        var reader = ProtoReader(data: data)
-        var authToken: String?
-        var includeTopUpStatus = false
-
-        while let field = try reader.nextField() {
-            switch (field.number, field.wireType) {
-            case (1, .lengthDelimited):
-                authToken = try reader.readString()
-            case (2, .varint):
-                includeTopUpStatus = try reader.readVarint() != 0
-            default:
-                try reader.skipFieldBody(wireType: field.wireType)
-            }
-        }
-
-        guard let authToken else {
-            throw WindsurfProtoError.missingField("auth_token")
-        }
-
-        return Request(authToken: authToken, includeTopUpStatus: includeTopUpStatus)
     }
 
     static func decodeResponse(_ data: Data) throws -> WindsurfGetPlanStatusResponse {
@@ -516,16 +412,6 @@ enum WindsurfPlanStatusProtoCodec {
         return Date(timeIntervalSince1970: timeInterval)
     }
 
-    private static func appendString(_ string: String, to data: inout Data) {
-        let encoded = Data(string.utf8)
-        self.appendVarint(UInt64(encoded.count), to: &data)
-        data.append(encoded)
-    }
-
-    private static func appendFieldKey(_ fieldNumber: Int, wireType: ProtoWireType, to data: inout Data) {
-        self.appendVarint(UInt64((fieldNumber << 3) | Int(wireType.rawValue)), to: &data)
-    }
-
     private static func appendVarint(_ value: UInt64, to data: inout Data) {
         var remaining = value
         while remaining >= 0x80 {
@@ -540,7 +426,6 @@ enum WindsurfProtoError: LocalizedError {
     case truncated
     case invalidWireType(UInt64)
     case invalidUTF8
-    case missingField(String)
     case unsupportedWireType(ProtoWireType)
     case malformedFieldKey
 
@@ -552,8 +437,6 @@ enum WindsurfProtoError: LocalizedError {
             "invalid wire type \(rawValue)"
         case .invalidUTF8:
             "invalid UTF-8 string"
-        case let .missingField(name):
-            "missing protobuf field \(name)"
         case let .unsupportedWireType(type):
             "unsupported protobuf wire type \(type.rawValue)"
         case .malformedFieldKey:

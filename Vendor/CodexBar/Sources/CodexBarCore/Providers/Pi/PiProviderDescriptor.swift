@@ -20,16 +20,16 @@ public enum PiProviderDescriptor {
                 widgetSelectable: true,
                 isPrimaryProvider: false,
                 usesAccountFallback: false,
-                dashboardURL: "https://github.com/badlogic/pi-mono",
+                dashboardURL: "https://github.com/earendil-works/pi",
                 statusPageURL: nil),
             branding: ProviderBranding(
                 iconStyle: .init(provider: .pi),
                 iconResourceName: "ProviderIcon-pi",
-                color: ProviderColor(hex: 0x7C3AED),
+                color: ProviderColor(hex: 0x4D9ABF),
                 confettiPalette: [
-                    ProviderColor(hex: 0x7C3AED),
-                    ProviderColor(hex: 0xA78BFA),
-                    ProviderColor(hex: 0xEDE9FE),
+                    ProviderColor(hex: 0xF09082),
+                    ProviderColor(hex: 0x4D9ABF),
+                    ProviderColor(hex: 0xF1BE58),
                 ]),
             tokenCost: ProviderTokenCostConfig(
                 supportsTokenCost: true,
@@ -59,9 +59,6 @@ public enum PiProviderDescriptor {
 struct PiLocalFetchStrategy: ProviderFetchStrategy {
     let id: String = "pi.local"
     let kind: ProviderFetchKind = .localProbe
-    func isAvailable(_: ProviderFetchContext) async -> Bool {
-        true
-    }
 
     func fetch(_ c: ProviderFetchContext) async throws -> ProviderFetchResult {
         let snapshot = UsageSnapshot(
@@ -70,9 +67,5 @@ struct PiLocalFetchStrategy: ProviderFetchStrategy {
             updatedAt: Date(),
             dataConfidence: .estimated)
         return self.makeResult(usage: snapshot, sourceLabel: "local")
-    }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool {
-        false
     }
 }

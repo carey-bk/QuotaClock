@@ -4,8 +4,24 @@ import Foundation
 import SweetCookieKit
 
 public enum KimiCookieImporter {
-    public static func desktopAuthToken(region: KimiRegion = .china) -> String? {
-        KimiDesktopAuthToken.load(region: region)
+    public static func desktopAuthToken(
+        region: KimiRegion = .china,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> String?
+    {
+        self.desktopCredential(region: region, homeDirectory: homeDirectory)?.token
+    }
+
+    static func desktopCredential(
+        region: KimiRegion = .china,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> KimiWebCredential?
+    {
+        if region == .china {
+            return KimiDesktopSessionDiscovery.live.credential(
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil, region: region),
+                homeDirectory: homeDirectory)
+        }
+        return KimiDesktopAuthToken.load(region: region, homeDirectory: homeDirectory)
+            .map { KimiWebCredential(token: $0) }
     }
 
     private static let log = CodexBarLog.logger(LogCategories.provider(.kimi, scope: "cookie"))
@@ -107,18 +123,6 @@ public enum KimiCookieImporter {
             throw KimiCookieImportError.noCookies
         }
         return first
-    }
-
-    public static func hasSession(
-        region: KimiRegion = .china,
-        browserDetection: BrowserDetection = BrowserDetection(),
-        logger: ((String) -> Void)? = nil) -> Bool
-    {
-        do {
-            return try !self.importSessions(region: region, browserDetection: browserDetection, logger: logger).isEmpty
-        } catch {
-            return false
-        }
     }
 
     private static func emit(_ message: String, logger: ((String) -> Void)?) {

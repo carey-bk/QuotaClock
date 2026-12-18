@@ -245,6 +245,9 @@ struct ModelsDevModel: Codable, Equatable {
         }?.tier?.size
         let legacyThreshold = normalizedProviderID == CostUsagePricing.codexModelsDevProviderID
             ? CostUsagePricing.codexLongContextThreshold(model: self.id) : nil
+        let threshold = contextThreshold ?? legacyThreshold ?? 200_000
+        // Provider-specific by design: xAI's 200K tier is inclusive; shared cost math uses >.
+        let exclusiveThreshold = normalizedProviderID == "xai" && threshold == 200_000 ? threshold - 1 : threshold
         return ModelsDevPricingInfo(
             providerID: normalizedProviderID,
             providerName: providerName,
@@ -255,7 +258,7 @@ struct ModelsDevModel: Codable, Equatable {
             cacheReadInputCostPerToken: self.cost?.cacheRead.map { $0 / unit },
             cacheCreationInputCostPerToken: self.cost?.cacheWrite.map { $0 / unit },
             contextWindow: self.limit?.context,
-            thresholdTokens: contextOver200K == nil ? nil : contextThreshold ?? legacyThreshold ?? 200_000,
+            thresholdTokens: contextOver200K == nil ? nil : exclusiveThreshold,
             inputCostPerTokenAboveThreshold: contextOver200K?.input.map { $0 / unit },
             outputCostPerTokenAboveThreshold: contextOver200K?.output.map { $0 / unit },
             cacheReadInputCostPerTokenAboveThreshold: contextOver200K?.cacheRead.map { $0 / unit },
@@ -656,7 +659,7 @@ protocol ModelsDevHTTPTransport: Sendable {
 
 struct URLSessionModelsDevTransport: ModelsDevHTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await URLSession.shared.data(for: request)
+        try await URLSession.shared.proxyData(for: request)
     }
 }
 

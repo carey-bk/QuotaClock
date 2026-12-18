@@ -8,6 +8,15 @@ import Darwin
 #endif
 
 extension CostUsageScanner {
+    /// Source qualification only. The collecting machine decides whether custom rates override it.
+    static func codexAutoReviewIsIncludedInPlan(
+        model: String, timestampUnixMs: Int64?, hasCreatorAccount: Bool) -> Bool
+    {
+        hasCreatorAccount
+            && timestampUnixMs.map { $0 >= 1_791_270_000_000 } == true // 2026-10-06 00:00 PDT.
+            && CostUsagePricing.normalizeCodexModel(model) == "codex-auto-review"
+    }
+
     static func codexReportDayKeys(cache: CostUsageCache, range: CostUsageDayRange) -> [String] {
         cache.days.keys.sorted().filter {
             CostUsageDayRange.isInRange(dayKey: $0, since: range.sinceKey, until: range.untilKey)
@@ -17,6 +26,9 @@ extension CostUsageScanner {
     struct CodexRowCostBreakdown {
         var standardCostUSD: Double = 0
         var priorityCostUSD: Double = 0
+        var ultrafastCostUSD: Double = 0
+        var ultrafastTokens = 0
+        var sawUltrafastCost = false
         var standardTokens: Int = 0
         var priorityTokens: Int = 0
         var sawStandardCost = false
@@ -45,8 +57,8 @@ extension CostUsageScanner {
         }
 
         var totalCostUSD: Double? {
-            guard self.sawStandardCost || self.sawPriorityCost else { return nil }
-            return self.standardCostUSD + self.priorityCostUSD
+            guard self.sawStandardCost || self.sawPriorityCost || self.sawUltrafastCost else { return nil }
+            return self.standardCostUSD + self.priorityCostUSD + self.ultrafastCostUSD
         }
 
         var hasModeSplit: Bool {
@@ -55,11 +67,9 @@ extension CostUsageScanner {
 
         /// The rows account for exactly the group's billed tokens, so their per-request costs describe it.
         func coversGroup(canonicalTotalTokens: Int) -> Bool {
-            let (rowTokenTotal, overflow) = self.standardTokens.addingReportingOverflow(self.priorityTokens)
-            return !self.hasUnstableTokenRows
-                && !self.hasTokenOverflow
-                && !overflow
-                && rowTokenTotal == canonicalTotalTokens
+            !self.hasUnstableTokenRows && !self.hasTokenOverflow
+                && CheckedSum.integers([self.standardTokens, self.priorityTokens, self.ultrafastTokens])
+                == canonicalTotalTokens
         }
     }
 
@@ -87,7 +97,11 @@ extension CostUsageScanner {
             }
             let priorityMetadata = row.turnID.flatMap { priorityTurns[$0] }
             let isPriority = priorityMetadata != nil || row.pricingMode == "priority"
-            if isPriority {
+            if row.pricingMode == "ultrafast" {
+                let (total, overflow) = breakdown.ultrafastTokens.addingReportingOverflow(tokenCount)
+                breakdown.ultrafastTokens = overflow ? breakdown.ultrafastTokens : total
+                breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
+            } else if isPriority {
                 let (total, overflow) = breakdown.priorityTokens.addingReportingOverflow(tokenCount)
                 breakdown.priorityTokens = overflow ? breakdown.priorityTokens : total
                 breakdown.hasTokenOverflow = breakdown.hasTokenOverflow || overflow
@@ -110,7 +124,10 @@ extension CostUsageScanner {
                 continue
             }
             if hasTokens { breakdown.pricedRequestCount += 1 }
-            if isPriority {
+            if row.pricingMode == "ultrafast" {
+                breakdown.ultrafastCostUSD += cost
+                breakdown.sawUltrafastCost = true
+            } else if isPriority {
                 breakdown.priorityCostUSD += cost
                 breakdown.sawPriorityCost = true
             } else {
@@ -140,7 +157,8 @@ extension CostUsageScanner {
         let hasPriorityTokens = !(usage.codexPriorityTokens?.isEmpty ?? true)
 
         // Token maps are also the completion marker for models with no known pricing.
-        guard hasStandardTokens || hasPriorityTokens else { return true }
+        guard hasStandardTokens || hasPriorityTokens
+            || usage.codexRows?.contains(where: { $0.pricingMode == "ultrafast" }) == true else { return true }
         return (hasStandardCost && !hasStandardTokens) || (hasPriorityCost && !hasPriorityTokens)
     }
 
@@ -206,6 +224,10 @@ extension CostUsageScanner {
                 row.pricingModel = row.pricingModel ?? previous.pricingModel
                 row.pricingMode = row.pricingMode ?? previous.pricingMode
             }
+            if row.pricingMode == "ultrafast" {
+                row.pricingModel = row.pricingModel ?? row.model
+                return row
+            }
             let priorityMetadata = row.turnID.flatMap { priorityTurns[$0] }
             let isPriority = priorityMetadata != nil || row.pricingMode == "priority"
             row.pricingModel = priorityMetadata.map { Self.codexPriorityPricingModel(for: row, priorityMetadata: $0) }
@@ -246,6 +268,7 @@ extension CostUsageScanner {
             guard CostUsageDayRange.isInRange(dayKey: row.day, since: range.sinceKey, until: range.untilKey)
             else { continue }
 
+            guard row.pricingMode != "ultrafast" else { continue }
             guard let tokenCount = CheckedSum.integers([row.input, row.output]) else { return (nil, nil) }
             let priorityMetadata = row.turnID.flatMap { priorityTurns[$0] }
             let isPriority = priorityMetadata != nil || row.pricingMode == "priority"
@@ -357,7 +380,10 @@ extension CostUsageScanner {
         var updated = usage
         updated.days = days
         updated.codexCostCacheComplete = true
-        updated.codexSession = nil
+        // Deduplicated copies drop presentation metadata but retain the leaf's pricing eligibility.
+        updated.codexSession = usage.codexSession?.hasCreatorAccount.map {
+            CostUsageCodexSessionMetadata(hasCreatorAccount: $0)
+        }
         updated.claudeRows = nil
         updated.codexReadRetryBufferPresence = nil
         updated.codexParserRevision = CostUsageFileUsage.currentCodexParserRevision
@@ -1144,7 +1170,7 @@ extension CostUsageScanner {
     {
         guard isForceRescan else { return }
         for key in cache.files.keys {
-            guard let old = cache.files[key] else { continue }
+            guard let old = cache.files[key], old.codexArchived != true else { continue }
             guard !old.touchesCodexScanWindow(
                 sinceKey: range.scanSinceKey,
                 untilKey: range.scanUntilKey,
@@ -1181,6 +1207,8 @@ extension CostUsageScanner {
         modelsDevCacheRoot: URL? = nil,
         priorityTurns: [String: CodexPriorityTurnMetadata]? = nil,
         pricingResolver: CostUsagePricing.CodexResolver? = nil,
+        customPricing: CostUsageCustomPricing? = nil,
+        onPricedRow: ((CodexUsageRow, Double?, Bool) -> Void)? = nil,
         modelsDevCatalogLoader: (URL?) -> ModelsDevCatalog? = {
             CostUsagePricing.modelsDevCatalog(cacheRoot: $0)
         }) -> CostUsageDailyReport
@@ -1189,12 +1217,28 @@ extension CostUsageScanner {
         CostUsageStoreTestHooks.current.readWorkRecorder?.recordReportBuild()
         #endif
         let priorityTurns = priorityTurns ?? cache.codexResolvedPriorityTurns ?? [:]
+        let customPricing = customPricing ?? CostUsagePricing.customPricingOverlay()
         var reportCache = cache
         for (path, usage) in cache.files where self.needsCodexPricingMetadata(usage, range: range) {
             reportCache.files[path] = self.codexFileUsageWithPricingMetadata(
                 usage,
                 range: range,
                 priorityTurns: priorityTurns)
+        }
+        // Apply the free Auto-review policy to report copies; never overwrite saved request prices.
+        for (path, usage) in reportCache.files where usage.codexSession?.hasCreatorAccount == true {
+            for (index, row) in (usage.codexRows ?? []).enumerated() {
+                guard row.knownCostNanos == nil, row.eventIndex != nil, (row.unpricedTokens ?? 0) == 0,
+                      Self.codexAutoReviewIsIncludedInPlan(
+                          model: row.model,
+                          timestampUnixMs: row.timestampUnixMs,
+                          hasCreatorAccount: usage.codexSession?.hasCreatorAccount == true),
+                      customPricing.rates(
+                          providerID: CostUsagePricing.codexModelsDevProviderID,
+                          model: Self.codexPricedModel(for: row, priorityTurns: priorityTurns)) == nil
+                else { continue }
+                reportCache.files[path]?.codexRows?[index].isIncludedInPlan = true
+            }
         }
         var entries: [CostUsageDailyReport.Entry] = []
         var temporalBuckets = TemporalBuckets()
@@ -1224,7 +1268,7 @@ extension CostUsageScanner {
             priorityTurns: priorityTurns,
             modelsDevCatalog: catalog,
             modelsDevCacheRoot: modelsDevCacheRoot,
-            customPricing: CostUsagePricing.customPricingOverlay(),
+            customPricing: customPricing,
             pricingResolver: pricingResolver ?? CostUsagePricing.CodexResolver(catalog: catalog))
         for usage in reportCache.files.values {
             let reconciled = self.codexCanonicalPricingRows(usage)
@@ -1250,6 +1294,9 @@ extension CostUsageScanner {
                     pricing.authoritativeCostEvidenceGroups.insert(group)
                 }
                 if let pricingModel = row.pricingModel, pricingModel != row.model {
+                    pricing.requestPricingEvidenceGroups.insert(group)
+                }
+                if row.isIncludedInPlan == true {
                     pricing.requestPricingEvidenceGroups.insert(group)
                 }
             }
@@ -1292,8 +1339,10 @@ extension CostUsageScanner {
                 Self.addCodexHourly(
                     rows: pricing.rowsByDayModel[day]?[breakdown.modelName] ?? [],
                     pricing: pricing,
+                    allowIncluded: breakdown.costUSD != nil,
                     calendar: range.calendar,
-                    into: &temporalBuckets)
+                    into: &temporalBuckets,
+                    onPricedRow: onPricedRow)
             }
             if let entryCost = entry.costUSD {
                 totalCost += entryCost
@@ -1362,30 +1411,33 @@ extension CostUsageScanner {
 extension Data {
     func containsAscii(_ needle: String) -> Bool {
         guard let n = needle.data(using: .utf8) else { return false }
-        return self.range(of: n) != nil
+        guard !n.isEmpty else { return self.range(of: n) != nil }
+        guard n.count <= self.count else { return false }
+        return self.withUnsafeBytes { haystack in
+            n.withUnsafeBytes { pattern in
+                guard let base = haystack.baseAddress, let needleBase = pattern.baseAddress else { return false }
+                let first = Int32(pattern[0])
+                let limit = haystack.count - pattern.count + 1
+                var offset = 0
+                while offset < limit {
+                    guard let candidate = memchr(base.advanced(by: offset), first, limit - offset) else { return false }
+                    if memcmp(candidate, needleBase, pattern.count) == 0 { return true }
+                    offset = base.distance(to: UnsafeRawPointer(candidate)) + 1
+                }
+                return false
+            }
+        }
     }
 }
 
 extension [Int] {
     subscript(safe index: Int) -> Int? {
-        if index < 0 {
-            return nil
-        }
-        if index >= self.count {
-            return nil
-        }
-        return self[index]
+        self.indices.contains(index) ? self[index] : nil
     }
 }
 
 extension [UInt8] {
     subscript(safe index: Int) -> UInt8? {
-        if index < 0 {
-            return nil
-        }
-        if index >= self.count {
-            return nil
-        }
-        return self[index]
+        self.indices.contains(index) ? self[index] : nil
     }
 }
