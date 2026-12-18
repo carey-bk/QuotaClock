@@ -518,6 +518,18 @@ struct ProviderCard: View {
             }
         }
     }
+    /// The hero pool as a full-width bar, the way Claude shows its weekly limit.
+    private func matrixHeroBar(_ label: String) -> some View {
+        VStack(alignment: .leading, spacing: s(composition == .full ? 6 : 5)) {
+            HStack(alignment: .firstTextBaseline, spacing: s(3)) {
+                Text(label.uppercased() + (primary?.resetAt == nil ? "" : "  ·  " + AppText.value("RESET", language) + " " + claudeDate(primary?.resetAt)))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: s(3))
+                Text(QuotaFormat.percentage(primary?.remainingPercentage ?? 0))
+            }.font(sans(composition == .full ? 10 : 9.5, weight: .semibold)).tracking(s(0.5)).foregroundStyle(muted)
+            progressBar(primary?.remainingPercentage ?? 0, height: composition == .full ? 8 : 7)
+        }
+    }
     private func matrixContent(_ matrix: QuotaMatrix<LimitWindow>) -> some View {
         let full = composition == .full, compact = composition == .compact
         let heroLabel = matrixHeroLabel(matrix)
@@ -527,14 +539,14 @@ struct ProviderCard: View {
             HStack(alignment: .center, spacing: s(full ? 14 : 10)) {
                 VStack(alignment: .leading, spacing: s(-2)) {
                     Text(metric ?? "—")
-                        .font(.system(size: s(full ? 72 : compact ? 40 : 62), design: .serif))
+                        .font(.system(size: s(full ? 64 : compact ? 40 : 62), design: .serif))
                         .opacity(valueOpacity).lineLimit(1).minimumScaleFactor(0.55)
                         .contentTransition(.numericText())
                     Text(heroLabel).font(editorial(full ? 19 : compact ? 12 : 14, text: heroLabel))
                         .foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.6)
                 }.frame(width: compact ? nil : s(full ? 170 : 112), alignment: .leading)
                 if full {
-                    Rectangle().fill(rule).frame(width: s(1), height: s(84))
+                    Rectangle().fill(rule).frame(width: s(1), height: s(76))
                     VStack(alignment: .leading, spacing: s(7)) {
                         if let plan = provider?.planName { metadata("PLAN", plan, labelSize: 10, valueSize: 22) }
                         if !statusCopy.isEmpty {
@@ -549,9 +561,10 @@ struct ProviderCard: View {
                 }
             }
             Spacer(minLength: 0)
+            if !compact, primary != nil { matrixHeroBar(heroLabel) }
             if full {
-                Rectangle().fill(rule).frame(height: s(0.5)).padding(.bottom, s(4))
-                matrixGrid(matrix, labelWidth: 70, labelSize: 11, valueSize: 20, bar: 5, rowSpacing: 12, showsReset: true)
+                Rectangle().fill(rule).frame(height: s(0.5)).padding(.vertical, s(2))
+                matrixGrid(matrix, labelWidth: 72, labelSize: 11, valueSize: 19, bar: 5, rowSpacing: 8, showsReset: true)
             } else if compact {
                 matrixGrid(matrix, labelWidth: 52, labelSize: 8, valueSize: 11, bar: 2.5, rowSpacing: 4, showsReset: false, columnSpacing: 6)
             }
