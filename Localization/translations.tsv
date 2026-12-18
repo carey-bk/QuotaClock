@@ -488,3 +488,16 @@ No Code logs|Code ログなし|Code 기록 없음|Aucun journal Code
 Logs unavailable|ログ利用不可|기록 사용 불가|Journaux indisponibles
 Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.|ローカル Code ログの統計で、アカウント全体ではありません。Desktop は内蔵ログと関連セッション、CLI / その他は残りの共有ログです。未識別の Desktop セッションや通常のチャットは区別・集計できません。入力・出力・キャッシュを含み、過去7日（昨日まで）を表示します。ログ欠落は0にしません。|계정 전체가 아닌 로컬 Code 기록입니다. Desktop은 내장 및 연결된 세션, CLI / 기타는 나머지 공유 기록입니다. 표시되지 않은 Desktop 세션은 구분할 수 없으며 일반 채팅은 제외됩니다. 입력·출력·캐시 토큰을 포함하고 어제까지 7일을 표시합니다. 기록 없음은 0이 아닙니다.|Journaux Code locaux, pas le total du compte. Desktop : journaux intégrés et sessions liées. CLI / Autres : journaux partagés restants, sessions Desktop non identifiées incluses. Chats ordinaires exclus. Entrée, sortie et cache inclus. Graphique : 7 jours complets jusqu’à hier. Les journaux absents ne valent pas zéro.
 Update available|アップデートがあります|업데이트 사용 가능|Mise à jour disponible
+Sign In and Switch…|ログインして切り替え…|로그인 후 전환…|Se connecter et changer…
+Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.|切り替える前にログインして新しいセッションを認証してください。使用量の取得は Codex アプリのログインを保証しません。|전환 전에 로그인하여 새 세션을 승인하세요. 할당량 조회가 Codex 앱 로그인을 보장하지는 않습니다.|Connectez-vous pour autoriser une nouvelle session avant de changer de compte. La lecture du quota ne confirme pas la connexion dans Codex.
+Codex login saved and app reopened. Verify the signed-in account in Codex.|Codex のログインを保存し、アプリを再起動しました。Codex でログイン中のアカウントを確認してください。|Codex 로그인을 저장하고 앱을 다시 열었습니다. Codex에서 로그인 계정을 확인하세요.|Connexion Codex enregistrée et application rouverte. Vérifiez le compte connecté dans Codex.
+Show QuotaClock in Dock|Dock に QuotaClock を表示|Dock에 QuotaClock 표시|Afficher QuotaClock dans le Dock
+
+Layout|レイアウト|레이아웃|Disposition
+Retry|再試行|재시도|Réessayer
+Last updated %@|最終更新 %@|마지막 업데이트 %@|Dernière mise à jour %@
+Open QuotaClock to refresh.|QuotaClock を開いて更新してください。|QuotaClock을 열어 새로고침하세요.|Ouvrez QuotaClock pour actualiser.
+SIGN-IN REQUIRED|要ログイン|로그인 필요|CONNEXION REQUISE
+LAST UPDATED|最終更新|마지막 업데이트|MIS À JOUR
+Signed in, but this account cannot be switched to from QuotaClock.|ログインしましたが、QuotaClock からこのアカウントに切り替えることはできません。|로그인했지만 QuotaClock에서 이 계정으로 전환할 수 없습니다.|Connecté, mais impossible de passer à ce compte depuis QuotaClock.
+Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.|この Mac でサインイン済みの Antigravity アプリからモデルの使用枠を読み取ります。Antigravity を開いてサインインし、更新してください。QuotaClock は Antigravity の認証情報を保存しません。|이 Mac에서 로그인된 Antigravity 앱의 모델 할당량을 읽습니다. Antigravity를 열고 로그인한 후 새로고침하세요. QuotaClock은 Antigravity 자격 증명을 저장하지 않습니다.|Lit les quotas de modèles depuis l’application Antigravity connectée sur ce Mac. Ouvrez Antigravity, connectez-vous, puis actualisez. QuotaClock ne stocke pas les identifiants Antigravity.

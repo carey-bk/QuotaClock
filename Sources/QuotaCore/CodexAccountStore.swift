@@ -60,6 +60,7 @@ public actor CodexAccountStore {
     private let rpc: IsolatedCodexRPC
     private var inFlight: Set<UUID> = []
     private var switchRequested = false
+    private var pendingSignIns: Set<UUID> = []
     private var monitoringTasks: [UUID: Task<CodexAccountData?, Error>] = [:]
     public init() {
         root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock/Accounts")
@@ -191,6 +192,19 @@ public actor CodexAccountStore {
         if id != nil && previous == nil { throw AccountError.identityChanged }
         guard !saved.contains(where: { $0.id != id && $0.signature.lowercased() == signature.lowercased() }) else { throw AccountError.duplicate }
         let accountID = id ?? UUID()
+        guard !pendingSignIns.contains(accountID) else { throw AccountError.busy }
+        pendingSignIns.insert(accountID)
+        defer { pendingSignIns.remove(accountID) }
+        // Drain a quota read before replacing its credentials. New reads must
+        // not race this login or overwrite the newly issued session afterwards.
+        monitoringTasks[accountID]?.cancel()
+        let deadline = Date().addingTimeInterval(30)
+        while inFlight.contains(accountID) {
+            try Task.checkCancellation()
+            guard Date() < deadline else { throw AccountError.busy }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try Task.checkCancellation()
         let lease = try acquire(accountID)
         let loginLease = try AccountLease(root.appendingPathComponent("login.lock"))
         defer { withExtendedLifetime((lease, loginLease)) {} }
@@ -227,6 +241,7 @@ public actor CodexAccountStore {
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
     func fetch(_ id: UUID, at date: Date) async throws -> ProductQuota {
+        guard !pendingSignIns.contains(id) else { throw AccountError.busy }
         let operation = try operationLease(); defer { withExtendedLifetime(operation) {} }
         let lease = try acquire(id); defer { withExtendedLifetime(lease) {} }
         guard let account = try readRegistry().first(where: { $0.id == id }) else { throw AccountError.identityChanged }

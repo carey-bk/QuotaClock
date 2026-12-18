@@ -15,7 +15,7 @@ final class AmbientLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(result.rail!.y + result.rail!.height, h + 0.01)
         }
         let wide = AmbientLayoutEngine.layout(width: 5120, height: 1440, providerCount: 3)
-        XCTAssertLessThanOrEqual(wide.hero.width, 940)
+        XCTAssertEqual(wide.hero.height, 1440 * AmbientLayoutEngine.heroHeightShare, accuracy: 0.5)
         XCTAssertGreaterThan(wide.hero.width, wide.rail!.width)
         XCTAssertLessThanOrEqual(wide.hero.width / wide.hero.height, 1.25)
         let small = AmbientLayoutEngine.layout(width: 430, height: 280, providerCount: 6, preview: true)
@@ -67,6 +67,19 @@ final class AmbientLayoutTests: XCTestCase {
             XCTAssertEqual(two.itemsPerPage, h > w * 1.15 ? 1 : 2)
             XCTAssertEqual(two.pageCount, 1)
         }
+    }
+    func testLandscapeCompositionScalesWithLargeDisplays() {
+        // A 1440-point-tall display must not keep the 1080p composition size.
+        for (w, h) in [(1920.0, 1080.0), (2560, 1440), (3008, 1692), (3840, 2160), (5120, 2880)] {
+            let layout = AmbientLayoutEngine.layout(width: w, height: h, providerCount: 3)
+            XCTAssertEqual(layout.hero.height, h * AmbientLayoutEngine.heroHeightShare, accuracy: 0.5)
+            let groupWidth = layout.rail!.x + layout.rail!.width - layout.hero.x
+            XCTAssertGreaterThan(groupWidth / w, 0.68)
+            XCTAssertLessThanOrEqual(layout.rail!.x + layout.rail!.width, w + 0.01)
+            XCTAssertGreaterThanOrEqual(layout.hero.x, 0)
+        }
+        let portrait = AmbientLayoutEngine.layout(width: 2160, height: 3840, providerCount: 2)
+        XCTAssertGreaterThan(portrait.hero.width / 2160, 0.8)
     }
     func testBurnInBounds() {
         for step in 0..<1000 {

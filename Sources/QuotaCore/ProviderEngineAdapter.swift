@@ -17,9 +17,15 @@ public struct ProviderEngineAdapter: ProductAdapter {
         try Self.parse(await transport.usage(provider: definition.id), definition: definition, at: date)
     }
     public static func parse(_ data: Data, definition: ProviderEngineDefinition, at date: Date) throws -> ProductQuota {
+        try parse(data, engineID: definition.id, productID: definition.productID, providerID: definition.providerID,
+                  displayName: definition.name, at: date)
+    }
+    /// Native providers backed by the engine publish under their own product and provider IDs.
+    public static func parse(_ data: Data, engineID: String, productID: String, providerID: String,
+                             displayName: String, at date: Date) throws -> ProductQuota {
         guard data.count <= 2_097_152,
               let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], rows.count == 1,
-              let row = rows.first, row["provider"] as? String == definition.id else { throw ProviderFetchError.invalidResponse }
+              let row = rows.first, row["provider"] as? String == engineID else { throw ProviderFetchError.invalidResponse }
         if let error = row["error"] as? [String: Any] {
             if (error["code"] as? Int) == 4 { throw ProviderFetchError.timeout }
             throw ProviderFetchError.unavailable
@@ -79,7 +85,7 @@ public struct ProviderEngineAdapter: ProductAdapter {
         }
         guard !meters.isEmpty, Set(meters.map(\.id)).count == meters.count else { throw ProviderFetchError.invalidResponse }
         let identity = usage["identity"] as? [String: Any]
-        var product = ProductQuota(id: definition.productID, providerID: definition.providerID, displayName: definition.name,
+        var product = ProductQuota(id: productID, providerID: providerID, displayName: displayName,
             meters: meters, at: updated, planName: identity?["loginMethod"] as? String ?? usage["loginMethod"] as? String)
         if let reset = row["resetCredits"] as? [String: Any], let raw = reset["available"] {
             let value = try MeterJSON.number(raw)
@@ -116,6 +122,11 @@ public struct BundledProviderEngine: ProviderEngineTransport {
             return result
         } catch { await ProviderEngineGate.shared.release(); throw error }
     }
+    /// `usage` has no `--timeout` option (only `guard` does); passing it made every engine
+    /// provider fail argument parsing. The watchdog in `run` bounds the process instead.
+    static func arguments(provider: String) -> [String] {
+        ["usage", "--provider", provider, "--format", "json"]
+    }
     static func run(provider: String, config: URL, cancellation: ProcessCancellation,
                     executableURL: URL? = nil, timeout: TimeInterval = 25) throws -> Data {
         guard let executable = executableURL ?? Bundle.main.url(forAuxiliaryExecutable: "QuotaClockProviderEngine"),
@@ -126,7 +137,7 @@ public struct BundledProviderEngine: ProviderEngineTransport {
         guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1 else { throw ProviderFetchError.unavailable }
         defer { try? handle.close() }
         let process = Process(); process.executableURL = executable
-        process.arguments = ["usage", "--provider", provider, "--format", "json", "--timeout", "20"]
+        process.arguments = arguments(provider: provider)
         process.environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "NO_COLOR": "1", "CODEXBAR_CONFIG": config.path]
         process.standardOutput = output; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice

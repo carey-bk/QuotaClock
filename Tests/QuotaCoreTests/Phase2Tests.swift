@@ -59,6 +59,31 @@ final class Phase2Tests: XCTestCase {
         XCTAssertEqual(recovered.hero?.quotaChangedAt, first.hero?.quotaChangedAt)
         XCTAssertEqual(try writer.shared.read().revision, try writer.display.read().revision)
     }
+    func testConnectivityRecoveryBypassesTransportBackoffButNotRateLimit() async throws {
+        for status in [503, 429, 401] {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let writer = SnapshotPublisher(shared: SnapshotStore(url: folder.appendingPathComponent("group.json")), display: SnapshotStore(url: folder.appendingPathComponent("display.json")))
+            let client = SequenceHTTPClient(data: try fixture("DeepSeek/balance-cny.json"), statuses: [status, 200])
+            let adapter = DeepSeekProviderAdapter(credential: { "test-only" }, client: client)
+            let coordinator = ProviderRefreshCoordinator(adapters: [adapter], publisher: writer, existing: nil, enabled: ["deepseek"])
+            await coordinator.refreshAll(manual: true) { _ in }
+            let before = await coordinator.hasAutomaticRefreshDue()
+            XCTAssertFalse(before)
+            let retry = await coordinator.retryStatus()
+            XCTAssertNotNil(retry)
+            await coordinator.recoverConnectivity()
+            let due = await coordinator.hasAutomaticRefreshDue()
+            XCTAssertEqual(due, status == 503)
+            await coordinator.refreshAll(manual: false) { _ in }
+            let result = await coordinator.current()
+            XCTAssertEqual(result.providers.first?.health?.state == .healthy, status == 503)
+            if status == 503 {
+                let cleared = await coordinator.retryStatus()
+                XCTAssertNil(cleared)
+            }
+        }
+    }
     func testClaudeMockTransport() async throws {
         let data = try fixture("Claude/usage-object.json")
         let good = ClaudeProviderAdapter(credential: { "test-only" }, client: SequenceHTTPClient(data: data, statuses: [200]))

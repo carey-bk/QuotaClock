@@ -2,6 +2,7 @@ import SwiftUI
 import WidgetKit
 import QuotaCore
 import OSLog
+import Network
 
 @MainActor final class SnapshotController: ObservableObject {
     @Published var snapshot: QuotaSnapshot?
@@ -9,6 +10,8 @@ import OSLog
     @Published var widgetStatus = "Widget configuration not checked."
     @Published var error: String?
     @Published var refreshing = false
+    @Published var retryReason: String?
+    @Published var retryDate: Date?
     @Published var customAPIs: [GenericAPIConfiguration] = []
     @Published var validatingAPI = false
     @Published var apiFeedback: String?
@@ -72,6 +75,10 @@ import OSLog
     var coordinator: ProviderRefreshCoordinator?
     var openSettings: (() -> Void)?
     private var statusPanel: StatusPanelController?
+    private let pathMonitor = NWPathMonitor()
+    private var wasNetworkAvailable: Bool?
+    private var wakeObserver: NSObjectProtocol?
+    private var recoveryTask: Task<Void, Never>?
     private var periodicTask: Task<Void, Never>?
     private var accountObservationTask: Task<Void, Never>?
     private let logger = Logger(subsystem: "com.quotaclock", category: "publisher")
@@ -93,6 +100,19 @@ import OSLog
         load()
         inspectWidgets()
         statusPanel = StatusPanelController(model: self)
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let previous = self.wasNetworkAvailable
+                self.wasNetworkAvailable = available
+                if available && previous == false { self.scheduleRecovery() }
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "com.quotaclock.connectivity"))
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.scheduleRecovery() }
+        }
         periodicTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -110,7 +130,26 @@ import OSLog
             }
         }
     }
-    deinit { periodicTask?.cancel(); accountObservationTask?.cancel() }
+    deinit {
+        periodicTask?.cancel(); accountObservationTask?.cancel(); recoveryTask?.cancel()
+        pathMonitor.cancel()
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+    }
+    private func scheduleRecovery() {
+        recoveryTask?.cancel()
+        recoveryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard let self, let coordinator = self.coordinator else { return }
+            await coordinator.recoverConnectivity()
+            self.logger.notice("Connectivity/wake recovery scheduled")
+            // If another refresh or account switch is active, the periodic loop picks up the pending work.
+            await self.refreshAll(manual: false)
+        }
+    }
+    private func updateRetryStatus() async {
+        let retry = await coordinator?.retryStatus()
+        retryReason = retry?.reason; retryDate = retry?.date
+    }
     private func applyAppearance() {
         switch preferences.appearance {
         case .system: NSApp.appearance = nil
@@ -143,7 +182,11 @@ import OSLog
         // Publishing an unchanged value here creates a scene update feedback loop.
         guard next != platform else { return }
         if onboardingPreview { platform = next; applyLogo(); return }
-        do { try next.save(); platform = next; applyLogo() }
+        do {
+            try next.save(); platform = next; applyLogo()
+            let policy: NSApplication.ActivationPolicy = next.showDockIcon ? .regular : .accessory
+            if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+        }
         catch { self.error = "Could not save display settings"; return }
         Task {
             guard let coordinator else { return }
@@ -227,7 +270,8 @@ import OSLog
                 DeepSeekProductAdapter(credential: { ProductKeychain(.init(providerID: "deepseek", productID: "deepseek.api")).read() }),
                 GLMProvider(), KimiProvider(), KimiAPIProvider(), KimiAPIProvider(international: true),
                 BailianProvider(product: "coding-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.coding-plan") ?? "default" }),
-                BailianProvider(product: "token-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.token-plan") ?? "default" })] + ProviderEngineCatalog.all.map { ProviderEngineAdapter(definition: $0) } + customAPIs.map { GenericAPIProduct(configuration: $0, store: usageStore) }
+                BailianProvider(product: "token-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.token-plan") ?? "default" }),
+                AntigravityProvider()] + ProviderEngineCatalog.all.map { ProviderEngineAdapter(definition: $0) } + customAPIs.map { GenericAPIProduct(configuration: $0, store: usageStore) }
             coordinator = ProviderRefreshCoordinator(adapters: adapters, publisher: writer, existing: safeExisting, preferences: platform)
             Task {
                 guard let coordinator else { return }
@@ -258,6 +302,7 @@ import OSLog
             await MainActor.run { controller.show(next) }
         }
         if let stale = try? await coordinator.markStale() { show(stale) }
+        await updateRetryStatus()
         refreshing = false
         status = await coordinator.lastPublicationFailed() ? "Refresh finished; display export needs repair." : "Refresh finished."
     }
@@ -270,6 +315,7 @@ import OSLog
             await coordinator.refresh(providerID: id) { next in
                 await MainActor.run { controller.show(next) }
             }
+            await updateRetryStatus()
             refreshing = false
         }
     }
@@ -333,7 +379,14 @@ import OSLog
 }
 
 #if !ONBOARDING_PREVIEW
+final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(PlatformPreferences.load().showDockIcon ? .regular : .accessory)
+    }
+}
+
 @main struct QuotaClockApp: App {
+    @NSApplicationDelegateAdaptor(QuotaClockAppDelegate.self) private var appDelegate
     @StateObject private var model = SnapshotController()
     var body: some Scene {
         Window("QuotaClock — Settings", id: "settings") { QuotaClockRootView(model: model) }
@@ -358,6 +411,7 @@ struct MenuSnapshotView: View {
     var body: some View {
         MenuCardsView(choosingAccount: $model.menuAccountChooserOpen, snapshot: model.snapshot, language: model.preferences.effectiveMenuLanguage,
             refreshing: model.refreshing,
+            retryReason: model.retryReason, retryDate: model.retryDate,
             hasConfiguredProviders: !model.connectedSources.isEmpty,
             hasAvailableUpdate: updater.hasAvailableUpdate,
             accountOptions: model.accounts.filter { $0.providerID == "codex" }.map { $0.switchOption(currentIdentity: model.currentCodexIdentity) },

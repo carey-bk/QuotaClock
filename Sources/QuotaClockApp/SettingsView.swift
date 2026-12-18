@@ -4,10 +4,11 @@ import SwiftUI
 import QuotaCore
 
 private enum SettingsSection: String, CaseIterable, Hashable {
-    case general = "General", providers = "AI Services", menuBar = "Menu Bar", screenSaver = "Screen Saver", about = "About"
+    case general = "General", appearance = "Appearance", providers = "AI Services", menuBar = "Menu Bar", screenSaver = "Screen Saver", about = "About"
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .appearance: "paintpalette"
         case .providers: "square.stack.3d.up"
         case .menuBar: "menubar.rectangle"
         case .screenSaver: "display"
@@ -91,6 +92,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: SettingsTokens.sectionGap) {
                     switch selection ?? .general {
                     case .general: general
+                    case .appearance: appearance
                     case .providers: providers
                     case .menuBar: menuBar
                     case .screenSaver: saver
@@ -103,7 +105,13 @@ struct SettingsView: View {
             .id(selection)
             .navigationTitle(t((selection ?? .general).rawValue))
             .onReceive(NotificationCenter.default.publisher(for: .init("QuotaClockShowGeneralSettings"))) { _ in selection = .general }
-            .onAppear { model.openSettings = { openWindow(id: "settings") } }
+            .onChange(of: model.signingIn) { _, active in
+                if active { selection = .providers }
+            }
+            .onAppear {
+                model.openSettings = { openWindow(id: "settings") }
+                if model.signingIn { selection = .providers }
+            }
         }.font(.system(size: 13))
         .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(isPresented: $showingDiagnostics) {
@@ -120,7 +128,10 @@ struct SettingsView: View {
             #endif
             // Resume the onboarding browser login in the visible Codex draft.
             if model.signingIn {
-                model.providerSetup.beginAdding("codex", connected: model.connectedSources)
+                selection = .providers
+                if model.providerSetup.expandedID == nil {
+                    model.providerSetup.beginAdding("codex", connected: model.connectedSources)
+                }
             }
         }
         .sheet(isPresented: $addingAPI) { GenericAPIForm(model: model) { model.providerSetup.addedAPI($0) } }
@@ -161,6 +172,10 @@ struct SettingsView: View {
             }
             AppUpdateBanner()
             section("Behavior") {
+                Toggle(t("Show QuotaClock in Dock"), isOn: Binding(get: { model.platform.showDockIcon }, set: { visible in
+                    var next = model.platform; next.showDockIcon = visible; model.savePlatform(next)
+                }))
+                Divider()
                 Toggle(t("Show QuotaClock in Menu Bar"), isOn: menuVisible)
                 Divider()
                 Toggle(t("Launch at login"), isOn: Binding(get: {
@@ -190,15 +205,16 @@ struct SettingsView: View {
                 }
                 HStack { Spacer(); Button(t(model.refreshing ? "Refreshing…" : "Refresh All")) { Task { await model.refreshAll() } }.disabled(model.refreshing) }
             }
-            section("Software Updates") { AppUpdateSettings(language: language, includeScreenSaver: false) }
             section("Notifications") { ResetNotificationSettings(language: language, preview: model.onboardingPreview) }
-            section("Appearance") {
-                AppearanceSelection(model: model)
-                LogoSelection(model: model)
-            }
             section("Language") {
                 LanguageSelectionRows(model: model, detailed: true)
             }
+        }
+    }
+    private var appearance: some View {
+        VStack(alignment: .leading, spacing: SettingsTokens.sectionGap) {
+            section("Appearance") { AppearanceSelection(model: model) }
+            LogoSelection(model: model)
         }
     }
     private var providerRows: [String] {
@@ -222,7 +238,7 @@ struct SettingsView: View {
                             model.providerSetup.beginAdding(provider.id, connected: model.connectedSources)
                         }
                     }
-                    Menu("CodexBar · 100 接入入口") {
+                    Menu("CodexBar · \(ProviderEngineCatalog.all.count) 接入入口") {
                         ForEach(["A–F", "G–M", "N–S", "T–Z"], id: \.self) { group in
                             Menu(group) {
                                 ForEach(ProviderEngineCatalog.all.filter { engineGroup($0.name) == group }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { engine in
@@ -359,6 +375,9 @@ struct SettingsView: View {
                 TextField(t("CLI profile"), text: Binding(get: { UserDefaults.standard.string(forKey: "profile.\(definition.id)") ?? "default" }, set: { model.setCLIProfile($0, productID: definition.id) }))
                     .textFieldStyle(.roundedBorder)
                 Text(t("Refresh after changing the CLI profile.")).font(.system(size: 11)).foregroundStyle(.secondary)
+            } else if definition.providerID == "antigravity" {
+                Text(t("Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else if definition.providerID == "claude-code" {
                 Picker(t("Login source"), selection: Binding(get: {
                     UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
@@ -392,7 +411,10 @@ struct SettingsView: View {
             Button(t("Open Preview")) { openWindow(id: "menu-preview") }
             section("Behavior") {
                 Toggle(t("Show QuotaClock in Menu Bar"), isOn: menuVisible)
-                if model.platform.showMenuBar {
+                Text(t("Hiding the menu bar does not stop refresh, widgets or the screen saver.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if model.platform.showMenuBar {
+                section("Appearance") {
                     Picker(t("Menu bar icon"), selection: Binding(get: { model.platform.effectiveMenuBarIconStyle(hasConfiguredProviders: !model.connectedSources.isEmpty) }, set: {
                         var next = model.platform; next.menuBarIconStyle = $0; model.savePlatform(next)
                     })) {
@@ -408,20 +430,20 @@ struct SettingsView: View {
                             Text(t("Color")).tag(MenuBarGaugeColor.color)
                         }
                     }
-                    Picker(t("Dropdown position"), selection: Binding(get: { model.platform.menuBarAlignment }, set: {
-                        var next = model.platform; next.menuBarAlignment = $0; model.savePlatform(next)
-                    })) {
-                        Text(t("Left")).tag(MenuBarAlignment.left)
-                        Text(t("Center")).tag(MenuBarAlignment.center)
-                        Text(t("Right")).tag(MenuBarAlignment.right)
-                    }
                     Toggle(t("Show percentage or balance"), isOn: Binding(get: { model.platform.menuBarShowValue }, set: {
                         var next = model.platform; next.menuBarShowValue = $0; model.savePlatform(next)
                     }))
                     Text(t("Without a provider, the gauge appears. Add a provider to use its logo.")).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(t("Hiding the menu bar does not stop refresh, widgets or the screen saver.")).font(.caption).foregroundStyle(.secondary)
-                Divider()
+            }
+            section("Layout") {
+                Picker(t("Dropdown position"), selection: Binding(get: { model.platform.menuBarAlignment }, set: {
+                    var next = model.platform; next.menuBarAlignment = $0; model.savePlatform(next)
+                })) {
+                    Text(t("Left")).tag(MenuBarAlignment.left)
+                    Text(t("Center")).tag(MenuBarAlignment.center)
+                    Text(t("Right")).tag(MenuBarAlignment.right)
+                }
                 Picker(t("Maximum Providers"), selection: providerDisplay(\.menuLimit)) {
                     ForEach(1...8, id: \.self) { Text("\($0)").tag($0) }
                 }

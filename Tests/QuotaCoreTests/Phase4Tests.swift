@@ -2,6 +2,16 @@ import XCTest
 @testable import QuotaCore
 
 final class Phase4Tests: XCTestCase {
+    func testDockVisibilityDefaultsOnAndPersistsOptOut() throws {
+        XCTAssertTrue(PlatformPreferences().showDockIcon)
+        let legacy = try JSONDecoder().decode(PlatformPreferences.self, from: Data("{}".utf8))
+        XCTAssertTrue(legacy.showDockIcon)
+        var prefs = legacy; prefs.showDockIcon = false
+        let restored = try JSONDecoder().decode(PlatformPreferences.self, from: JSONEncoder().encode(prefs))
+        XCTAssertFalse(restored.showDockIcon)
+        XCTAssertTrue(restored.showMenuBar)
+    }
+
     func testProviderReorderingPersistsAcrossSurfacesAndPreservesVisibility() throws {
         var prefs = PlatformPreferences()
         prefs.menuOrder = ["kimi", "codex", "kimi", "obsolete"]

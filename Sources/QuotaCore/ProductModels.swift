@@ -142,7 +142,8 @@ public enum ProviderCatalog {
         .init(id: "deepseek", displayName: "DeepSeek", asset: "ProviderDeepSeek"),
         .init(id: "glm", displayName: "GLM / Zhipu", asset: "ProviderGLM"),
         .init(id: "kimi", displayName: "Kimi", asset: "ProviderKimi"),
-        .init(id: "bailian", displayName: "Qwen / Bailian", asset: "ProviderQwen")
+        .init(id: "bailian", displayName: "Qwen / Bailian", asset: "ProviderQwen"),
+        .init(id: "antigravity", displayName: "Antigravity", asset: "ProviderAntigravity")
     ] + ProviderEngineCatalog.all.map { .init(id: $0.providerID, displayName: $0.name + " (CodexBar)", asset: nil) }
     public static let products: [ProductDescriptor] = [
         .init(id: "codex.subscription", providerID: "codex", displayName: "Codex Subscription", reliability: .officialCLI, connection: "local"),
@@ -156,7 +157,8 @@ public enum ProviderCatalog {
         .init(id: "kimi.api-international", providerID: "kimi", displayName: "Kimi Open Platform (International)", reliability: .officialPublicAPI, connection: "key"),
         .init(id: "bailian.coding-plan", providerID: "bailian", displayName: "Bailian Coding Plan", reliability: .officialCLI, connection: "cli"),
         .init(id: "bailian.token-plan", providerID: "bailian", displayName: "Bailian Token Plan", reliability: .officialCLI, connection: "cli"),
-        .init(id: "bailian.paygo", providerID: "bailian", displayName: "Bailian Pay-as-you-go API", reliability: .unsupported, connection: "unsupported")
+        .init(id: "bailian.paygo", providerID: "bailian", displayName: "Bailian Pay-as-you-go API", reliability: .unsupported, connection: "unsupported"),
+        .init(id: AntigravityProvider.productID, providerID: "antigravity", displayName: "Antigravity Models", reliability: .communityVerified, connection: "local")
     ] + ProviderEngineCatalog.all.map(\.descriptor)
     public static func name(_ id: String) -> String { providers.first { $0.id == id }?.displayName ?? id }
     public static func product(_ id: String) -> ProductDescriptor { products.first { $0.id == id }! }

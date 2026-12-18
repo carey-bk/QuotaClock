@@ -125,7 +125,9 @@ private struct CodexAccountRow: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }.controlSize(.small)
             } else {
-                Text(t("Sign in to this account before switching to it."))
+                Button(t("Sign In and Switch…")) { model.switchCodexAccount(account) }
+                    .disabled(model.signingIn || model.switchingAccountID != nil)
+                Text(t("Sign in to authorize a new session before switching. Quota access does not verify the Codex app login."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

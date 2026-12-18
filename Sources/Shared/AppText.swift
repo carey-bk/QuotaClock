@@ -24,8 +24,10 @@ enum AppText {
         return table(language)[key] ?? key
     }
     private static let chinese: [String:String] = [
+        "Retry": "重试",
         "Refresh Now": "立即刷新",
         "Refreshing…": "正在刷新…",
+        "Layout": "布局",
         "Appearance": "外观",
         "Follow System": "跟随系统",
         "Dark": "深色",
@@ -513,9 +515,20 @@ enum AppText {
         "No Code logs": "无 Code 记录",
         "Logs unavailable": "记录暂不可用",
         "Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.": "Token 统计来自本机 Code 日志，不是账户总用量。Desktop：内嵌 Code 日志和已关联会话。CLI / 其他：其余共享 Code 日志，无法识别未标记的 Desktop 会话。不包含 Desktop 普通聊天。计入输入、输出和缓存 Token。柱状图为最近7个完整本地日，LAST DAY 指昨天；无记录时不显示为0。",
-        "Update available": "有可用更新"
+        "Update available": "有可用更新",
+        "Sign In and Switch…": "登录并切换…",
+        "Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.": "切换前请登录授权新会话。能读取额度不代表 Codex 应用登录有效。",
+        "Codex login saved and app reopened. Verify the signed-in account in Codex.": "已保存 Codex 登录并重新打开应用。请在 Codex 中确认登录账户。",
+        "Show QuotaClock in Dock": "在 Dock 中显示 QuotaClock",
+        "Last updated %@": "最后更新 %@",
+        "Open QuotaClock to refresh.": "打开 QuotaClock 以刷新。",
+        "SIGN-IN REQUIRED": "需要登录",
+        "LAST UPDATED": "最后更新",
+        "Signed in, but this account cannot be switched to from QuotaClock.": "已登录，但无法从 QuotaClock 切换到此账户。",
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "读取本机已登录的 Antigravity 应用中的模型额度。请打开 Antigravity 并登录，然后刷新。QuotaClock 不会保存 Antigravity 凭证。"
     ]
     private static let traditionalChinese: [String:String] = [
+        "Retry": "重試",
         "12-hour": "12 小時",
         "24-hour": "24 小時",
         "5-HOUR": "5 小時",
@@ -533,6 +546,7 @@ enum AppText {
         "AVAILABLE": "可用",
         "About": "關於",
         "App language": "應用程式語言",
+        "Layout": "佈局",
         "Appearance": "外觀",
         "Authentication": "需要登錄",
         "Authentication required": "需要登錄",
@@ -1005,7 +1019,17 @@ enum AppText {
         "No Code logs": "無 Code 紀錄",
         "Logs unavailable": "紀錄暫不可用",
         "Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.": "Token 統計來自本機 Code 日誌，並非帳戶總用量。Desktop：內嵌 Code 日誌及已關聯工作階段。CLI / 其他：其餘共用 Code 日誌，無法識別未標記的 Desktop 工作階段。不含一般聊天。計入輸入、輸出及快取 Token。圖表為最近7個完整本地日，LAST DAY 為昨天；無紀錄不顯示為0。",
-        "Update available": "有可用更新"
+        "Update available": "有可用更新",
+        "Sign In and Switch…": "登入並切換…",
+        "Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.": "切換前請登入授權新工作階段。能讀取額度不代表 Codex 應用程式登入有效。",
+        "Codex login saved and app reopened. Verify the signed-in account in Codex.": "已儲存 Codex 登入並重新開啟應用程式。請在 Codex 中確認登入帳戶。",
+        "Show QuotaClock in Dock": "在 Dock 中顯示 QuotaClock",
+        "Last updated %@": "最後更新 %@",
+        "Open QuotaClock to refresh.": "開啟 QuotaClock 以重新整理。",
+        "SIGN-IN REQUIRED": "需要登入",
+        "LAST UPDATED": "最後更新",
+        "Signed in, but this account cannot be switched to from QuotaClock.": "已登入，但無法從 QuotaClock 切換到此帳戶。",
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "讀取本機已登入的 Antigravity 應用程式中的模型額度。請開啟 Antigravity 並登入，然後重新整理。QuotaClock 不會儲存 Antigravity 憑證。"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1497,7 +1521,19 @@ enum AppText {
         "No Code logs": "Code ログなし",
         "Logs unavailable": "ログ利用不可",
         "Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.": "ローカル Code ログの統計で、アカウント全体ではありません。Desktop は内蔵ログと関連セッション、CLI / その他は残りの共有ログです。未識別の Desktop セッションや通常のチャットは区別・集計できません。入力・出力・キャッシュを含み、過去7日（昨日まで）を表示します。ログ欠落は0にしません。",
-        "Update available": "アップデートがあります"
+        "Update available": "アップデートがあります",
+        "Sign In and Switch…": "ログインして切り替え…",
+        "Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.": "切り替える前にログインして新しいセッションを認証してください。使用量の取得は Codex アプリのログインを保証しません。",
+        "Codex login saved and app reopened. Verify the signed-in account in Codex.": "Codex のログインを保存し、アプリを再起動しました。Codex でログイン中のアカウントを確認してください。",
+        "Show QuotaClock in Dock": "Dock に QuotaClock を表示",
+        "Layout": "レイアウト",
+        "Retry": "再試行",
+        "Last updated %@": "最終更新 %@",
+        "Open QuotaClock to refresh.": "QuotaClock を開いて更新してください。",
+        "SIGN-IN REQUIRED": "要ログイン",
+        "LAST UPDATED": "最終更新",
+        "Signed in, but this account cannot be switched to from QuotaClock.": "ログインしましたが、QuotaClock からこのアカウントに切り替えることはできません。",
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "この Mac でサインイン済みの Antigravity アプリからモデルの使用枠を読み取ります。Antigravity を開いてサインインし、更新してください。QuotaClock は Antigravity の認証情報を保存しません。"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -1989,7 +2025,19 @@ enum AppText {
         "No Code logs": "Code 기록 없음",
         "Logs unavailable": "기록 사용 불가",
         "Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.": "계정 전체가 아닌 로컬 Code 기록입니다. Desktop은 내장 및 연결된 세션, CLI / 기타는 나머지 공유 기록입니다. 표시되지 않은 Desktop 세션은 구분할 수 없으며 일반 채팅은 제외됩니다. 입력·출력·캐시 토큰을 포함하고 어제까지 7일을 표시합니다. 기록 없음은 0이 아닙니다.",
-        "Update available": "업데이트 사용 가능"
+        "Update available": "업데이트 사용 가능",
+        "Sign In and Switch…": "로그인 후 전환…",
+        "Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.": "전환 전에 로그인하여 새 세션을 승인하세요. 할당량 조회가 Codex 앱 로그인을 보장하지는 않습니다.",
+        "Codex login saved and app reopened. Verify the signed-in account in Codex.": "Codex 로그인을 저장하고 앱을 다시 열었습니다. Codex에서 로그인 계정을 확인하세요.",
+        "Show QuotaClock in Dock": "Dock에 QuotaClock 표시",
+        "Layout": "레이아웃",
+        "Retry": "재시도",
+        "Last updated %@": "마지막 업데이트 %@",
+        "Open QuotaClock to refresh.": "QuotaClock을 열어 새로고침하세요.",
+        "SIGN-IN REQUIRED": "로그인 필요",
+        "LAST UPDATED": "마지막 업데이트",
+        "Signed in, but this account cannot be switched to from QuotaClock.": "로그인했지만 QuotaClock에서 이 계정으로 전환할 수 없습니다.",
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "이 Mac에서 로그인된 Antigravity 앱의 모델 할당량을 읽습니다. Antigravity를 열고 로그인한 후 새로고침하세요. QuotaClock은 Antigravity 자격 증명을 저장하지 않습니다."
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -2481,6 +2529,18 @@ enum AppText {
         "No Code logs": "Aucun journal Code",
         "Logs unavailable": "Journaux indisponibles",
         "Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.": "Journaux Code locaux, pas le total du compte. Desktop : journaux intégrés et sessions liées. CLI / Autres : journaux partagés restants, sessions Desktop non identifiées incluses. Chats ordinaires exclus. Entrée, sortie et cache inclus. Graphique : 7 jours complets jusqu’à hier. Les journaux absents ne valent pas zéro.",
-        "Update available": "Mise à jour disponible"
+        "Update available": "Mise à jour disponible",
+        "Sign In and Switch…": "Se connecter et changer…",
+        "Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.": "Connectez-vous pour autoriser une nouvelle session avant de changer de compte. La lecture du quota ne confirme pas la connexion dans Codex.",
+        "Codex login saved and app reopened. Verify the signed-in account in Codex.": "Connexion Codex enregistrée et application rouverte. Vérifiez le compte connecté dans Codex.",
+        "Show QuotaClock in Dock": "Afficher QuotaClock dans le Dock",
+        "Layout": "Disposition",
+        "Retry": "Réessayer",
+        "Last updated %@": "Dernière mise à jour %@",
+        "Open QuotaClock to refresh.": "Ouvrez QuotaClock pour actualiser.",
+        "SIGN-IN REQUIRED": "CONNEXION REQUISE",
+        "LAST UPDATED": "MIS À JOUR",
+        "Signed in, but this account cannot be switched to from QuotaClock.": "Connecté, mais impossible de passer à ce compte depuis QuotaClock.",
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "Lit les quotas de modèles depuis l’application Antigravity connectée sur ce Mac. Ouvrez Antigravity, connectez-vous, puis actualisez. QuotaClock ne stocke pas les identifiants Antigravity."
     ]
 }

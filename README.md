@@ -10,7 +10,8 @@
 
 - **Three native surfaces:** a configurable menu bar panel, WidgetKit widgets, and a `.saver` screen saver.
 - **Multiple accounts and services:** native Codex accounts, Claude subscriptions, supported local CLI tools, and API balances.
-- **Extended integrations:** a pinned CodexBar Core/CLI engine provides 100 upstream integration IDs across providers, coding tools, and aggregators. Entries are opt-in and require their own credentials; inclusion is not a claim that every service has been tested with a real account.
+- **Antigravity:** reads Gemini and Claude/GPT model quotas (5-hour and weekly) from the Antigravity app signed in on this Mac.
+- **Extended integrations:** a pinned CodexBar Core/CLI engine provides 119 upstream integration IDs across providers, coding tools, and aggregators. Entries are opt-in and require their own credentials; inclusion is not a claim that every service has been tested with a real account.
 - **Claude Desktop and CLI:** read subscription quotas from the selected login source. Local Token totals and daily charts cover available **Code logs**, with Desktop-linked logs separated from CLI / other logs. Ordinary Desktop Chat Token accounting is not supported.
 - **Personalization:** light, dark, and system appearance; two app icons; provider or gauge menu bar icons; per-surface visibility and ordering.
 - **Auto Hero:** prioritize the currently signed-in account for the selected Hero provider, or keep a custom order.

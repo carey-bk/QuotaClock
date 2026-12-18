@@ -404,6 +404,39 @@ final class MultiAccountTests: XCTestCase {
         // Validation may refresh only the independently owned target.
         XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(target.id))).refreshToken, "work-refresh-rotated")
     }
+    func testSignInReplacementDrainsQuotaReadBeforeSavingNewSession() async throws {
+        try configure()
+        let store = store(timeout: 20), account = try await signIn(store)
+        let before = try activeFiles()
+        try configure("hangAfterRotate")
+        let read = Task { try await store.fetch(account.id, at: .now) }
+        for _ in 0..<200 {
+            if audit().contains(where: { $0["method"] as? String == "account/rateLimits/read" }) { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try configure(credential: auth(token: "fresh-independent-session"))
+        let renewed = try await store.signIn(signature: account.signature, replacing: account.id, show: { _ in })
+        do { _ = try await read.value; XCTFail("Old reader must stop before credential replacement") } catch is CancellationError {}
+        XCTAssertEqual(renewed.id, account.id)
+        XCTAssertNil(renewed.credentialsHandedToCodex)
+        XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "fresh-independent-session")
+        XCTAssertEqual(try activeFiles(), before)
+    }
+    func testHandedOffAccountNeedsFreshAuthorizationBeforeSwitchingBack() async throws {
+        try configure()
+        let store = store(), account = try await signIn(store), identity = await store.currentIdentity()
+        _ = try await store.switchAccount(to: account.id, expectedCurrentIdentity: identity, stopCodex: {})
+        try auth(account: "external", token: "external-session").write(to: activeHome.appendingPathComponent("auth.json"))
+        let before = try activeFiles(), saved = try await store.accounts()
+        XCTAssertFalse(try XCTUnwrap(saved.first { $0.id == account.id }).switchOption(currentIdentity: nil).canSwitch)
+        try configure(credential: auth(token: "new-authorized-session"))
+        let renewed = try await store.signIn(signature: account.signature, replacing: account.id, show: { _ in })
+        XCTAssertTrue(renewed.switchOption(currentIdentity: nil).canSwitch)
+        XCTAssertEqual(try activeFiles(), before)
+        let current = await store.currentIdentity()
+        _ = try await store.switchAccount(to: renewed.id, expectedCurrentIdentity: current, stopCodex: {})
+        XCTAssertEqual(try CodexCredential(Data(contentsOf: activeHome.appendingPathComponent("auth.json"))).identityKey, account.identityKey)
+    }
     func testHandoffUsesLatestAccessTokenAfterExternalSwitchWithoutRotating() async throws {
         try configure()
         let store = store(), target = try await signIn(store), identity = await store.currentIdentity()

@@ -41,6 +41,7 @@ public struct PlatformPreferences: Codable, Equatable, Sendable {
     public var appLogo: AppLogoStyle = .classic
     public var refreshPreference: RefreshPreference = .automaticOneMinute
     public var showMenuBar = true
+    public var showDockIcon = true
     public var menuBarIconStyle: MenuBarIconStyle = .clock
     public var menuBarShowValue = true
     public var menuBarHeroLarge = false
@@ -52,7 +53,7 @@ public struct PlatformPreferences: Codable, Equatable, Sendable {
     public var surfaces: SurfaceConfiguration?
     public var providerDisplay: ProviderDisplayConfiguration?
     public init() {}
-    private enum CodingKeys: String, CodingKey { case refreshPreference, menuBarAlignment, menuBarGaugeColor, appLogo, menuBarIconStyle, menuBarShowValue, menuBarHeroLarge, enabledProducts, display, menuOrder, saverOrder, showMenuBar, codexMultiAccount, connectionOrder, surfaces, providerDisplay }
+    private enum CodingKeys: String, CodingKey { case showDockIcon, refreshPreference, menuBarAlignment, menuBarGaugeColor, appLogo, menuBarIconStyle, menuBarShowValue, menuBarHeroLarge, enabledProducts, display, menuOrder, saverOrder, showMenuBar, codexMultiAccount, connectionOrder, surfaces, providerDisplay }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabledProducts = try c.decodeIfPresent(Set<String>.self, forKey: .enabledProducts) ?? []
@@ -60,6 +61,7 @@ public struct PlatformPreferences: Codable, Equatable, Sendable {
         menuOrder = try c.decodeIfPresent([String].self, forKey: .menuOrder) ?? ProviderCatalog.providers.map(\.id)
         saverOrder = try c.decodeIfPresent([String].self, forKey: .saverOrder) ?? menuOrder
         refreshPreference = try c.decodeIfPresent(RefreshPreference.self, forKey: .refreshPreference) ?? .automaticOneMinute
+        showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? true
         showMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showMenuBar) ?? true
         appLogo = try c.decodeIfPresent(AppLogoStyle.self, forKey: .appLogo) ?? .classic
         menuBarIconStyle = try c.decodeIfPresent(MenuBarIconStyle.self, forKey: .menuBarIconStyle) ?? .clock

@@ -7,6 +7,8 @@ struct MenuCardsView: View {
     let snapshot: QuotaSnapshot?
     let language: AppLanguage
     let refreshing: Bool
+    var retryReason: String?
+    var retryDate: Date?
     var hasConfiguredProviders: Bool = true
     var hasAvailableUpdate = false
     var accountOptions: [CodexAccountSwitchOption] = []
@@ -98,9 +100,16 @@ struct MenuCardsView: View {
             }
             HStack(spacing: 8) {
                 accountMenu
-                if let date = cards.compactMap(\.successfulQuotaUpdate).min() {
+                if let date = cards.compactMap(\.successfulQuotaUpdate).min() ?? snapshot?.generatedAt {
                     Group {
                         if refreshing { Text(t("Refreshing…")) }
+                        else if let retryReason, let retryDate {
+                            VStack(spacing: 1) {
+                                Text(t(retryReason)).lineLimit(1)
+                                HStack(spacing: 3) { Text(t("Retry")); Text(retryDate, style: .relative) }
+                                    .font(.system(size: 9))
+                            }
+                        }
                         else if cards.contains(where: { $0.isQuotaStale() }) { Text("\(t("Stale")) · \(date, style: .relative)") }
                         else { Text("\(t("Updated")) \(date, style: .relative)") }
                     }.font(.system(size: 11))
@@ -190,12 +199,12 @@ struct CodexAccountChooserView: View {
                                 Text("Codex \(option.name)").lineLimit(1)
                                 Spacer(minLength: 4)
                                 if option.isCurrent { Image(systemName: "checkmark") }
-                                else if !option.canSwitch { Image(systemName: "person.crop.circle.badge.exclamationmark") }
+                                else if !option.canSwitch { Text(t("Sign In Required")).font(.system(size: 10)) }
                             }.font(.system(size: 12)).padding(.horizontal, 10).frame(height: 33)
                                 .frame(maxWidth: .infinity)
                                 .background(Color.white.opacity(option.isCurrent ? 0.045 : 0.09), in: RoundedRectangle(cornerRadius: 9))
                                 .contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(!option.canSwitch || disabled)
+                        }.buttonStyle(.plain).disabled(option.isCurrent || disabled)
                             .help(t(option.isCurrent ? "Current account" : option.canSwitch ? "Switch Codex Account" : "Sign In Required"))
                     }
                 }

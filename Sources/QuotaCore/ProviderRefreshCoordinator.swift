@@ -11,6 +11,8 @@ public actor ProviderRefreshCoordinator {
     private var retryAfter: [String: Date] = [:]
     private var inFlight: Set<String> = []
     private var generation: [String: Int] = [:]
+    private var connectivityFailures: Set<String> = []
+    private var lastRecovery: Date?
     private var publicationFailed = false
     private var refreshAfterCredentialChange: Set<String> = []
     public static let freshnessThreshold: TimeInterval = 15 * 60
@@ -42,6 +44,7 @@ public actor ProviderRefreshCoordinator {
         let id = adapter.descriptor.id
         generation[id, default: 0] += 1
         adapters[id] = adapter
+        connectivityFailures.remove(id)
         refreshAfterCredentialChange.insert(id)
         retryAfter[id] = nil; failures[id] = nil
         if let account = adapter as? CodexAccountAdapter {
@@ -59,6 +62,7 @@ public actor ProviderRefreshCoordinator {
     public func unregister(_ id: String) {
         generation[id, default: 0] += 1
         adapters[id] = nil; products[id] = nil; retryAfter[id] = nil
+        connectivityFailures.remove(id)
     }
     public func current() -> QuotaSnapshot { snapshot }
     public func lastPublicationFailed() -> Bool { publicationFailed }
@@ -86,6 +90,21 @@ public actor ProviderRefreshCoordinator {
             return refreshAfterCredentialChange.contains(id) || preferences.refreshPreference.nextRefresh(after: products[id]?.health?.lastAttempt,
                 minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id]) <= date
         }
+    }
+    /// Only transport failures bypass backoff; authentication and rate limits retain their schedule.
+    public func recoverConnectivity(at date: Date = .now) {
+        guard lastRecovery.map({ date.timeIntervalSince($0) >= 30 }) ?? true else { return }
+        lastRecovery = date
+        for id in connectivityFailures where preferences.isProductEnabled(id) {
+            retryAfter[id] = nil
+            failures[id] = 0
+            refreshAfterCredentialChange.insert(id)
+        }
+    }
+    public func retryStatus() -> (reason: String, date: Date)? {
+        let pending = retryAfter.filter { preferences.isProductEnabled($0.key) && adapters[$0.key] != nil }
+        guard let next = pending.min(by: { $0.value < $1.value }) else { return nil }
+        return (products[next.key]?.health?.reason ?? "Request failed", next.value)
     }
     public func refreshAll(manual: Bool = false, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
         await refresh(ids: preferences.enabledProducts.sorted(), manual: manual, onUpdate: onUpdate)
@@ -141,6 +160,7 @@ public actor ProviderRefreshCoordinator {
         switch result {
         case .success(var product):
             if let account = adapters[id] as? CodexAccountAdapter { product.account = account.presentation }
+            connectivityFailures.remove(id)
             failures[id] = 0; retryAfter[id] = nil
             product.health = ProviderHealth(state: .healthy, lastAttempt: attemptedAt, lastSuccess: completedAt)
             if let old = products[id] {
@@ -150,6 +170,13 @@ public actor ProviderRefreshCoordinator {
             } else { product.metricChangedAt = completedAt }
             products[id] = product
         case .failure(let error):
+            connectivityFailures.remove(id)
+            if let fetchError = error as? ProviderFetchError {
+                switch fetchError {
+                case .unavailable, .timeout: connectivityFailures.insert(id)
+                default: break
+                }
+            } else if error is URLError { connectivityFailures.insert(id) }
             let state = (error as? ProviderFetchError)?.healthState ?? .error
             let count = min(6, failures[id, default: 0] + 1); failures[id] = count
             retryAfter[id] = completedAt.addingTimeInterval(state == .authenticationRequired ? 15 * 60 : min(3600, 300 * pow(2, Double(count - 1))))

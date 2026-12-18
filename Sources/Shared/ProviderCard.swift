@@ -10,6 +10,8 @@ enum ProviderCardTokens {
     static let accent = Color(red: 0.80, green: 0.82, blue: 0.77)
     static let panel = Color(red: 0.15, green: 0.16, blue: 0.17)
     static let rule = Color.white.opacity(0.19)
+    /// Reserved for data that needs attention: sign-in required or a stopped refresh.
+    static let warning = Color(red: 0.96, green: 0.72, blue: 0.42)
     static let radius: CGFloat = 22
     static let label = Font.system(size: 9, weight: .semibold, design: .rounded)
     static func title(_ density: ProviderCardDensity, scale: CGFloat, language: AppLanguage = .english) -> Font {
@@ -154,6 +156,29 @@ struct ProviderCard: View {
         formatter.dateFormat = compact ? "HH:mm" : "MM/dd HH:mm"
         return formatter.string(from: date)
     }
+    /// A reset time in the past, or a quota that needs sign-in, must not read as current.
+    /// The header then reports when the numbers were last confirmed instead.
+    private var freshness: (label: String, time: String, needsSignIn: Bool)? {
+        guard let provider, provider.hasMetric || !provider.limits.isEmpty else { return nil }
+        let now = Date()
+        let needsSignIn = provider.health?.state == .authenticationRequired
+        guard needsSignIn || provider.isQuotaStale(at: now) else { return nil }
+        var time = "—"
+        if let date = provider.successfulQuotaUpdate {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: language.localeIdentifier)
+            formatter.timeZone = .current
+            formatter.dateFormat = Calendar.current.isDate(date, inSameDayAs: now) ? "HH:mm" : "MM/dd HH:mm"
+            time = formatter.string(from: date)
+        }
+        return (AppText.value(needsSignIn ? "SIGN-IN REQUIRED" : "LAST UPDATED", language), time, needsSignIn)
+    }
+    private var headerLabel: String { freshness?.label ?? resetLabel }
+    private func headerTime() -> String { freshness?.time ?? resetTime(compact: false) }
+    private var showsHeaderStatus: Bool { freshness != nil || primary?.resetAt != nil }
+    private var headerStatusColor: Color { freshness?.needsSignIn == true ? ProviderCardTokens.warning : muted }
+    /// Older numbers stay legible but recede, so a glance does not mistake them for live data.
+    private var valueOpacity: Double { freshness == nil ? 1 : 0.5 }
     private var statusCopy: String {
         if provider?.isQuotaStale() == true { return "" }
         guard let primary else { return "" }
@@ -201,30 +226,30 @@ struct ProviderCard: View {
         HStack(alignment: .top, spacing: s(6)) {
             ProviderAccountHeader(provider: provider, titleSize: composition == .full ? 31 : compactCodex ? 12 : 14, scale: layoutScale)
             Spacer(minLength: s(2))
-            if compactCodex, primary?.resetAt != nil {
+            if compactCodex, showsHeaderStatus {
                 VStack(alignment: .trailing, spacing: s(1)) {
-                    Text(resetLabel).font(sans(7, weight: .semibold)).tracking(s(0.2))
-                    Text(resetTime(compact: false)).font(editorial(9.5, text: resetTime(compact: false)))
-                }.foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(headerLabel).font(sans(7, weight: .semibold)).tracking(s(0.2))
+                    Text(headerTime()).font(editorial(9.5, text: headerTime()))
+                }.foregroundStyle(headerStatusColor).lineLimit(1).minimumScaleFactor(0.75)
                     .frame(width: s(65), alignment: .trailing)
                     .offset(y: s(-2))
-            } else if primary?.resetAt != nil && !compact {
+            } else if showsHeaderStatus && !compact {
                 if density == .medium || density == .menuHero || density == .ambientRail {
                     HStack(alignment: .firstTextBaseline, spacing: s(5)) {
-                        Text(resetLabel).font(sans(7.5, weight: .semibold)).tracking(s(0.3))
-                        Text(resetTime(compact: false)).font(editorial(13, text: resetTime(compact: false)))
-                    }.foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(headerLabel).font(sans(7.5, weight: .semibold)).tracking(s(0.3))
+                        Text(headerTime()).font(editorial(13, text: headerTime()))
+                    }.foregroundStyle(headerStatusColor).lineLimit(1).minimumScaleFactor(0.7)
                 } else {
                     VStack(alignment: .trailing, spacing: s(2)) {
-                        Text(resetLabel).font(sans(13, weight: .semibold)).tracking(s(0.8))
-                        Text(resetTime(compact: false)).font(editorial(22, text: resetTime(compact: false)))
-                    }.foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.72)
+                        Text(headerLabel).font(sans(13, weight: .semibold)).tracking(s(0.8))
+                        Text(headerTime()).font(editorial(22, text: headerTime()))
+                    }.foregroundStyle(headerStatusColor).lineLimit(1).minimumScaleFactor(0.72)
                 }
             }
         }
-        if compact && !compactCodex, primary?.resetAt != nil {
-            Text(resetLabel + "  " + resetTime(compact: false))
-                .font(sans(8, weight: .medium)).foregroundStyle(muted)
+        if compact && !compactCodex, showsHeaderStatus {
+            Text(headerLabel + "  " + headerTime())
+                .font(sans(8, weight: .medium)).foregroundStyle(headerStatusColor)
                 .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
         }
         }
@@ -233,6 +258,7 @@ struct ProviderCard: View {
         VStack(alignment: .leading, spacing: s(-3)) {
             if let metric, size == .compact, primary != nil || isClaude {
                 Text(metric).font(.system(size: s(compactCodex ? 48 : 52), weight: .regular, design: .serif))
+                    .opacity(valueOpacity)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(height: s(compactCodex ? 48 : 52), alignment: .leading)
                     .contentTransition(.numericText())
@@ -242,6 +268,7 @@ struct ProviderCard: View {
                     .frame(height: s(compactCodex ? 16 : 18), alignment: .leading)
             } else if let metric {
                 Text(metric).font(ProviderCardTokens.metric(size, scale: layoutScale, oneWindow: composition == .full ? !showsFullProgress : secondary == nil, language: language)).lineLimit(1)
+                    .opacity(valueOpacity)
                     .minimumScaleFactor(metric.count > 8 ? 0.25 : 0.48)
                     .contentTransition(.numericText())
                 Text(primaryLabel).font(editorial(isClaude && (size == .full || size == .ambientHero) ? 20 : size == .compact ? 20 : size == .full || size == .ambientHero ? (showsFullProgress ? 32 : 38) : 15, text: primaryLabel))
@@ -281,7 +308,7 @@ struct ProviderCard: View {
         GeometryReader { bounds in
             Capsule().fill(track)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(accent)
+                    Capsule().fill(accent.opacity(valueOpacity))
                         .frame(width: max(0, bounds.size.width * min(100, max(0, value)) / 100))
                 }
         }.frame(height: s(height))
@@ -303,7 +330,7 @@ struct ProviderCard: View {
     // Only percentage subscription windows use this layout; API balances retain their own semantics.
     private var usesSubscriptionLayout: Bool {
         guard let provider, !provider.limits.isEmpty else { return false }
-        return ["kimi", "glm", "bailian"].contains(provider.baseProviderID)
+        return ["kimi", "glm", "bailian", "antigravity"].contains(provider.baseProviderID)
             && (provider.products == nil || provider.primaryMeter?.kind == .percentageQuota)
     }
     private func subscriptionName(_ limit: LimitWindow) -> String {
@@ -349,6 +376,7 @@ struct ProviderCard: View {
                 VStack(alignment: .leading, spacing: s(-2)) {
                     Text(metric ?? "—")
                         .font(.system(size: s(full ? 70 : compact ? 43 : 48), design: .serif))
+                        .opacity(valueOpacity)
                         .lineLimit(1).minimumScaleFactor(0.55)
                     Text(AppText.value("Remaining", language))
                         .font(editorial(full ? 24 : 14, text: AppText.value("Remaining", language)))
@@ -582,7 +610,36 @@ struct ProviderCard: View {
         if let limit = extra.limit { return amount + " / " + (f.string(from: NSNumber(value: limit)) ?? "—") }
         return amount
     }
-    private var claudeStats: some View {
+    private var hasClaudeLocalUsage: Bool {
+        guard let usage = provider?.usage else { return false }
+        return usage.totalTokens != nil || usage.lastDailyTokens != nil || usage.peakDailyTokens != nil
+            || !(usage.dailyHistory ?? []).isEmpty
+    }
+    /// Without local logs, a grid of dashes reads as broken. One quiet line states the scope instead.
+    private var claudeStatsUnavailable: some View {
+        VStack(alignment: .leading, spacing: s(10)) {
+            Rectangle().fill(rule).frame(height: s(0.5))
+            HStack(alignment: .firstTextBaseline, spacing: s(12)) {
+                if let count = provider?.bankResetCount {
+                    metadata("LIMIT RESETS", String(count), labelSize: 10, valueSize: 16)
+                }
+                Text(AppText.value("LOCAL TOKENS", language)).font(sans(10, weight: .semibold)).tracking(s(0.6))
+                    .foregroundStyle(muted)
+                Spacer(minLength: s(8))
+                let message = AppText.value(provider?.usage?.localStatus == .incomplete ? "Logs unavailable" : "No Code logs", language)
+                Text(message).font(editorial(14, text: message)).foregroundStyle(muted)
+            }.lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .help(AppText.value("Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable.", language))
+    }
+    @ViewBuilder private var claudeStats: some View {
+        if !hasClaudeLocalUsage && !(isClaudeMax && claudeFable != nil) {
+            claudeStatsUnavailable
+        } else {
+            claudeStatsGrid
+        }
+    }
+    private var claudeStatsGrid: some View {
         HStack(alignment: .top, spacing: s(12)) {
             VStack(alignment: .leading, spacing: s(12)) {
                 if let count = provider?.bankResetCount {

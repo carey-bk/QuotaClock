@@ -132,7 +132,7 @@ extension SnapshotController {
             catch { accountFeedback = accountMessage(error) }
         }
     }
-    func signInCodex(signature: String, replacing account: ProviderAccount? = nil) {
+    func signInCodex(signature: String, replacing account: ProviderAccount? = nil, switchAfterSignIn: Bool = false) {
         guard !onboardingPreview else { return }
         guard !signingIn, switchingAccountID == nil else { return }
         signingIn = true; accountFeedback = nil; signInPrompt = nil
@@ -152,6 +152,16 @@ extension SnapshotController {
                     }
                 }
                 try await accountAdded(account, isNew: isNew)
+                if switchAfterSignIn {
+                    signingIn = false
+                    // Switch only when the fresh login is switchable. Otherwise
+                    // switchCodexAccount would start another sign-in, looping on the browser.
+                    if account.switchOption(currentIdentity: currentCodexIdentity).canSwitch {
+                        switchCodexAccount(account)
+                    } else if account.identityKey != currentCodexIdentity {
+                        accountFeedback = "Signed in, but this account cannot be switched to from QuotaClock."
+                    }
+                }
             } catch is CancellationError { accountFeedback = nil }
             catch { accountFeedback = accountMessage(error) }
         }
@@ -201,7 +211,14 @@ extension SnapshotController {
 
     func switchCodexAccount(_ account: ProviderAccount) {
         guard !onboardingPreview, !signingIn, switchingAccountID == nil,
-              account.switchOption(currentIdentity: currentCodexIdentity).canSwitch else { return }
+              account.identityKey != currentCodexIdentity else { return }
+        guard account.switchOption(currentIdentity: currentCodexIdentity).canSwitch else {
+            menuAccountChooserOpen = false
+            providerSetup.expandedID = account.sourceID
+            signInCodex(signature: account.signature, replacing: account, switchAfterSignIn: true)
+            openSettings?()
+            return
+        }
         switchingAccountID = account.id
         accountFeedback = nil; accountSwitchFeedback = nil; accountSwitchStage = "Checking account…"
         let expectedIdentity = currentCodexIdentity
@@ -241,7 +258,7 @@ extension SnapshotController {
                 }
                 // Reopen immediately after the credential transaction, before any quota work.
                 try await desktop.reopen(launchIfClosed: true)
-                accountFeedback = "Codex login switched."
+                accountFeedback = "Codex login saved and app reopened. Verify the signed-in account in Codex."
                 accountSwitchFeedback = accountFeedback
             } catch {
                 let failure = accountMessage(error)

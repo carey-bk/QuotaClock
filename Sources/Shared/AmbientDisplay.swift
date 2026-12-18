@@ -31,8 +31,8 @@ struct AmbientDisplay: View {
             ZStack(alignment: .topLeading) {
                 AmbientBackdrop()
                 Group {
-                    if !layout.preview && (preferences.showClock || preferences.showDate) {
-                        clockLine(width: layout.clock.width)
+                    if !layout.preview && (preferences.showClock || preferences.showDate || staleSince != nil) {
+                        clockLine(size: CGSize(width: layout.clock.width, height: layout.clock.height))
                             .frame(width: layout.clock.width, height: layout.clock.height,
                                    alignment: .topTrailing)
                             .offset(x: layout.clock.x, y: layout.clock.y)
@@ -58,20 +58,51 @@ struct AmbientDisplay: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func clockLine(width: CGFloat) -> some View {
-        VStack(alignment: .trailing, spacing: width * 0.02) {
+    /// Set only when every displayed provider is past its freshness window, which
+    /// usually means the main app is not running to refresh the saver snapshot.
+    private var staleSince: Date? {
+        let providers = shown?.providers.filter(\.hasMetric) ?? []
+        guard !providers.isEmpty, providers.allSatisfy({ $0.isQuotaStale(at: now) }) else { return nil }
+        return providers.compactMap(\.successfulQuotaUpdate).max() ?? snapshot?.generatedAt
+    }
+
+    private func clockLine(size: CGSize) -> some View {
+        // The landscape clock shares the rail column; let it use that column's height
+        // instead of a fixed share of its width.
+        let timeSize = max(18, min(size.width * 0.2, size.height * 0.34))
+        let dateSize = timeSize * 0.32
+        return VStack(alignment: .trailing, spacing: timeSize * 0.12) {
             if preferences.showClock {
                 Text(AmbientTimeText.time(now, format: preferences.timeFormat, showAMPM: preferences.showAMPM, locale: locale))
-                    .font(.system(size: width * 0.112, weight: .regular, design: .serif))
+                    .font(.system(size: timeSize, weight: .light, design: .serif))
                     .monospacedDigit()
             }
             if preferences.showDate {
                 Text(now.formatted(.dateTime.month(.abbreviated).day().weekday(.wide).locale(locale)))
-                    .font(.system(size: width * 0.04, weight: .regular, design: .serif))
+                    .font(.system(size: dateSize, weight: .regular, design: .serif))
                     .foregroundStyle(ProviderCardTokens.muted)
             }
+            if let staleSince {
+                staleNotice(staleSince, size: max(11, dateSize * 0.62))
+                    .padding(.top, timeSize * 0.12)
+            }
         }.frame(maxWidth: .infinity, alignment: .trailing)
-            .foregroundStyle(ProviderCardTokens.ink).lineLimit(1).minimumScaleFactor(0.65)
+            .foregroundStyle(ProviderCardTokens.ink).lineLimit(1).minimumScaleFactor(0.5)
+    }
+
+    private func staleNotice(_ date: Date, size: CGFloat) -> some View {
+        let language = preferences.effectiveSaverLanguage
+        let stamp = date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
+        return VStack(alignment: .trailing, spacing: size * 0.3) {
+            HStack(spacing: size * 0.45) {
+                Circle().fill(ProviderCardTokens.warning).frame(width: size * 0.5, height: size * 0.5)
+                Text(String(format: AppText.value("Last updated %@", language), stamp))
+            }.font(.system(size: size, weight: .semibold, design: .default))
+            Text(AppText.value("Open QuotaClock to refresh.", language))
+                .font(.system(size: size * 0.92, design: .default))
+                .foregroundStyle(ProviderCardTokens.muted)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func scaledCard(provider: ProviderQuota?, density: ProviderCardDensity, base: CGSize) -> some View {
