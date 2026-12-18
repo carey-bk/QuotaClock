@@ -524,15 +524,15 @@ struct ProviderCard: View {
         return VStack(alignment: .leading, spacing: s(full ? 8 : compact ? 4 : 5)) {
             header(compact: compact)
             Spacer(minLength: 0)
-            HStack(alignment: .center, spacing: s(full ? 14 : 12)) {
+            HStack(alignment: .center, spacing: s(full ? 14 : 10)) {
                 VStack(alignment: .leading, spacing: s(-2)) {
                     Text(metric ?? "—")
-                        .font(.system(size: s(full ? 72 : compact ? 40 : 50), design: .serif))
+                        .font(.system(size: s(full ? 72 : compact ? 40 : 62), design: .serif))
                         .opacity(valueOpacity).lineLimit(1).minimumScaleFactor(0.55)
                         .contentTransition(.numericText())
                     Text(heroLabel).font(editorial(full ? 19 : compact ? 12 : 14, text: heroLabel))
                         .foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.6)
-                }.frame(width: compact ? nil : s(full ? 170 : 124), alignment: .leading)
+                }.frame(width: compact ? nil : s(full ? 170 : 112), alignment: .leading)
                 if full {
                     Rectangle().fill(rule).frame(width: s(1), height: s(84))
                     VStack(alignment: .leading, spacing: s(7)) {
