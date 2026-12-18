@@ -7,13 +7,68 @@ navigation?.addEventListener('click',event=>{if(event.target.closest('a'))closeN
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&navToggle?.getAttribute('aria-expanded')==='true'){closeNavigation();navToggle.focus();}});
 const header=document.querySelector('.site-header');
 addEventListener('scroll',()=>header?.classList.toggle('scrolled',scrollY>8),{passive:true});
-const releaseDialog=document.querySelector('#release-dialog');
-document.querySelectorAll('[data-release-info]').forEach(button=>button.addEventListener('click',()=>releaseDialog.showModal()));
-document.querySelectorAll('.dialog-close,.dialog-done').forEach(button=>button.addEventListener('click',()=>releaseDialog.close()));
 
 // Native artwork is captured from production SwiftUI views with fictional data.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const asset = name => `assets/native/${name}.webp`;
+const siteRoot = document.documentElement.dataset.root || '';
+const asset = name => `${siteRoot}assets/native/${name}.webp`;
+const releaseDialog=document.querySelector('#release-dialog');
+document.querySelectorAll('[data-release-info]').forEach(button=>button.addEventListener('click',()=>releaseDialog?.showModal()));
+document.querySelectorAll('.dialog-close,.dialog-done').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
+document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();}));
+
+// Downloads stay plain links. On a Mac the installation guide follows the click; elsewhere the link is shared instead.
+const downloadDialog=document.querySelector('#download-dialog');
+const macDialog=document.querySelector('#mac-dialog');
+const touchMac=navigator.maxTouchPoints>1;
+const isMac=/mac/i.test(navigator.userAgentData?.platform||navigator.platform||'')&&!touchMac;
+const shareButton=macDialog?.querySelector('[data-share-link]');
+const shareStatus=macDialog?.querySelector('.dialog-status');
+if(macDialog&&!isMac){
+ document.querySelectorAll('.button.accent[data-download]').forEach(link=>link.textContent='Get it for your Mac');
+ if(navigator.share)shareButton.textContent='Share link';
+}
+document.querySelectorAll('[data-download]').forEach(link=>link.addEventListener('click',event=>{
+ if(!isMac&&macDialog){event.preventDefault();shareStatus.textContent='';macDialog.showModal();return;}
+ if(downloadDialog)setTimeout(()=>downloadDialog.showModal(),250);
+}));
+shareButton?.addEventListener('click',async()=>{
+ const url=location.href.split('#')[0];
+ try{
+  if(navigator.share){await navigator.share({title:document.title,url});return;}
+  await navigator.clipboard.writeText(url);shareStatus.textContent='Link copied. Open it on your Mac to download.';
+ }catch(error){if(error?.name!=='AbortError')shareStatus.textContent=url;}
+});
+macDialog?.querySelector('[data-download-anyway]')?.addEventListener('click',()=>macDialog.close());
+
+// The film loads only when played. Chapter buttons seek, then play with sound after the visitor's click.
+const film=document.querySelector('#film-video');
+const filmFrame=film?.closest('.film-frame');
+function playFilm(time){
+ if(!film)return;
+ if(typeof time==='number'){
+  if(film.readyState>0)film.currentTime=time;
+  else film.addEventListener('loadedmetadata',()=>{film.currentTime=time;},{once:true});
+ }
+ film.play().catch(()=>{});
+}
+if(film){
+ // Native controls appear once playback starts; without JavaScript they are always available.
+ film.controls=false;
+ film.addEventListener('play',()=>{film.controls=true;filmFrame.classList.add('is-playing');});
+ film.addEventListener('ended',()=>filmFrame.classList.remove('is-playing'));
+ film.addEventListener('timeupdate',()=>{
+  let current=null;
+  document.querySelectorAll('[data-film-time]').forEach(button=>{if(film.currentTime+.25>=Number(button.dataset.filmTime))current=button;});
+  document.querySelectorAll('[data-film-time]').forEach(button=>button.toggleAttribute('aria-current',button===current));
+ });
+ document.querySelectorAll('[data-film-play]').forEach(control=>control.addEventListener('click',event=>{
+  event.preventDefault();
+  if(control.tagName==='A')film.closest('section').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'});
+  playFilm();
+ }));
+ document.querySelectorAll('[data-film-time]').forEach(button=>button.addEventListener('click',()=>playFilm(Number(button.dataset.filmTime))));
+}
 let account = 'alpha';
 const stage = document.querySelector('#native-switch-stage');
 const chooser = document.querySelector('#native-chooser');

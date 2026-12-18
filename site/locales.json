@@ -7,7 +7,7 @@
   {
     "en": "Skip to content",
     "zh-CN": "跳转到主要内容",
-    "zh-TW": "跳轉到主要內容"
+    "zh-TW": "跳至主要內容"
   },
   {
     "en": "QuotaClock home",
@@ -17,22 +17,22 @@
   {
     "en": "Open navigation",
     "zh-CN": "打开导航",
-    "zh-TW": "打開導航"
+    "zh-TW": "開啟導覽"
   },
   {
     "en": "Close navigation",
     "zh-CN": "关闭导航",
-    "zh-TW": "關閉導航"
+    "zh-TW": "關閉導覽"
   },
   {
     "en": "Main navigation",
     "zh-CN": "主导航",
-    "zh-TW": "主導航"
+    "zh-TW": "主要導覽"
   },
   {
     "en": "Overview",
     "zh-CN": "概览",
-    "zh-TW": "概覽"
+    "zh-TW": "總覽"
   },
   {
     "en": "Screen Saver",
@@ -73,11 +73,6 @@
     "en": "Download for macOS",
     "zh-CN": "下载 macOS 版",
     "zh-TW": "下載 macOS 版"
-  },
-  {
-    "en": "Requires macOS 14 or later",
-    "zh-CN": "适用于 macOS 14.0 及以上版本",
-    "zh-TW": "適用於 macOS 14.0 及以上版本"
   },
   {
     "en": "One quota. Everywhere",
@@ -122,7 +117,7 @@
   {
     "en": "Replay menu preview",
     "zh-CN": "重播菜单演示",
-    "zh-TW": "重播選單演示"
+    "zh-TW": "重播選單示範"
   },
   {
     "en": "On your desktop.",
@@ -177,12 +172,12 @@
   {
     "en": "Open the switcher, choose another account, and QuotaClock takes care of the switch.",
     "zh-CN": "打开切换器，选好下一个账户。马上回到创作。",
-    "zh-TW": "打開切換器，選好下一個帳號。馬上回到創作。"
+    "zh-TW": "開啟切換器，選好下一個帳號。馬上回到創作。"
   },
   {
     "en": "Open menu",
     "zh-CN": "打开菜单",
-    "zh-TW": "打開選單"
+    "zh-TW": "開啟選單"
   },
   {
     "en": "Choose account",
@@ -202,12 +197,12 @@
   {
     "en": "Play animation",
     "zh-CN": "播放演示",
-    "zh-TW": "播放演示"
+    "zh-TW": "播放示範"
   },
   {
     "en": "Replay animation",
     "zh-CN": "重播演示",
-    "zh-TW": "重播演示"
+    "zh-TW": "重播示範"
   },
   {
     "en": "Playing…",
@@ -217,22 +212,22 @@
   {
     "en": "Restarting Codex…",
     "zh-CN": "正在重启 Codex…",
-    "zh-TW": "正在重啓 Codex…"
+    "zh-TW": "正在重新啟動 Codex…"
   },
   {
     "en": "Open the menu to switch accounts.",
     "zh-CN": "打开菜单，即可切换账户。",
-    "zh-TW": "打開選單，即可切換帳號。"
+    "zh-TW": "開啟選單，即可切換帳號。"
   },
   {
     "en": "Try the switch icon, or play the walkthrough.",
     "zh-CN": "点击切换图标试试，或播放完整演示。",
-    "zh-TW": "點選切換圖標試試，或播放完整演示。"
+    "zh-TW": "點選切換圖示試試，或播放完整示範。"
   },
   {
     "en": "Your current Codex account.",
     "zh-CN": "当前 Codex 账户。",
-    "zh-TW": "當前 Codex 帳號。"
+    "zh-TW": "目前 Codex 帳號。"
   },
   {
     "en": "Choose your next Codex account.",
@@ -247,22 +242,22 @@
   {
     "en": "Signing out of Codex {name}…",
     "zh-CN": "正在退出 Codex {name}…",
-    "zh-TW": "正在退出 Codex {name}…"
+    "zh-TW": "正在登出 Codex {name}…"
   },
   {
     "en": "Signing out of the current account…",
     "zh-CN": "正在退出当前账户…",
-    "zh-TW": "正在退出當前帳號…"
+    "zh-TW": "正在登出目前帳號…"
   },
   {
     "en": "Signing out…",
     "zh-CN": "正在退出…",
-    "zh-TW": "正在退出…"
+    "zh-TW": "正在登出…"
   },
   {
     "en": "Restarting Codex with the selected account…",
     "zh-CN": "正在使用所选账户重启 Codex…",
-    "zh-TW": "正在使用所選帳號重啓 Codex…"
+    "zh-TW": "正在使用所選帳號重新啟動 Codex…"
   },
   {
     "en": "Switch complete. {quota}% remaining.",
@@ -277,12 +272,12 @@
   {
     "en": "Switcher closed. Your demo account stays unchanged.",
     "zh-CN": "切换器已关闭，演示账户保持不变。",
-    "zh-TW": "切換器已關閉，演示帳號保持不變。"
+    "zh-TW": "切換器已關閉，示範帳號保持不變。"
   },
   {
     "en": "Opening the QuotaClock menu…",
     "zh-CN": "正在打开 QuotaClock 菜单…",
-    "zh-TW": "正在打開 QuotaClock 選單…"
+    "zh-TW": "正在開啟 QuotaClock 選單…"
   },
   {
     "en": "Refreshing preview…",
@@ -327,17 +322,12 @@
   {
     "en": "Supported",
     "zh-CN": "已支持",
-    "zh-TW": "已支持"
+    "zh-TW": "已支援"
   },
   {
     "en": "Session & weekly limits",
     "zh-CN": "会话与每周额度",
-    "zh-TW": "會話與每周額度"
-  },
-  {
-    "en": "Local sign-in connection",
-    "zh-CN": "本地登录连接",
-    "zh-TW": "本地登入連接"
+    "zh-TW": "工作階段與每週額度"
   },
   {
     "en": "API balance",
@@ -347,7 +337,7 @@
   {
     "en": "Connect with your API key",
     "zh-CN": "使用 API Key 连接",
-    "zh-TW": "使用 API Key 連接"
+    "zh-TW": "使用 API Key 連線"
   },
   {
     "en": "Usage & reset windows",
@@ -362,7 +352,7 @@
   {
     "en": "China and international API",
     "zh-CN": "国内与国际 API",
-    "zh-TW": "國內與國際 API"
+    "zh-TW": "中國與國際 API"
   },
   {
     "en": "Coding Plan & Token Plan",
@@ -372,12 +362,12 @@
   {
     "en": "Connect through the Bailian CLI",
     "zh-CN": "通过 Bailian CLI 连接",
-    "zh-TW": "通過 Bailian CLI 連接"
+    "zh-TW": "透過 Bailian CLI 連線"
   },
   {
     "en": "Which products are supported?",
     "zh-CN": "具体支持哪些产品？",
-    "zh-TW": "具體支持哪些產品？"
+    "zh-TW": "具體支援哪些產品？"
   },
   {
     "en": "View the provider catalog on GitHub ↗",
@@ -412,7 +402,7 @@
   {
     "en": "Your limits, even when your Mac is at rest.",
     "zh-CN": "Mac 闲下来，额度信息依然在线。",
-    "zh-TW": "Mac 閒下來，額度信息依然在線。"
+    "zh-TW": "Mac 閒下來，額度資訊依然在線。"
   },
   {
     "en": "Widgets",
@@ -445,26 +435,6 @@
     "zh-TW": "額度一恢復，第一時間知道。"
   },
   {
-    "en": "Open by design.",
-    "zh-CN": "开放，从设计之初。",
-    "zh-TW": "開放，從設計之初。"
-  },
-  {
-    "en": "See how it works. Make it yours. Make it better.",
-    "zh-CN": "看它如何运作，也让它变得更好。",
-    "zh-TW": "看它如何運作，也讓它變得更好。"
-  },
-  {
-    "en": "Your accounts deserve software you can inspect.",
-    "zh-CN": "QuotaClock，从一开始就选择开放。",
-    "zh-TW": "QuotaClock，從一開始就選擇開放。"
-  },
-  {
-    "en": "Explore the repository",
-    "zh-CN": "浏览代码仓库",
-    "zh-TW": "瀏覽代碼倉庫"
-  },
-  {
     "en": "A quieter way to keep your AI quota in view.",
     "zh-CN": "更安静地，让 AI 额度始终在视线之内。",
     "zh-TW": "更安靜地，讓 AI 額度始終在視線之內。"
@@ -473,11 +443,6 @@
     "en": "Latest release ↗",
     "zh-CN": "最新版本 ↗",
     "zh-TW": "最新版本 ↗"
-  },
-  {
-    "en": "Changelog ↗",
-    "zh-CN": "更新日志 ↗",
-    "zh-TW": "更新日誌 ↗"
   },
   {
     "en": "Know your limits.",
@@ -502,22 +467,12 @@
   {
     "en": "Open the DMG and drag QuotaClock into Applications.",
     "zh-CN": "打开 DMG，将 QuotaClock 拖入「应用程序」文件夹。",
-    "zh-TW": "打開 DMG，將 QuotaClock 拖入「應用程式」文件夾。"
+    "zh-TW": "開啟 DMG，將 QuotaClock 拖入「應用程式」資料夾。"
   },
   {
     "en": "Double-click QuotaClock.saver, then select it in System Settings.",
     "zh-CN": "双击 QuotaClock.saver 完成安装，然后前往「系统设置」选择 QuotaClock 屏保。",
     "zh-TW": "雙擊 QuotaClock.saver 完成安裝，然後前往「系統設定」選擇 QuotaClock 螢幕保護程式。"
-  },
-  {
-    "en": "Connect your AI services in the app. Add widgets from Edit Widgets on your desktop.",
-    "zh-CN": "在 QuotaClock 中连接你的 AI 服务；如需添加小组件，在桌面进入「编辑小组件」即可。",
-    "zh-TW": "在 QuotaClock 中連接你的 AI 服務；如需添加小工具，在桌面進入「編輯小工具」即可。"
-  },
-  {
-    "en": "Developer ID signed; Apple notarization is not yet complete. Codex account switching restarts Codex, so finish active tasks first. macOS controls WidgetKit refresh timing.",
-    "zh-CN": "应用已使用 Developer ID 签名，目前尚未完成 Apple 公证。切换 Codex 账户时会重启 Codex，请先完成正在进行的任务。小组件的实际刷新时机由 macOS WidgetKit 决定。",
-    "zh-TW": "應用已使用 Developer ID 簽名，目前尚未完成 Apple 公證。切換 Codex 帳號時會重啓 Codex，請先完成正在進行的任務。小工具的實際重新整理時機由 macOS WidgetKit 決定。"
   },
   {
     "en": "Read the release notes ↗",
@@ -527,12 +482,7 @@
   {
     "en": "Releases",
     "zh-CN": "版本发布",
-    "zh-TW": "版本發佈"
-  },
-  {
-    "en": "Changelog",
-    "zh-CN": "更新日志",
-    "zh-TW": "更新日誌"
+    "zh-TW": "版本發布"
   },
   {
     "en": "Privacy",
@@ -542,7 +492,7 @@
   {
     "en": "Close release information",
     "zh-CN": "关闭版本信息",
-    "zh-TW": "關閉版本信息"
+    "zh-TW": "關閉版本資訊"
   },
   {
     "en": "A little more time.",
@@ -552,12 +502,12 @@
   {
     "en": "The public download is not available yet. Explore the QuotaClock demo while we get it ready.",
     "zh-CN": "公开下载暂未开放。准备就绪之前，不妨先体验 QuotaClock 的在线演示。",
-    "zh-TW": "公開下載暫未開放。準備就緒之前，不妨先體驗 QuotaClock 的在線演示。"
+    "zh-TW": "公開下載暫未開放。準備就緒之前，不妨先體驗 QuotaClock 的線上示範。"
   },
   {
     "en": "Back to the demo",
     "zh-CN": "返回演示",
-    "zh-TW": "返回演示"
+    "zh-TW": "返回示範"
   },
   {
     "en": "MacBook showing QuotaClock",
@@ -567,12 +517,12 @@
   {
     "en": "QuotaClock native screen saver: Codex Alpha 87% and secondary AI services. Fictional demonstration data.",
     "zh-CN": "QuotaClock 原生屏保：Codex Alpha 剩余 87%，并显示其他 AI 服务。数据均为虚构演示数据。",
-    "zh-TW": "QuotaClock 原生螢幕保護程式：Codex Alpha 剩餘 87%，並顯示其他 AI 服務。資料均為虛構演示資料。"
+    "zh-TW": "QuotaClock 原生螢幕保護程式：Codex Alpha 剩餘 87%，並顯示其他 AI 服務。資料均為虛構示範資料。"
   },
   {
     "en": "Native QuotaClock screen saver: Codex {name} {quota}% and secondary AI services. Illustrative data.",
     "zh-CN": "QuotaClock 原生屏保：Codex {name} 剩余 {quota}%，并显示其他 AI 服务。数据均为虚构演示数据。",
-    "zh-TW": "QuotaClock 原生螢幕保護程式：Codex {name} 剩餘 {quota}%，並顯示其他 AI 服務。資料均為虛構演示資料。"
+    "zh-TW": "QuotaClock 原生螢幕保護程式：Codex {name} 剩餘 {quota}%，並顯示其他 AI 服務。資料均為虛構示範資料。"
   },
   {
     "en": "QuotaClock, {quota}% remaining",
@@ -607,7 +557,7 @@
   {
     "en": "Small DeepSeek widget, ¥5.30 balance.",
     "zh-CN": "DeepSeek 小号小组件：余额 ¥5.30。",
-    "zh-TW": "DeepSeek 小號小工具：餘額 ¥5.30。"
+    "zh-TW": "DeepSeek 小型小工具：餘額 ¥5.30。"
   },
   {
     "en": "A desktop corner with three native QuotaClock widget sizes: large Codex, medium Claude Code, and small DeepSeek.",
@@ -622,17 +572,17 @@
   {
     "en": "Real AI Services settings with Codex Alpha 87%, Codex Beta 100%, Claude Code 63%, DeepSeek ¥5.30, Hero provider and Auto Hero controls.",
     "zh-CN": "真实 AI 服务设置界面：Codex Alpha 剩余 87%、Codex Beta 剩余 100%、Claude Code 剩余 63%、DeepSeek 余额 ¥5.30，以及 Hero 服务商和 Auto Hero 控件。",
-    "zh-TW": "真實 AI 服務設定界面：Codex Alpha 剩餘 87%、Codex Beta 剩餘 100%、Claude Code 剩餘 63%、DeepSeek 餘額 ¥5.30，以及 Hero 服務商和 Auto Hero 控件。"
+    "zh-TW": "真實 AI 服務設定介面：Codex Alpha 剩餘 87%、Codex Beta 剩餘 100%、Claude Code 剩餘 63%、DeepSeek 餘額 ¥5.30，以及 Hero 服務商和 Auto Hero 控制項。"
   },
   {
     "en": "Switching walkthrough",
     "zh-CN": "账户切换演示",
-    "zh-TW": "帳號切換演示"
+    "zh-TW": "帳號切換示範"
   },
   {
     "en": "Open switching menu preview",
     "zh-CN": "打开切换菜单预览",
-    "zh-TW": "打開切換選單預覽"
+    "zh-TW": "開啟切換選單預覽"
   },
   {
     "en": "Close switching menu preview",
@@ -642,7 +592,7 @@
   {
     "en": "Open QuotaClock menu",
     "zh-CN": "打开 QuotaClock 菜单",
-    "zh-TW": "打開 QuotaClock 選單"
+    "zh-TW": "開啟 QuotaClock 選單"
   },
   {
     "en": "Close QuotaClock menu",
@@ -657,7 +607,7 @@
   {
     "en": "Illustrative Codex app account preview",
     "zh-CN": "Codex 应用账户演示预览",
-    "zh-TW": "Codex 應用帳號演示預覽"
+    "zh-TW": "Codex App 帳號示範預覽"
   },
   {
     "en": "Codex Alpha, Plus, 0% remaining",
@@ -672,12 +622,12 @@
   {
     "en": "Menu controls",
     "zh-CN": "菜单控件",
-    "zh-TW": "選單控件"
+    "zh-TW": "選單控制項"
   },
   {
     "en": "Open Codex account switcher",
     "zh-CN": "打开 Codex 账户切换器",
-    "zh-TW": "打開 Codex 帳號切換器"
+    "zh-TW": "開啟 Codex 帳號切換器"
   },
   {
     "en": "Switch Codex Account",
@@ -687,7 +637,7 @@
   {
     "en": "Native Switch Codex Account window with Alpha and Beta; automatically restarts Codex.",
     "zh-CN": "原生 Codex 账户切换窗口，包含 Alpha 与 Beta；切换后会自动重启 Codex。",
-    "zh-TW": "原生 Codex 帳號切換窗口，包含 Alpha 與 Beta；切換後會自動重啓 Codex。"
+    "zh-TW": "原生 Codex 帳號切換視窗，包含 Alpha 與 Beta；切換後會自動重新啟動 Codex。"
   },
   {
     "en": "Close account switcher",
@@ -697,7 +647,7 @@
   {
     "en": "{name} is the current account",
     "zh-CN": "{name} 是当前账户",
-    "zh-TW": "{name} 是當前帳號"
+    "zh-TW": "{name} 是目前帳號"
   },
   {
     "en": "Switch to Codex {name}",
@@ -707,27 +657,27 @@
   {
     "en": "QuotaClock app icon",
     "zh-CN": "QuotaClock 应用图标",
-    "zh-TW": "QuotaClock 應用圖標"
+    "zh-TW": "QuotaClock App 圖示"
   },
   {
     "en": "File Edit View",
     "zh-CN": "文件　编辑　显示",
-    "zh-TW": "文件　編輯　顯示"
+    "zh-TW": "檔案　編輯　顯示方式"
   },
   {
     "en": "＋ New thread",
     "zh-CN": "＋ 新建任务",
-    "zh-TW": "＋ 新建任務"
+    "zh-TW": "＋ 新增任務"
   },
   {
     "en": "⌕ Search",
     "zh-CN": "⌕ 搜索",
-    "zh-TW": "⌕ 搜索"
+    "zh-TW": "⌕ 搜尋"
   },
   {
     "en": "Projects",
     "zh-CN": "项目",
-    "zh-TW": "項目"
+    "zh-TW": "專案"
   },
   {
     "en": "▱ Workspace",
@@ -747,7 +697,7 @@
   {
     "en": "Show Mini",
     "zh-CN": "显示迷你窗口",
-    "zh-TW": "顯示迷你窗口"
+    "zh-TW": "顯示迷你視窗"
   },
   {
     "en": "Invite a friend",
@@ -762,12 +712,12 @@
   {
     "en": "Help",
     "zh-CN": "帮助",
-    "zh-TW": "幫助"
+    "zh-TW": "說明"
   },
   {
     "en": "Log out",
     "zh-CN": "退出登录",
-    "zh-TW": "退出登入"
+    "zh-TW": "登出"
   },
   {
     "en": "{count} stars",
@@ -778,11 +728,6 @@
     "en": "Your AI quota, at a glance. A native macOS quota monitor for Codex, Claude, DeepSeek and more, in your screen saver, menu bar and widgets.",
     "zh-CN": "AI 额度，一眼掌握。原生 macOS 额度监控工具，在屏保、菜单栏和小组件中查看 Codex、Claude、DeepSeek 等服务的额度。",
     "zh-TW": "AI 額度，一眼掌握。原生 macOS 額度監控工具，在螢幕保護程式、選單列和小工具中查看 Codex、Claude、DeepSeek 等服務的額度。"
-  },
-  {
-    "en": "Turn your idle Mac into a live dashboard for your AI quota.",
-    "zh-CN": "让闲置的 Mac 化身实时 AI 额度看板。",
-    "zh-TW": "讓閒置的 Mac 化身即時 AI 額度看板。"
   },
   {
     "en": "QuotaClock screen saver with fictional AI accounts",
@@ -807,27 +752,22 @@
   {
     "en": "This website uses fictional accounts and illustrative quota values. Its demos run in your browser. They do not sign in to your AI accounts or change your Mac’s settings.",
     "zh-CN": "本网站使用虚构账户及演示额度数据。演示仅在浏览器中运行，不会登录你的 AI 账户或修改 Mac 设置。",
-    "zh-TW": "本網站使用虛構帳號及演示額度資料。演示僅在瀏覽器中運行，不會登入你的 AI 帳號或修改 Mac 設定。"
+    "zh-TW": "本網站使用虛構帳號及示範額度資料。示範僅在瀏覽器中執行，不會登入你的 AI 帳號或修改 Mac 設定。"
   },
   {
     "en": "The website has no analytics or advertising cookies. Fonts are hosted with the website. If GitHub release information is available, your browser may request public information from GitHub. Visiting or downloading from GitHub is subject to GitHub’s privacy policy.",
     "zh-CN": "本网站不使用分析追踪或广告 Cookie，字体由网站自行托管。浏览器可能从 GitHub 获取公开版本信息；访问 GitHub 或从中下载时，适用 GitHub 的隐私政策。",
-    "zh-TW": "本網站不使用分析追蹤或廣告 Cookie，字體由網站自行托管。瀏覽器可能從 GitHub 獲取公開版本信息；訪問 GitHub 或從中下載時，適用 GitHub 的隱私權政策。"
-  },
-  {
-    "en": "The QuotaClock app connects to the providers you configure to read usage or balance information. The screen saver reads a local snapshot from the app. Provider credentials and account switching are handled by the native app, never by this website.",
-    "zh-CN": "QuotaClock 应用连接你配置的服务商，读取用量或余额信息。屏保读取应用提供的本地快照。服务商凭据及账户切换均由原生应用处理，本网站不会接触这些信息。",
-    "zh-TW": "QuotaClock 應用連接你配置的服務商，讀取用量或餘額信息。螢幕保護程式讀取應用提供的本地快照。服務商憑據及帳號切換均由原生應用處理，本網站不會接觸這些信息。"
+    "zh-TW": "本網站不使用分析追蹤或廣告 Cookie，字體由網站自行託管。瀏覽器可能從 GitHub 取得公開版本資訊；造訪 GitHub 或從中下載時，適用 GitHub 的隱私權政策。"
   },
   {
     "en": "Your language preference is stored only in this browser.",
     "zh-CN": "你的语言偏好仅保存在当前浏览器中。",
-    "zh-TW": "你的語言偏好僅保存在當前瀏覽器中。"
+    "zh-TW": "你的語言偏好僅儲存在目前瀏覽器中。"
   },
   {
     "en": "Page not found — QuotaClock",
     "zh-CN": "页面未找到 — QuotaClock",
-    "zh-TW": "頁面未找到 — QuotaClock"
+    "zh-TW": "找不到頁面 — QuotaClock"
   },
   {
     "en": "A quiet corner.",
@@ -852,6 +792,391 @@
   {
     "en": "Native support covers the products above. Another 100 opt-in integration IDs are available through the pinned CodexBar engine; real-account coverage varies. Claude Desktop and CLI provide subscription quotas. Token statistics cover local Code logs, not ordinary Desktop Chat. Availability depends on your provider, plan and sign-in state.",
     "zh-CN": "原生接入涵盖上述产品。固定版本的 CodexBar 引擎另提供 100 个可选接入 ID，真实账号验证范围因服务而异。Claude Desktop 和 CLI 均支持订阅额度；Token 统计仅包含本机 Code 日志，不包含普通 Desktop Chat。可用性取决于服务商、套餐和登录状态。",
-    "zh-TW": "原生接入涵蓋上述產品。固定版本的 CodexBar 引擎另提供 100 個可選接入 ID，真實帳號驗證範圍因服務而異。Claude Desktop 與 CLI 均支援訂閱額度；Token 統計僅包含本機 Code 記錄，不包含一般 Desktop Chat。可用性取決於服務商、方案與登入狀態。"
+    "zh-TW": "原生整合涵蓋上述產品。固定版本的 CodexBar 引擎另提供 100 個可選整合 ID，真實帳號驗證範圍因服務而異。Claude Desktop 與 CLI 均支援訂閱額度；Token 統計僅包含本機 Code 記錄，不包含一般 Desktop Chat。可用性取決於服務商、方案與登入狀態。"
+  },
+  {
+    "en": "FAQ",
+    "zh-CN": "常见问题",
+    "zh-TW": "常見問題"
+  },
+  {
+    "en": "Free · macOS {version} or later · Notarized by Apple",
+    "zh-CN": "免费 · macOS {version} 及以上 · 已通过 Apple 公证",
+    "zh-TW": "免費 · macOS {version} 以上 · 已通過 Apple 公證"
+  },
+  {
+    "en": "Watch the film",
+    "zh-CN": "观看宣传片",
+    "zh-TW": "觀看宣傳片"
+  },
+  {
+    "en": "Works with Codex, Claude, DeepSeek, GLM, Kimi and Qwen",
+    "zh-CN": "支持 Codex、Claude、DeepSeek、GLM、Kimi 和 Qwen",
+    "zh-TW": "支援 Codex、Claude、DeepSeek、GLM、Kimi 和 Qwen"
+  },
+  {
+    "en": "Works with",
+    "zh-CN": "支持",
+    "zh-TW": "支援"
+  },
+  {
+    "en": "See it in motion.",
+    "zh-CN": "一分钟，看懂 QuotaClock。",
+    "zh-TW": "一分鐘，看懂 QuotaClock。"
+  },
+  {
+    "en": "Fifty-five seconds. Every surface, every provider,",
+    "zh-CN": "五十五秒，走遍每个界面、每家服务商，",
+    "zh-TW": "五十五秒，走遍每個介面、每家服務商，"
+  },
+  {
+    "en": "and a one-click account switch.",
+    "zh-CN": "还有一键切换账户。",
+    "zh-TW": "還有一鍵切換帳號。"
+  },
+  {
+    "en": "Film chapters",
+    "zh-CN": "影片章节",
+    "zh-TW": "影片章節"
+  },
+  {
+    "en": "Menu bar",
+    "zh-CN": "菜单栏",
+    "zh-TW": "選單列"
+  },
+  {
+    "en": "Every provider",
+    "zh-CN": "多家服务商",
+    "zh-TW": "多家服務商"
+  },
+  {
+    "en": "Languages",
+    "zh-CN": "多语言",
+    "zh-TW": "多語言"
+  },
+  {
+    "en": "Account switching",
+    "zh-CN": "账户切换",
+    "zh-TW": "帳號切換"
+  },
+  {
+    "en": "Reset alerts",
+    "zh-CN": "重置提醒",
+    "zh-TW": "重置提醒"
+  },
+  {
+    "en": "Screen saver",
+    "zh-CN": "屏保",
+    "zh-TW": "螢幕保護程式"
+  },
+  {
+    "en": "QuotaClock product film, 55 seconds, with music",
+    "zh-CN": "QuotaClock 产品宣传片，55 秒，含配乐",
+    "zh-TW": "QuotaClock 產品宣傳片，55 秒，含配樂"
+  },
+  {
+    "en": "Play the QuotaClock film",
+    "zh-CN": "播放 QuotaClock 宣传片",
+    "zh-TW": "播放 QuotaClock 宣傳片"
+  },
+  {
+    "en": "Your keys stay on your Mac.",
+    "zh-CN": "密钥，只留在你的 Mac 上。",
+    "zh-TW": "金鑰，只留在你的 Mac 上。"
+  },
+  {
+    "en": "QuotaClock talks directly to the services you connect.",
+    "zh-CN": "QuotaClock 直接连接你添加的服务，",
+    "zh-TW": "QuotaClock 直接連線你加入的服務，"
+  },
+  {
+    "en": "The source is public, so you can check every step.",
+    "zh-CN": "源代码完全公开，每一步都经得起检查。",
+    "zh-TW": "原始碼完全公開，每一步都經得起檢查。"
+  },
+  {
+    "en": "Kept in your Keychain",
+    "zh-CN": "保存在钥匙串中",
+    "zh-TW": "儲存在鑰匙圈中"
+  },
+  {
+    "en": "API keys you add are saved in the macOS Keychain. Codex and Claude use the sign-in already on your Mac.",
+    "zh-CN": "你添加的 API Key 保存在 macOS 钥匙串中。Codex 和 Claude 直接沿用 Mac 上已有的登录。",
+    "zh-TW": "你加入的 API Key 儲存在 macOS 鑰匙圈中。Codex 和 Claude 直接沿用 Mac 上既有的登入。"
+  },
+  {
+    "en": "No middleman",
+    "zh-CN": "没有中间人",
+    "zh-TW": "沒有中間人"
+  },
+  {
+    "en": "No QuotaClock account and no QuotaClock server. Requests go straight to your providers.",
+    "zh-CN": "无需 QuotaClock 账户，也没有 QuotaClock 服务器。请求直接发往你的服务商。",
+    "zh-TW": "不需要 QuotaClock 帳號，也沒有 QuotaClock 伺服器。請求直接送往你的服務商。"
+  },
+  {
+    "en": "No analytics",
+    "zh-CN": "没有追踪分析",
+    "zh-TW": "沒有追蹤分析"
+  },
+  {
+    "en": "No tracking in the app or on this website. Update checks only read the public release feed on GitHub.",
+    "zh-CN": "应用和本网站都没有任何追踪。检查更新时只读取 GitHub 上公开的版本信息。",
+    "zh-TW": "App 與本網站都沒有任何追蹤。檢查更新時只讀取 GitHub 上公開的版本資訊。"
+  },
+  {
+    "en": "Read the source",
+    "zh-CN": "查看源代码",
+    "zh-TW": "查看原始碼"
+  },
+  {
+    "en": "Issues ↗",
+    "zh-CN": "问题反馈 ↗",
+    "zh-TW": "問題回報 ↗"
+  },
+  {
+    "en": "All releases ↗",
+    "zh-CN": "全部版本 ↗",
+    "zh-TW": "所有版本 ↗"
+  },
+  {
+    "en": "Source available. No open-source license is granted at this time.",
+    "zh-CN": "源代码公开可查；目前未授予开源许可。",
+    "zh-TW": "原始碼公開可查；目前未授予開源授權。"
+  },
+  {
+    "en": "Questions, answered.",
+    "zh-CN": "常见问题，一次说清。",
+    "zh-TW": "常見問題，一次說清楚。"
+  },
+  {
+    "en": "The short version of what people ask first.",
+    "zh-CN": "大家最先问的几件事，简单说明。",
+    "zh-TW": "大家最先問的幾件事，簡單說明。"
+  },
+  {
+    "en": "Is QuotaClock free?",
+    "zh-CN": "QuotaClock 免费吗？",
+    "zh-TW": "QuotaClock 免費嗎？"
+  },
+  {
+    "en": "Yes. Download it from GitHub Releases. There is no QuotaClock account and no subscription.",
+    "zh-CN": "免费。从 GitHub Releases 下载即可，无需注册 QuotaClock 账户，也没有订阅。",
+    "zh-TW": "免費。從 GitHub Releases 下載即可，不需要註冊 QuotaClock 帳號，也沒有訂閱。"
+  },
+  {
+    "en": "Do I have to give QuotaClock my password?",
+    "zh-CN": "需要把密码交给 QuotaClock 吗？",
+    "zh-TW": "需要把密碼交給 QuotaClock 嗎？"
+  },
+  {
+    "en": "No. Codex and Claude use the sign-in already on your Mac. Services that use an API key ask you to paste one in, and it is saved in the macOS Keychain.",
+    "zh-CN": "不需要。Codex 和 Claude 直接沿用 Mac 上已有的登录；使用 API Key 的服务，粘贴 Key 即可，它会保存在 macOS 钥匙串中。",
+    "zh-TW": "不需要。Codex 和 Claude 直接沿用 Mac 上既有的登入；使用 API Key 的服務，貼上 Key 即可，它會儲存在 macOS 鑰匙圈中。"
+  },
+  {
+    "en": "How often does it refresh?",
+    "zh-CN": "多久刷新一次？",
+    "zh-TW": "多久更新一次？"
+  },
+  {
+    "en": "Every minute by default. You can choose 30 seconds, 2 minutes or 5 minutes in Settings. Some services enforce their own limits, and macOS decides when widgets refresh.",
+    "zh-CN": "默认每分钟一次，也可以在设置中改为 30 秒、2 分钟或 5 分钟。部分服务有自己的频率限制，小组件的刷新时机由 macOS 决定。",
+    "zh-TW": "預設每分鐘一次，也可以在設定中改為 30 秒、2 分鐘或 5 分鐘。部分服務有自己的頻率限制，小工具的更新時機由 macOS 決定。"
+  },
+  {
+    "en": "What happens when I switch Codex accounts?",
+    "zh-CN": "切换 Codex 账户时会发生什么？",
+    "zh-TW": "切換 Codex 帳號時會發生什麼事？"
+  },
+  {
+    "en": "QuotaClock saves the current sign-in, switches credentials and restarts Codex. Finish active tasks first, because running tasks are interrupted.",
+    "zh-CN": "QuotaClock 会保存当前登录、切换凭据并重启 Codex。正在运行的任务会被中断，请先完成手头的工作。",
+    "zh-TW": "QuotaClock 會儲存目前的登入、切換憑證並重新啟動 Codex。執行中的任務會被中斷，請先完成手邊的工作。"
+  },
+  {
+    "en": "How do updates work?",
+    "zh-CN": "如何更新？",
+    "zh-TW": "如何更新？"
+  },
+  {
+    "en": "QuotaClock checks for updates once a day and shows a notice in Settings. Nothing downloads until you confirm. Update the screen saver from About → Install or Update Screen Saver.",
+    "zh-CN": "QuotaClock 每天检查一次更新，并在设置中提示。未经你确认不会下载任何内容。屏保请在「关于 → 安装或更新屏幕保护程序」中更新。",
+    "zh-TW": "QuotaClock 每天檢查一次更新，並在設定中提示。未經你確認不會下載任何內容。螢幕保護程式請在「關於 → 安裝或更新螢幕保護程式」中更新。"
+  },
+  {
+    "en": "Which Macs are supported?",
+    "zh-CN": "支持哪些 Mac？",
+    "zh-TW": "支援哪些 Mac？"
+  },
+  {
+    "en": "macOS {version} or later, on Apple Silicon and Intel.",
+    "zh-CN": "macOS {version} 及以上版本，Apple 芯片与 Intel 机型均可。",
+    "zh-TW": "macOS {version} 以上版本，Apple 晶片與 Intel 機型皆可。"
+  },
+  {
+    "en": "How do I uninstall it?",
+    "zh-CN": "如何卸载？",
+    "zh-TW": "如何解除安裝？"
+  },
+  {
+    "en": "Quit QuotaClock and move it from Applications to the Trash. Widgets go with it. To remove the screen saver, delete QuotaClock.saver from the Screen Savers folder in your Library.",
+    "zh-CN": "退出 QuotaClock，把它从「应用程序」移到废纸篓，小组件会一并移除。若要移除屏保，请删除「资源库」中 Screen Savers 文件夹里的 QuotaClock.saver。",
+    "zh-TW": "結束 QuotaClock，把它從「應用程式」移到垃圾桶，小工具會一併移除。若要移除螢幕保護程式，請刪除「資源庫」中 Screen Savers 資料夾裡的 QuotaClock.saver。"
+  },
+  {
+    "en": "Is QuotaClock affiliated with OpenAI or Anthropic?",
+    "zh-CN": "QuotaClock 与 OpenAI 或 Anthropic 有关联吗？",
+    "zh-TW": "QuotaClock 與 OpenAI 或 Anthropic 有關聯嗎？"
+  },
+  {
+    "en": "No. QuotaClock is an independent app. Product names and logos belong to their respective owners.",
+    "zh-CN": "没有。QuotaClock 是独立开发的应用，相关产品名称和标志归各自所有者所有。",
+    "zh-TW": "沒有。QuotaClock 是獨立開發的 App，相關產品名稱和標誌歸各自所有者所有。"
+  },
+  {
+    "en": "Free · Developer ID signed and notarized by Apple",
+    "zh-CN": "免费 · 已使用 Developer ID 签名并通过 Apple 公证",
+    "zh-TW": "免費 · 已使用 Developer ID 簽署並通過 Apple 公證"
+  },
+  {
+    "en": "Open QuotaClock and follow the setup guide to connect your AI services.",
+    "zh-CN": "打开 QuotaClock，按照设置引导连接你的 AI 服务。",
+    "zh-TW": "開啟 QuotaClock，依照設定引導連結你的 AI 服務。"
+  },
+  {
+    "en": "Double-click QuotaClock.saver, then select it in System Settings. Add widgets from Edit Widgets on your desktop.",
+    "zh-CN": "双击 QuotaClock.saver 完成安装，然后在「系统设置」中选择它。在桌面进入「编辑小组件」即可添加小组件。",
+    "zh-TW": "雙擊 QuotaClock.saver 完成安裝，然後在「系統設定」中選擇它。在桌面進入「編輯小工具」即可加入小工具。"
+  },
+  {
+    "en": "Codex account switching restarts Codex, so finish active tasks first. macOS controls WidgetKit refresh timing. App updates include the widget; update the screen saver from About.",
+    "zh-CN": "切换 Codex 账户会重启 Codex，请先完成正在进行的任务。小组件的刷新时机由 macOS WidgetKit 决定。应用更新会一并更新小组件；屏保请在「关于」中单独更新。",
+    "zh-TW": "切換 Codex 帳號會重新啟動 Codex，請先完成進行中的工作。小工具的更新時機由 macOS WidgetKit 決定。App 更新會一併更新小工具；螢幕保護程式請在「關於」中另外更新。"
+  },
+  {
+    "en": "QuotaClock is an independent app, not affiliated with OpenAI, Anthropic or any other provider. Product names and logos belong to their respective owners.",
+    "zh-CN": "QuotaClock 是独立应用，与 OpenAI、Anthropic 及其他服务商均无关联。相关产品名称和标志归各自所有者所有。",
+    "zh-TW": "QuotaClock 是獨立 App，與 OpenAI、Anthropic 及其他服務商皆無關聯。相關產品名稱和標誌歸各自所有者所有。"
+  },
+  {
+    "en": "Close installation guide",
+    "zh-CN": "关闭安装指引",
+    "zh-TW": "關閉安裝指引"
+  },
+  {
+    "en": "Your download is on its way.",
+    "zh-CN": "下载已开始。",
+    "zh-TW": "下載已開始。"
+  },
+  {
+    "en": "Install the app",
+    "zh-CN": "安装应用",
+    "zh-TW": "安裝 App"
+  },
+  {
+    "en": "Connect your services",
+    "zh-CN": "连接你的服务",
+    "zh-TW": "連結你的服務"
+  },
+  {
+    "en": "Open QuotaClock and follow the setup guide.",
+    "zh-CN": "打开 QuotaClock，按照设置引导操作。",
+    "zh-TW": "開啟 QuotaClock，依照設定引導操作。"
+  },
+  {
+    "en": "Add the extras",
+    "zh-CN": "添加屏保和小组件",
+    "zh-TW": "加入螢幕保護程式和小工具"
+  },
+  {
+    "en": "Double-click QuotaClock.saver for the screen saver. Add widgets from Edit Widgets on your desktop.",
+    "zh-CN": "双击 QuotaClock.saver 安装屏保；在桌面进入「编辑小组件」添加小组件。",
+    "zh-TW": "雙擊 QuotaClock.saver 安裝螢幕保護程式；在桌面進入「編輯小工具」加入小工具。"
+  },
+  {
+    "en": "Developer ID signed and notarized by Apple.",
+    "zh-CN": "已使用 Developer ID 签名并通过 Apple 公证。",
+    "zh-TW": "已使用 Developer ID 簽署並通過 Apple 公證。"
+  },
+  {
+    "en": "Release notes",
+    "zh-CN": "版本说明",
+    "zh-TW": "版本說明"
+  },
+  {
+    "en": "SHA-256 checksums",
+    "zh-CN": "SHA-256 校验和",
+    "zh-TW": "SHA-256 檢查碼"
+  },
+  {
+    "en": "Done",
+    "zh-CN": "完成",
+    "zh-TW": "完成"
+  },
+  {
+    "en": "Close",
+    "zh-CN": "关闭",
+    "zh-TW": "關閉"
+  },
+  {
+    "en": "QuotaClock runs on macOS {version} or later. Send this page to your Mac and download it there.",
+    "zh-CN": "QuotaClock 需要 macOS {version} 或更高版本。把这个页面发送到你的 Mac，在 Mac 上下载。",
+    "zh-TW": "QuotaClock 需要 macOS {version} 以上版本。把這個頁面傳到你的 Mac，在 Mac 上下載。"
+  },
+  {
+    "en": "Copy link",
+    "zh-CN": "复制链接",
+    "zh-TW": "複製連結"
+  },
+  {
+    "en": "Share link",
+    "zh-CN": "分享链接",
+    "zh-TW": "分享連結"
+  },
+  {
+    "en": "Link copied. Open it on your Mac to download.",
+    "zh-CN": "链接已复制。请在 Mac 上打开并下载。",
+    "zh-TW": "連結已複製。請在 Mac 上開啟並下載。"
+  },
+  {
+    "en": "Download the DMG anyway",
+    "zh-CN": "仍然下载 DMG",
+    "zh-TW": "仍要下載 DMG"
+  },
+  {
+    "en": "Get it for your Mac",
+    "zh-CN": "获取 Mac 版",
+    "zh-TW": "取得 Mac 版"
+  },
+  {
+    "en": "How the QuotaClock app and website handle your accounts, keys and data.",
+    "zh-CN": "QuotaClock 应用与网站如何处理你的账户、密钥和数据。",
+    "zh-TW": "QuotaClock App 與網站如何處理你的帳號、金鑰和資料。"
+  },
+  {
+    "en": "The app",
+    "zh-CN": "应用",
+    "zh-TW": "App"
+  },
+  {
+    "en": "QuotaClock has no account system and no server of its own. The app connects directly to the providers you configure to read usage or balance information, and publishes a local snapshot for the menu bar, widgets and screen saver.",
+    "zh-CN": "QuotaClock 没有账户系统，也没有自己的服务器。应用直接连接你配置的服务商读取用量或余额，并为菜单栏、小组件和屏保生成本地快照。",
+    "zh-TW": "QuotaClock 沒有帳號系統，也沒有自己的伺服器。App 直接連線你設定的服務商讀取用量或餘額，並為選單列、小工具和螢幕保護程式產生本機快照。"
+  },
+  {
+    "en": "API keys and other credentials you add are saved in the macOS Keychain. Linked sessions, such as Codex and Claude, read the sign-in already on your Mac. Codex account switching saves and restores sign-ins locally.",
+    "zh-CN": "你添加的 API Key 和其他凭据保存在 macOS 钥匙串中。Codex、Claude 等关联会话读取 Mac 上已有的登录。Codex 账户切换只在本机保存和恢复登录。",
+    "zh-TW": "你加入的 API Key 和其他憑證儲存在 macOS 鑰匙圈中。Codex、Claude 等連結的工作階段讀取 Mac 上既有的登入。Codex 帳號切換只在本機儲存和還原登入。"
+  },
+  {
+    "en": "The app contains no analytics or advertising. Once a day it reads the public release feed on GitHub to check for updates; nothing downloads until you confirm, and you can turn automatic checks off.",
+    "zh-CN": "应用不含任何追踪分析或广告。它每天读取一次 GitHub 上公开的版本信息以检查更新；未经你确认不会下载任何内容，也可以关闭自动检查。",
+    "zh-TW": "App 不含任何追蹤分析或廣告。它每天讀取一次 GitHub 上公開的版本資訊以檢查更新；未經你確認不會下載任何內容，也可以關閉自動檢查。"
+  },
+  {
+    "en": "This website",
+    "zh-CN": "本网站",
+    "zh-TW": "本網站"
   }
 ]

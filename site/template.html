@@ -7,12 +7,13 @@
   <meta name="description" content="Your AI quota, at a glance. A native macOS quota monitor for Codex, Claude, DeepSeek and more, in your screen saver, menu bar and widgets.">
   <meta name="theme-color" content="#f6f5f1">
   <meta property="og:title" content="QuotaClock — Your AI quota, at a glance.">
-  <meta property="og:description" content="Turn your idle Mac into a live dashboard for your AI quota.">
+  <meta property="og:description" content="Turn your Mac into a live dashboard for Codex, Claude and more.">
   <meta property="og:type" content="website">
-  @@CANONICAL@@
+  @@LANGUAGE_HEAD@@
   @@OG_META@@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
+  <link rel="preload" as="image" href="assets/native/saver-landscape-alpha.webp" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="styles.css?v=@@CSS_HASH@@">
   <script src="locales.js?v=@@LOCALE_HASH@@" defer></script>
   <script src="i18n.js?v=@@I18N_HASH@@" defer></script>
@@ -25,9 +26,9 @@
       <a class="brand" href="#overview" aria-label="QuotaClock home"><img src="assets/app-icon.png" width="32" height="32" alt="">QuotaClock.</a>
       <button class="nav-toggle" aria-expanded="false" aria-controls="navigation" aria-label="Open navigation"><span></span><span></span></button>
       <nav id="navigation" aria-label="Main navigation">
-        <a href="#overview">Overview</a><a href="#screen-saver">Screen Saver</a>@@PRODUCT_NAV@@
+        <a href="#overview">Overview</a><a href="#screen-saver">Screen Saver</a>@@PRODUCT_NAV@@<a href="#faq">FAQ</a>
         @@GITHUB_NAV@@
-      <div class="language-switch" data-language-control role="group" aria-label="Language / 语言"><button type="button" data-language="en" aria-pressed="true" lang="en">EN</button><span aria-hidden="true">/</span><button type="button" data-language="zh-CN" aria-pressed="false" lang="zh-CN">简体</button><span aria-hidden="true">/</span><button type="button" data-language="zh-TW" aria-pressed="false" lang="zh-TW">繁體</button></div>
+      @@LANGUAGE_SWITCH@@
         @@DOWNLOAD_NAV@@
       </nav>
     </div>
@@ -37,13 +38,8 @@
     <a class="brand" href="#overview"><img src="assets/app-icon.png" width="28" height="28" alt="">QuotaClock.</a>
     <div class="footer-links">@@FOOTER_LINKS@@<a href="privacy.html">Privacy</a></div>
     <span>© 2026 QuotaClock</span>
+    <p class="footer-note">QuotaClock is an independent app, not affiliated with OpenAI, Anthropic or any other provider. Product names and logos belong to their respective owners.</p>
   </footer>
-  <dialog id="release-dialog" aria-labelledby="release-title">
-    <button class="dialog-close" aria-label="Close release information">×</button>
-    <img src="assets/app-icon.png" width="64" height="64" alt="">
-    <h2 id="release-title">A little more time.</h2>
-    <p>The public download is not available yet. Explore the QuotaClock demo while we get it ready.</p>
-    <button class="button dialog-done">Back to the demo</button>
-  </dialog>
+  @@DIALOGS@@
 </body>
 </html>
