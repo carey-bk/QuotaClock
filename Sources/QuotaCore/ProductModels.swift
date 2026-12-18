@@ -169,6 +169,7 @@ public enum ProviderCatalog {
 public struct LegacyProductAdapter: ProductAdapter {
     private let adapter: any ProviderAdapter
     public let descriptor: ProductDescriptor
+    public var minimumRefreshInterval: TimeInterval { adapter.minimumRefreshInterval }
     public init(_ adapter: any ProviderAdapter) {
         self.adapter = adapter
         descriptor = ProviderCatalog.products.first { $0.id == ProviderCatalog.legacyProductID(adapter.providerID) } ??

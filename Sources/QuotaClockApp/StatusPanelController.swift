@@ -24,12 +24,26 @@ private final class StatusGlassPanel: NSPanel {
     }
 }
 
-/// Keep the full transparent rectangle in AppKit's input region without
-/// introducing a visible background behind the individual glass cards.
+/// Transparent room around the menu content, so card shadows fade out instead of
+/// being cut off at the window edge. Clicks there fall through to the app behind.
+private let menuShadowMargin: CGFloat = 18
+
+/// Keep the content rectangle in AppKit's input region without introducing a
+/// visible background behind the individual glass cards.
 private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(convert(point, from: superview)) else { return nil }
+        let local = convert(point, from: superview)
+        guard bounds.insetBy(dx: menuShadowMargin, dy: menuShadowMargin).contains(local) else { return nil }
         return super.hitTest(point) ?? self
+    }
+}
+
+/// WindowServer excludes fully transparent pixels from pointer targeting. A single
+/// alpha step under the content (not the shadow margin) keeps gaps between cards clickable.
+private struct MenuPanelRoot<Content: View>: View {
+    let content: Content
+    var body: some View {
+        content.background(Color.black.opacity(1.0 / 255.0)).padding(menuShadowMargin)
     }
 }
 
@@ -88,11 +102,8 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     private func makePanel() -> NSPanel {
         let panel = StatusGlassPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
-        // WindowServer excludes fully transparent pixels from pointer targeting.
-        // hitTest/sendEvent alone cannot help when the event goes to another app.
-        // A single alpha step retains the entire input rectangle, with no visible
-        // panel chrome; actual cards keep their existing glass materials.
-        panel.backgroundColor = NSColor.black.withAlphaComponent(1.0 / 255.0)
+        // Input coverage comes from MenuPanelRoot's content fill; the shadow margin stays clear.
+        panel.backgroundColor = .clear
         panel.ignoresMouseEvents = false
         panel.hasShadow = false
         panel.level = .popUpMenu; panel.isReleasedWhenClosed = false
@@ -105,11 +116,11 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         if panel == nil {
             let panel = makePanel()
             (panel as? StatusGlassPanel)?.capturesMenuScroll = true
-            panel.contentView = MenuPanelHostingView(rootView: MenuSnapshotView(model: model, showSettings: { [weak self] in
+            panel.contentView = MenuPanelHostingView(rootView: MenuPanelRoot(content: MenuSnapshotView(model: model, showSettings: { [weak self] in
                 self?.close()
                 NSApp.activate(ignoringOtherApps: true)
                 self?.model?.openSettings?()
-            }))
+            })))
             self.panel = panel
         }
         model.menuPresentationID += 1
@@ -149,28 +160,30 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
             choosingAccount: model.menuAccountChooserOpen,
             largeHero: model.platform.menuBarHeroLarge && model.snapshot?.forSurface(.menuBar).providers.prefix(8).contains { $0.id == model.snapshot?.hero?.id } == true)
         if model.menuCardViewportHeight != layout.cardHeight { model.menuCardViewportHeight = layout.cardHeight }
-        if targetFrame != layout.main {
-            targetFrame = layout.main
+        let frame = layout.main.insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
+        if targetFrame != frame {
+            targetFrame = frame
             if panel.isVisible && !reducedMotion {
-                animate { panel.animator().setFrame(layout.main, display: true) }
-            } else { panel.setFrame(layout.main, display: true) }
+                animate { panel.animator().setFrame(frame, display: true) }
+            } else { panel.setFrame(frame, display: true) }
         }
         if let frame = layout.chooser { showChooser(at: frame) }
         else { hideChooser() }
     }
-    private func showChooser(at frame: NSRect) {
+    private func showChooser(at layoutFrame: NSRect) {
         guard let model, let panel else { return }
+        let frame = layoutFrame.insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
         if chooserPanel == nil {
             let child = makePanel()
             child.setAccessibilityLabel(AppText.value("Switch Codex Account", model.preferences.effectiveMenuLanguage))
-            child.contentView = NSHostingView(rootView: AccountChooserSnapshotView(model: model, choose: { [weak self] id in
+            child.contentView = MenuPanelHostingView(rootView: MenuPanelRoot(content: AccountChooserSnapshotView(model: model, choose: { [weak self] id in
                 guard let self else { return }
                 model.menuAccountChooserOpen = false
                 #if ONBOARDING_PREVIEW
                 if let previewSwitchAccount = self.previewSwitchAccount { previewSwitchAccount(id); return }
                 #endif
                 if let account = model.accounts.first(where: { $0.id == id }) { model.switchCodexAccount(account) }
-            }))
+            })))
             chooserPanel = child
         }
         guard let child = chooserPanel else { return }
@@ -205,7 +218,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     #if ONBOARDING_PREVIEW
     func previewWindowTargetAtGap() -> Bool {
         guard let panel else { return false }
-        let point = NSPoint(x: panel.frame.midX, y: panel.frame.maxY - 372)
+        let point = NSPoint(x: panel.frame.midX, y: panel.frame.maxY - menuShadowMargin - 372)
         let target = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
         print("WindowServer gap target=\(target), menu=\(panel.windowNumber), point=\(point)")
         return target == panel.windowNumber

@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+let refreshLog = Logger(subsystem: "com.quotaclock", category: "refresh")
 
 /// Main-app owner. Scheduling, health, backoff and reconciliation are per Product.
 public actor ProviderRefreshCoordinator {
@@ -170,6 +173,8 @@ public actor ProviderRefreshCoordinator {
             } else { product.metricChangedAt = completedAt }
             products[id] = product
         case .failure(let error):
+            // Error values carry no credentials; published snapshots keep only the health state.
+            refreshLog.error("\(id, privacy: .public) refresh failed: \(String(describing: error), privacy: .public)")
             connectivityFailures.remove(id)
             if let fetchError = error as? ProviderFetchError {
                 switch fetchError {
@@ -185,6 +190,15 @@ public actor ProviderRefreshCoordinator {
                 displayName: descriptor.displayName, meters: [], at: .distantPast)
             if let accountAdapter = adapters[id] as? CodexAccountAdapter { product.account = accountAdapter.presentation }
             let success = product.health?.lastSuccess
+            // A throttled poll on still-fresh data is not news: keep showing it as current
+            // and let the normal freshness threshold decide when it goes stale.
+            if state == .rateLimited, let success, let health = product.health, health.state == .healthy,
+               completedAt.timeIntervalSince(success) < Self.freshnessThreshold {
+                product.health = ProviderHealth(state: .healthy, lastAttempt: attemptedAt, lastSuccess: success,
+                    reason: nil, usingLastKnownGood: false)
+                products[id] = product
+                return
+            }
             product.health = ProviderHealth(state: success != nil && state != .authenticationRequired ? .stale : state,
                 lastAttempt: attemptedAt, lastSuccess: success,
                 reason: (error as? ProviderFetchError)?.errorDescription ?? (error as? AccountError)?.errorDescription ?? "Request failed", usingLastKnownGood: success != nil)

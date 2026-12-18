@@ -85,7 +85,7 @@ struct MenuCardsView: View {
                         VStack(spacing: 0) {
                             Rectangle()
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
-                        }
+                        }.padding(.horizontal, -16).padding(.top, -16)
                     } else { Rectangle().padding(-16) }
                 }
                 .scrollClipDisabled()

@@ -260,7 +260,11 @@ public enum QuotaFormat {
 /// Only the main app's coordinator invokes adapters. Surfaces are snapshot readers.
 public protocol ProviderAdapter: Sendable {
     var providerID: String { get }
+    var minimumRefreshInterval: TimeInterval { get }
     func fetchQuota(at date: Date) async throws -> ProviderQuota
+}
+public extension ProviderAdapter {
+    var minimumRefreshInterval: TimeInterval { 30 }
 }
 
 /// Freshness belongs to the displayed provider, never to snapshot publication.

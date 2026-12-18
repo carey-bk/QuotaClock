@@ -252,6 +252,9 @@ public struct CodexProviderAdapter: ProviderAdapter {
 
 public struct ClaudeProviderAdapter: ProviderAdapter {
     public let providerID = "claude-code"
+    /// The OAuth usage endpoint answers 429 when polled every minute (seen live with
+    /// Retry-After: 0); five minutes matches the upstream engine's rate-limit cooldown.
+    public var minimumRefreshInterval: TimeInterval { 300 }
     private let credential: @Sendable () -> (token: String, plan: String?)?
     private let client: any ProviderHTTPClient
     private var localUsageEnabled = false
@@ -285,6 +288,9 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
                 (data, response) = try await client.data(for: request)
             }
             guard let http = response as? HTTPURLResponse else { throw ProviderFetchError.unavailable }
+            if http.statusCode != 200 {
+                refreshLog.error("claude usage HTTP \(http.statusCode, privacy: .public) retry-after=\(http.value(forHTTPHeaderField: "Retry-After") ?? "-", privacy: .public)")
+            }
             switch http.statusCode {
             case 200:
                 var quota = try ClaudeQuotaParser.parse(data, at: date)

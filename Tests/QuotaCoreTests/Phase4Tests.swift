@@ -206,7 +206,7 @@ final class Phase4Tests: XCTestCase {
         let code = try KimiProvider.parse(fixture("Kimi/code.json"), at: date)
         let api = try KimiAPIProvider.parse(fixture("Kimi/api.json"), at: date)
         let codeAdapter = ProductSequence(code, errors: [nil, nil, nil, nil])
-        let apiAdapter = ProductSequence(api, errors: [nil, .rateLimited, nil])
+        let apiAdapter = ProductSequence(api, errors: [nil, .invalidResponse, nil])
         var prefs = PlatformPreferences(); prefs.enabledProducts = [code.id, api.id]
         let output = writer()
         let c = ProviderRefreshCoordinator(adapters: [codeAdapter, apiAdapter], publisher: output, existing: nil, preferences: prefs)

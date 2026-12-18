@@ -42,12 +42,17 @@ final class Phase2Tests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let writer = SnapshotPublisher(shared: SnapshotStore(url: folder.appendingPathComponent("group.json")), display: SnapshotStore(url: folder.appendingPathComponent("display.json")))
-        let client = SequenceHTTPClient(data: try fixture("DeepSeek/balance-cny.json"), statuses: [200, 429, 200])
+        let client = SequenceHTTPClient(data: try fixture("DeepSeek/balance-cny.json"), statuses: [200, 429, 500, 200])
         let adapter = DeepSeekProviderAdapter(credential: { "test-only" }, client: client)
         let coordinator = ProviderRefreshCoordinator(adapters: [adapter], publisher: writer, existing: nil, enabled: ["deepseek"])
         await coordinator.refreshAll(manual: true) { _ in }
         let first = await coordinator.current()
         XCTAssertEqual(first.hero?.primaryBalance?.total, Decimal(string: "4.90"))
+        await coordinator.refreshAll(manual: true) { _ in }
+        let throttled = await coordinator.current()
+        XCTAssertEqual(throttled.providers[0].health?.state, .healthy, "A 429 on fresh data keeps showing it as current")
+        XCTAssertEqual(throttled.providers[0].health?.usingLastKnownGood, false)
+        XCTAssertEqual(throttled.hero?.quotaChangedAt, first.hero?.quotaChangedAt)
         await coordinator.refreshAll(manual: true) { _ in }
         let stale = await coordinator.current()
         XCTAssertEqual(stale.providers[0].health?.state, .stale)
@@ -117,12 +122,17 @@ final class Phase2Tests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let writer = SnapshotPublisher(shared: SnapshotStore(url: folder.appendingPathComponent("group.json")), display: SnapshotStore(url: folder.appendingPathComponent("display.json")))
-        let client = SequenceHTTPClient(data: try fixture("Claude/usage-object.json"), statuses: [200, 429, 200])
+        let client = SequenceHTTPClient(data: try fixture("Claude/usage-object.json"), statuses: [200, 429, 500, 200])
         let adapter = ClaudeProviderAdapter(credential: { "test-only" }, client: client)
         let coordinator = ProviderRefreshCoordinator(adapters: [adapter], publisher: writer, existing: nil, enabled: ["claude-code"])
         await coordinator.refreshAll(manual: true) { _ in }
         let first = await coordinator.current()
         XCTAssertEqual(first.hero?.primaryLimit?.displayName, "Session")
+        await coordinator.refreshAll(manual: true) { _ in }
+        let throttled = await coordinator.current()
+        XCTAssertEqual(throttled.providers[0].health?.state, .healthy, "A 429 on fresh data keeps showing it as current")
+        XCTAssertEqual(throttled.providers[0].health?.usingLastKnownGood, false)
+        XCTAssertEqual(throttled.hero?.quotaChangedAt, first.hero?.quotaChangedAt)
         await coordinator.refreshAll(manual: true) { _ in }
         let stale = await coordinator.current()
         XCTAssertEqual(stale.providers[0].health?.state, .stale)
