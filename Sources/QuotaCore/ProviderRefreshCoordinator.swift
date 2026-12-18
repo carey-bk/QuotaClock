@@ -18,9 +18,14 @@ public actor ProviderRefreshCoordinator {
     private var lastRecovery: Date?
     private var publicationFailed = false
     private var refreshAfterCredentialChange: Set<String> = []
+    private var history: QuotaHistoryStore?
+    /// Names the login behind a product that can switch logins without changing identity.
+    private let historyScope: @Sendable (String) -> String?
     public static let freshnessThreshold: TimeInterval = 15 * 60
 
-    public init(adapters: [any ProductAdapter], publisher: SnapshotPublisher, existing: QuotaSnapshot?, preferences: PlatformPreferences) {
+    public init(adapters: [any ProductAdapter], publisher: SnapshotPublisher, existing: QuotaSnapshot?, preferences: PlatformPreferences,
+                history: QuotaHistoryStore? = nil, historyScope: @escaping @Sendable (String) -> String? = { _ in nil }) {
+        self.history = history; self.historyScope = historyScope
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.descriptor.id, $0) })
         self.publisher = publisher; self.preferences = preferences
         snapshot = existing ?? QuotaSnapshot(generatedAt: .now, providers: [])
@@ -31,6 +36,7 @@ public actor ProviderRefreshCoordinator {
         snapshot.providers.removeAll { !activeProviders.contains($0.id) || $0.health == nil }
     }
     public init(adapters: [any ProviderAdapter], publisher: SnapshotPublisher, existing: QuotaSnapshot?, enabled: Set<String>) {
+        history = nil; historyScope = { _ in nil }
         let wrapped = adapters.map { LegacyProductAdapter($0) }
         self.adapters = Dictionary(uniqueKeysWithValues: wrapped.map { ($0.descriptor.id, $0) })
         self.publisher = publisher
@@ -68,6 +74,11 @@ public actor ProviderRefreshCoordinator {
         connectivityFailures.remove(id)
     }
     public func current() -> QuotaSnapshot { snapshot }
+    public func history(_ productID: String) -> QuotaHistory {
+        history?.history(productID, scope: historyScope(productID)) ?? QuotaHistory()
+    }
+    /// For removed accounts, APIs and keys.
+    public func removeHistory(_ productID: String) { history?.remove(productID) }
     public func lastPublicationFailed() -> Bool { publicationFailed }
     public func setEnabled(_ ids: Set<String>) throws -> QuotaSnapshot {
         var next = preferences
@@ -128,28 +139,32 @@ public actor ProviderRefreshCoordinator {
         catch { publicationFailed = true; return nil }
     }
     private func refresh(ids: [String], manual: Bool, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
-        await withTaskGroup(of: (String, Int, Result<ProductQuota, Error>, Date).self) { group in
+        await withTaskGroup(of: (String, Int, String?, Result<ProductQuota, Error>, Date).self) { group in
             for id in ids {
                 guard preferences.isProductEnabled(id), let adapter = adapters[id], !inFlight.contains(id),
                       manual || refreshAfterCredentialChange.contains(id) || preferences.refreshPreference.nextRefresh(after: products[id]?.health?.lastAttempt,
                         minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id]) <= .now else { continue }
                 refreshAfterCredentialChange.remove(id)
                 inFlight.insert(id)
-                let version = generation[id, default: 0]
+                let version = generation[id, default: 0], scope = historyScope(id)
                 group.addTask {
                     let now = Date()
                     do {
                         let product = try await adapter.fetchProduct(at: now).validated()
                         guard product.id == id, product.providerID == adapter.descriptor.providerID else { throw ProviderFetchError.invalidResponse }
-                        return (id, version, .success(product), now)
-                    } catch { return (id, version, .failure(error), now) }
+                        return (id, version, scope, .success(product), now)
+                    } catch { return (id, version, scope, .failure(error), now) }
                 }
             }
-            for await (id, version, result, attempt) in group {
+            for await (id, version, scope, result, attempt) in group {
                 inFlight.remove(id)
                 guard preferences.isProductEnabled(id), generation[id, default: 0] == version else { continue }
                 if case .failure(let error) = result, error is CancellationError { continue }
                 reconcile(id: id, result: result, attemptedAt: attempt)
+                // A login switched while the request was in flight leaves its owner unknown.
+                if case .success = result, let product = products[id], scope == historyScope(id) {
+                    history?.record(product, scope: scope, at: product.health?.lastSuccess ?? attempt)
+                }
                 do { await onUpdate(try publish(at: .now)) }
                 catch {
                     publicationFailed = true
@@ -205,6 +220,13 @@ public actor ProviderRefreshCoordinator {
             products[id] = product
         }
     }
+    private func trend(_ provider: ProviderQuota, at date: Date) -> QuotaTrend? {
+        guard let product = provider.selectedProduct else { return nil }
+        if let limit = SourcePresentation.primaryLimit(provider) {
+            return history?.history(product.id, scope: historyScope(product.id)).trend(limit.id, window: QuotaPace.window(for: limit), at: date)
+        }
+        return provider.primaryMeter.flatMap { history?.history(product.id, scope: historyScope(product.id)).trend($0.id, window: nil, at: date) }
+    }
     private func publish(at date: Date) throws -> QuotaSnapshot {
         let groups = Dictionary(grouping: products.values.filter {
             preferences.isProductEnabled($0.id) && ($0.account == nil || adapters[$0.id] != nil)
@@ -221,6 +243,7 @@ public actor ProviderRefreshCoordinator {
             provider.products = ordered
             provider.displayPreference = preferences.preference(id)
             provider = provider.selecting()
+            provider.trend = trend(provider, at: date)
             let old = snapshot.providers.first { $0.id == id }
             let selectedChanged = old?.selectedProduct?.id != provider.selectedProduct?.id || old?.primaryMeter?.id != provider.primaryMeter?.id
             if preferences.providerDisplay != nil {

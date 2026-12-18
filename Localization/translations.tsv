@@ -506,3 +506,16 @@ At this pace, the limit runs out around %@.|このペースでは %@ ごろに�
 At this pace, the limit lasts until reset.|このペースならリセットまで持ちます。|이 속도라면 리셋까지 충분합니다.|À ce rythme, la limite tiendra jusqu’à la réinitialisation.
 PACE|ペース|속도|RYTHME
 7D TOTAL|7日合計|7일 합계|TOTAL 7 J
+Notify when a quota runs low|残りが少なくなったら通知|한도가 부족하면 알림|Notifier quand un quota devient faible
+Below %@|%@ 未満|%@ 미만|Moins de %@
+Notify when a quota will run out before it resets|リセット前に使い切りそうなら通知|리셋 전에 소진될 것 같으면 알림|Notifier si un quota sera épuisé avant sa réinitialisation
+Notify when a balance runs low|残高が少なくなったら通知|잔액이 부족하면 알림|Notifier quand un solde devient faible
+Notify when other services reset|他のサービスのリセットを通知|다른 서비스의 초기화 알림|Notifier les réinitialisations des autres services
+Each window alerts once per cycle, while QuotaClock is running.|各枠につき1周期に1回、QuotaClock の実行中に通知します。|QuotaClock 실행 중에 한도별로 주기마다 한 번만 알립니다.|Une seule alerte par quota et par cycle, lorsque QuotaClock est ouvert.
+%@ is running low|%@ の残りがわずかです|%@ 한도가 부족합니다|%@ : quota faible
+%1$@ · %2$@ remaining|%1$@ · 残り %2$@|%1$@ · %2$@ 남음|%1$@ · %2$@ restants
+%@ may run out early|%@ は早めに使い切る可能性があります|%@ 한도가 일찍 소진될 수 있습니다|%@ : épuisement anticipé possible
+At this pace, %1$@ runs out around %2$@.|このペースでは %1$@ は %2$@ ごろになくなります。|이 속도라면 %1$@ 한도가 %2$@쯤 소진됩니다.|À ce rythme, %1$@ sera épuisé vers %2$@.
+%@ limit reset|%@ の上限がリセットされました|%@ 한도가 초기화되었습니다|%@ : quota réinitialisé
+%@ balance is low|%@ の残高がわずかです|%@ 잔액이 부족합니다|%@ : solde faible
+%@ left.|残り %@ です。|%@ 남았습니다.|Il reste %@.

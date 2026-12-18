@@ -233,6 +233,7 @@ import Network
             status = "API key removed."
             Task {
                 if let next = await coordinator?.invalidate(product.id) { show(next) }
+                await coordinator?.removeHistory(product.id)
                 refreshProduct(product.id)
             }
         } catch { self.error = "Could not remove API key" }
@@ -273,7 +274,8 @@ import Network
                 BailianProvider(product: "coding-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.coding-plan") ?? "default" }),
                 BailianProvider(product: "token-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.token-plan") ?? "default" }),
                 AntigravityProvider()] + ProviderEngineCatalog.all.map { ProviderEngineAdapter(definition: $0) } + customAPIs.map { GenericAPIProduct(configuration: $0, store: usageStore) }
-            coordinator = ProviderRefreshCoordinator(adapters: adapters, publisher: writer, existing: safeExisting, preferences: platform)
+            coordinator = ProviderRefreshCoordinator(adapters: adapters, publisher: writer, existing: safeExisting, preferences: platform,
+                history: QuotaHistoryStore(), historyScope: { $0 == "claude-code.subscription" ? UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code" : nil })
             Task {
                 guard let coordinator else { return }
                 do {
@@ -288,7 +290,7 @@ import Network
         } catch { self.error = "Storage unavailable: \(error.localizedDescription)" }
     }
     func show(_ next: QuotaSnapshot) {
-        if !onboardingPreview { ResetNotifications.shared.consume(next, language: preferences.language) }
+        if !onboardingPreview { QuotaNotifications.shared.consume(next, language: preferences.language) }
         snapshot = next
         WidgetCenter.shared.reloadTimelines(ofKind: SnapshotLocations.widgetKind)
         logger.notice("Published revision=\(next.revision.uuidString, privacy: .public) providers=\(next.providers.count)")

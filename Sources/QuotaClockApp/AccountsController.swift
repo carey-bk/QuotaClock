@@ -193,6 +193,7 @@ extension SnapshotController {
                 // The store refuses removal while its token is being rotated.
                 try await codexAccounts.remove(account.id)
                 await coordinator?.unregister(account.productID)
+                await coordinator?.removeHistory(account.productID)
                 var next = platform; next.enabledProducts.remove(account.productID); next.display[account.sourceID] = nil
                 next.menuOrder.removeAll { $0 == account.sourceID }; next.saverOrder.removeAll { $0 == account.sourceID }
                 try next.save(); platform = next

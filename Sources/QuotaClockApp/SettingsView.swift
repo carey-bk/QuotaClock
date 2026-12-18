@@ -205,7 +205,7 @@ struct SettingsView: View {
                 }
                 HStack { Spacer(); Button(t(model.refreshing ? "Refreshing…" : "Refresh All")) { Task { await model.refreshAll() } }.disabled(model.refreshing) }
             }
-            section("Notifications") { ResetNotificationSettings(language: language, preview: model.onboardingPreview) }
+            section("Notifications") { QuotaNotificationSettings(language: language, preview: model.onboardingPreview) }
             section("Language") {
                 LanguageSelectionRows(model: model, detailed: true)
             }

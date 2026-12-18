@@ -77,6 +77,8 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var products: [ProductQuota]?
     public var displayPreference: ProviderDisplayPreference?
     public var account: AccountPresentation?
+    /// Recent values of the headline figure, for sparklines.
+    public var trend: QuotaTrend?
     public var primaryLimit: LimitWindow? { limits.first(where: \.isPrimary) ?? limits.first }
     public var primaryBalance: BalanceAmount? { balances?.first(where: { $0.currency == "CNY" }) ?? balances?.first }
     public var hasMetric: Bool { products != nil ? primaryMeter != nil : (primaryLimit != nil || primaryBalance != nil) }
@@ -161,6 +163,7 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
             guard !provider.id.isEmpty, !provider.displayName.isEmpty,
                   Set(provider.limits.map(\.id)).count == provider.limits.count,
                   provider.limits.filter(\.isPrimary).count <= 1 else { throw SnapshotError.invalidData }
+            guard provider.trend?.isValid ?? true else { throw SnapshotError.invalidData }
             for limit in provider.limits {
                 guard !limit.id.isEmpty, !limit.displayName.isEmpty, limit.remainingPercentage.isFinite,
                       (0...100).contains(limit.remainingPercentage),
@@ -215,6 +218,7 @@ public struct DisplaySnapshot: Sendable {
                     reason: health.reason == nil ? nil : health.state.displayName, usingLastKnownGood: health.usingLastKnownGood)
             }
             safe.account = source.account
+            safe.trend = source.trend
             safe.displayPreference = source.displayPreference
             safe.products = source.products?.map { product in
                 var clean = ProductQuota(id: product.id, providerID: product.providerID, displayName: product.displayName,

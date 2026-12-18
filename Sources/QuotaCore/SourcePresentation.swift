@@ -1,0 +1,133 @@
+import Foundation
+
+/// One quota window, ready to draw. Names stay as localization keys.
+public struct QuotaWindowPresentation: Identifiable, Equatable, Sendable {
+    public enum Span: Equatable, Sendable { case fiveHour, weekly, other }
+    public let id: String
+    public let name: String
+    public let span: Span
+    public let remaining: Double
+    public let resetAt: Date?
+    public let duration: TimeInterval?
+    public let pace: QuotaPace?
+    public let tone: QuotaTone
+
+    public init(_ limit: LimitWindow, stale: Bool, now: Date) {
+        id = limit.id; name = limit.displayName
+        remaining = min(100, max(0, limit.remainingPercentage)); resetAt = limit.resetAt
+        duration = QuotaPace.window(for: limit)
+        span = duration == 18_000 ? .fiveHour : duration == 604_800 ? .weekly : .other
+        pace = stale ? nil : QuotaPace.project(remaining: limit.remainingPercentage, resetAt: limit.resetAt, window: duration, at: now)
+        tone = QuotaTone(remaining: limit.remainingPercentage, pace: pace)
+    }
+}
+
+/// Everything a surface needs to describe one source, derived once from the snapshot.
+/// Views choose layout and localize; they do not re-derive quota semantics.
+public struct SourcePresentation: Identifiable, Equatable, Sendable {
+    public enum Status: Equatable, Sendable {
+        case live
+        /// Last confirmed time, when there is one.
+        case stale(Date?)
+        case signInRequired(Date?)
+        /// No figures at all; the key describes why.
+        case empty(reason: String)
+    }
+    public let id: String
+    public let familyID: String
+    public let title: String
+    public let nickname: String?
+    public let plan: String?
+    /// Signed in on this Mac right now. Nil for sources without saved accounts.
+    public let isCurrentLogin: Bool?
+    public let status: Status
+    public let windows: [QuotaWindowPresentation]
+    public let primaryWindowID: String?
+    /// Formatted headline value: a percentage, a balance or a usage total.
+    public let headline: String?
+    /// Localization key describing `headline`.
+    public let headlineLabel: String
+    public let updatedAt: Date?
+
+    public init(_ provider: ProviderQuota, now: Date = Date()) {
+        id = provider.id; familyID = provider.baseProviderID
+        title = Self.title(provider)
+        nickname = provider.nickname; plan = provider.planName
+        isCurrentLogin = provider.account?.isCurrent
+        updatedAt = provider.successfulQuotaUpdate
+        let stale = provider.isQuotaStale(at: now)
+        windows = provider.limits.map { QuotaWindowPresentation($0, stale: stale, now: now) }
+        let primary = Self.primaryLimit(provider)
+        primaryWindowID = primary?.id
+        headline = Self.headline(provider, primary: primary)
+        headlineLabel = Self.headlineLabel(provider)
+        if headline == nil {
+            status = provider.health?.state == .authenticationRequired ? .signInRequired(nil) :
+                .empty(reason: provider.health.map { $0.state == .healthy ? "No data yet" : $0.state.displayName } ?? "No data yet")
+        } else if provider.health?.state == .authenticationRequired { status = .signInRequired(updatedAt) }
+        else { status = stale ? .stale(updatedAt) : .live }
+    }
+
+    public var primary: QuotaWindowPresentation? { windows.first { $0.id == primaryWindowID } ?? windows.first }
+    /// The two windows worth a compact row: a short and a long one from the headline's own pool.
+    public var rowWindows: [QuotaWindowPresentation] {
+        let pool = matrix.flatMap { matrix -> [QuotaWindowPresentation]? in
+            guard let family = matrix.families.first(where: { family in matrix.windows.contains { matrix.item(family, $0)?.id == primary?.id } }) else { return nil }
+            return matrix.windows.compactMap { matrix.item(family, $0) }
+        } ?? windows
+        let ordered = [pool.first { $0.span == .fiveHour }, pool.first { $0.span == .weekly }].compactMap { $0 }
+        if ordered.count == 2 { return ordered }
+        guard let primary else { return [] }
+        return [primary] + pool.filter { $0.id != primary.id }.prefix(1)
+    }
+    /// Model family of the headline pool, such as "Gemini".
+    public var rowFamily: String? {
+        guard let matrix else { return nil }
+        return matrix.families.first { family in matrix.windows.contains { matrix.item(family, $0)?.id == primary?.id } }
+    }
+    public var matrix: QuotaMatrix<QuotaWindowPresentation>? { QuotaMatrix(windows) { $0.name } }
+    /// The most urgent window decides how the whole source looks.
+    public var tone: QuotaTone { windows.map(\.tone).max() ?? .unknown }
+    public var isStale: Bool { if case .live = status { false } else { true } }
+    /// Soonest moment a window is projected to run dry before it resets.
+    public var runsOutAt: Date? {
+        windows.compactMap { if case .runsOut(let date) = $0.pace { date } else { nil } }.min()
+    }
+
+    // MARK: Shared derivations
+
+    public static func title(_ provider: ProviderQuota) -> String {
+        provider.baseProviderID == "claude-code" ? "Claude" : provider.displayName
+    }
+    /// Claude always leads with its session window, whatever the source marked as primary.
+    public static func primaryLimit(_ provider: ProviderQuota) -> LimitWindow? {
+        provider.baseProviderID == "claude-code" ? provider.limits.first { $0.id == "five_hour" } : provider.primaryLimit
+    }
+    public static func headline(_ provider: ProviderQuota, primary: LimitWindow?) -> String? {
+        if provider.baseProviderID == "claude-code" {
+            return provider.limits.isEmpty ? nil : primary.map { QuotaFormat.percentage($0.remainingPercentage) } ?? "—"
+        }
+        if provider.products != nil { return provider.primaryMeter?.formattedValue }
+        if let primary { return QuotaFormat.percentage(primary.remainingPercentage) }
+        if let balance = provider.primaryBalance { return balance.formatted(balance.total) }
+        return nil
+    }
+    public static func headlineLabel(_ provider: ProviderQuota) -> String {
+        if provider.baseProviderID == "claude-code" { return "Session Remaining" }
+        guard let meter = provider.primaryMeter else { return provider.primaryBalance == nil ? "Remaining" : "Balance" }
+        return meter.kind == .usage || meter.kind == .spend ? meter.displayName : meter.label
+    }
+}
+
+/// A service with one or more connected accounts, in display order.
+public struct SourceGroup: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public var sources: [SourcePresentation]
+    public static func grouping(_ sources: [SourcePresentation]) -> [SourceGroup] {
+        sources.reduce(into: []) { groups, source in
+            if let i = groups.firstIndex(where: { $0.id == source.familyID }) { groups[i].sources.append(source) }
+            else { groups.append(SourceGroup(id: source.familyID, title: source.title, sources: [source])) }
+        }
+    }
+}

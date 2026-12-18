@@ -307,7 +307,7 @@ struct OnboardingView: View {
     }
     private var summary: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ResetNotificationSettings(language: language, preview: model.onboardingPreview)
+            QuotaNotificationSettings(language: language, preview: model.onboardingPreview)
             Divider()
             statusLine("Saved connections", value: String(sources.count), symbol: "person.crop.circle")
             statusLine("Accounts with quota data", value: String(readyCount), symbol: "chart.bar")

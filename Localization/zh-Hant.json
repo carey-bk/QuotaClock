@@ -505,5 +505,18 @@
   "At this pace, the limit runs out around %@.": "按目前速度，額度約在 %@ 用盡。",
   "At this pace, the limit lasts until reset.": "按目前速度，額度可撐到重置。",
   "PACE": "速度",
-  "7D TOTAL": "7 天合計"
+  "7D TOTAL": "7 天合計",
+  "Notify when a quota runs low": "額度不足時提醒",
+  "Below %@": "低於 %@",
+  "Notify when a quota will run out before it resets": "預計撐不到重置時提醒",
+  "Notify when a balance runs low": "餘額不足時提醒",
+  "Notify when other services reset": "其他服務額度重置時提醒",
+  "Each window alerts once per cycle, while QuotaClock is running.": "每個額度視窗每個週期只提醒一次，僅在 QuotaClock 執行時偵測。",
+  "%@ is running low": "%@ 額度不足",
+  "%1$@ · %2$@ remaining": "%1$@ · 剩餘 %2$@",
+  "%@ may run out early": "%@ 可能提前用完",
+  "At this pace, %1$@ runs out around %2$@.": "依目前速度，%1$@額度約在 %2$@ 用完。",
+  "%@ limit reset": "%@ 額度已重置",
+  "%@ balance is low": "%@ 餘額不足",
+  "%@ left.": "還剩 %@。"
 }

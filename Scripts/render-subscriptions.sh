@@ -9,7 +9,7 @@ cat > "$preview/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.quotaclock.subscription-preview</string><key>CFBundleExecutable</key><string>SubscriptionPreview</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
 PLIST
 xcrun swiftc -parse-as-library -I "$product" \
- Sources/Shared/AppText.swift Sources/Shared/ProviderCard.swift Sources/Shared/ProviderAccountHeader.swift \
+ Sources/Shared/AppText.swift Sources/Shared/ProviderCard*.swift Sources/Shared/ProviderAccountHeader.swift \
  Scripts/render-subscriptions.swift "$product/QuotaCore.o" \
  -framework SwiftUI -framework AppKit -o "$preview/MacOS/SubscriptionPreview"
 "$preview/MacOS/SubscriptionPreview" "$PWD"

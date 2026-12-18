@@ -530,7 +530,20 @@ enum AppText {
         "At this pace, the limit runs out around %@.": "按当前速度，额度约在 %@ 用尽。",
         "At this pace, the limit lasts until reset.": "按当前速度，额度可撑到重置。",
         "PACE": "速度",
-        "7D TOTAL": "7 天合计"
+        "7D TOTAL": "7 天合计",
+        "Notify when a quota runs low": "额度不足时提醒",
+        "Below %@": "低于 %@",
+        "Notify when a quota will run out before it resets": "预计撑不到重置时提醒",
+        "Notify when a balance runs low": "余额不足时提醒",
+        "Notify when other services reset": "其他服务额度重置时提醒",
+        "Each window alerts once per cycle, while QuotaClock is running.": "每个额度窗口每个周期只提醒一次，仅在 QuotaClock 运行时检测。",
+        "%@ is running low": "%@ 额度不足",
+        "%1$@ · %2$@ remaining": "%1$@ · 剩余 %2$@",
+        "%@ may run out early": "%@ 可能提前用完",
+        "At this pace, %1$@ runs out around %2$@.": "按当前速度，%1$@额度约在 %2$@ 用完。",
+        "%@ limit reset": "%@ 额度已重置",
+        "%@ balance is low": "%@ 余额不足",
+        "%@ left.": "还剩 %@。"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1039,7 +1052,20 @@ enum AppText {
         "At this pace, the limit runs out around %@.": "按目前速度，額度約在 %@ 用盡。",
         "At this pace, the limit lasts until reset.": "按目前速度，額度可撐到重置。",
         "PACE": "速度",
-        "7D TOTAL": "7 天合計"
+        "7D TOTAL": "7 天合計",
+        "Notify when a quota runs low": "額度不足時提醒",
+        "Below %@": "低於 %@",
+        "Notify when a quota will run out before it resets": "預計撐不到重置時提醒",
+        "Notify when a balance runs low": "餘額不足時提醒",
+        "Notify when other services reset": "其他服務額度重置時提醒",
+        "Each window alerts once per cycle, while QuotaClock is running.": "每個額度視窗每個週期只提醒一次，僅在 QuotaClock 執行時偵測。",
+        "%@ is running low": "%@ 額度不足",
+        "%1$@ · %2$@ remaining": "%1$@ · 剩餘 %2$@",
+        "%@ may run out early": "%@ 可能提前用完",
+        "At this pace, %1$@ runs out around %2$@.": "依目前速度，%1$@額度約在 %2$@ 用完。",
+        "%@ limit reset": "%@ 額度已重置",
+        "%@ balance is low": "%@ 餘額不足",
+        "%@ left.": "還剩 %@。"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1548,7 +1574,20 @@ enum AppText {
         "At this pace, the limit runs out around %@.": "このペースでは %@ ごろに上限に達します。",
         "At this pace, the limit lasts until reset.": "このペースならリセットまで持ちます。",
         "PACE": "ペース",
-        "7D TOTAL": "7日合計"
+        "7D TOTAL": "7日合計",
+        "Notify when a quota runs low": "残りが少なくなったら通知",
+        "Below %@": "%@ 未満",
+        "Notify when a quota will run out before it resets": "リセット前に使い切りそうなら通知",
+        "Notify when a balance runs low": "残高が少なくなったら通知",
+        "Notify when other services reset": "他のサービスのリセットを通知",
+        "Each window alerts once per cycle, while QuotaClock is running.": "各枠につき1周期に1回、QuotaClock の実行中に通知します。",
+        "%@ is running low": "%@ の残りがわずかです",
+        "%1$@ · %2$@ remaining": "%1$@ · 残り %2$@",
+        "%@ may run out early": "%@ は早めに使い切る可能性があります",
+        "At this pace, %1$@ runs out around %2$@.": "このペースでは %1$@ は %2$@ ごろになくなります。",
+        "%@ limit reset": "%@ の上限がリセットされました",
+        "%@ balance is low": "%@ の残高がわずかです",
+        "%@ left.": "残り %@ です。"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2057,7 +2096,20 @@ enum AppText {
         "At this pace, the limit runs out around %@.": "이 속도라면 %@쯤 한도에 도달합니다.",
         "At this pace, the limit lasts until reset.": "이 속도라면 리셋까지 충분합니다.",
         "PACE": "속도",
-        "7D TOTAL": "7일 합계"
+        "7D TOTAL": "7일 합계",
+        "Notify when a quota runs low": "한도가 부족하면 알림",
+        "Below %@": "%@ 미만",
+        "Notify when a quota will run out before it resets": "리셋 전에 소진될 것 같으면 알림",
+        "Notify when a balance runs low": "잔액이 부족하면 알림",
+        "Notify when other services reset": "다른 서비스의 초기화 알림",
+        "Each window alerts once per cycle, while QuotaClock is running.": "QuotaClock 실행 중에 한도별로 주기마다 한 번만 알립니다.",
+        "%@ is running low": "%@ 한도가 부족합니다",
+        "%1$@ · %2$@ remaining": "%1$@ · %2$@ 남음",
+        "%@ may run out early": "%@ 한도가 일찍 소진될 수 있습니다",
+        "At this pace, %1$@ runs out around %2$@.": "이 속도라면 %1$@ 한도가 %2$@쯤 소진됩니다.",
+        "%@ limit reset": "%@ 한도가 초기화되었습니다",
+        "%@ balance is low": "%@ 잔액이 부족합니다",
+        "%@ left.": "%@ 남았습니다."
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -2566,6 +2618,19 @@ enum AppText {
         "At this pace, the limit runs out around %@.": "À ce rythme, la limite sera atteinte vers %@.",
         "At this pace, the limit lasts until reset.": "À ce rythme, la limite tiendra jusqu’à la réinitialisation.",
         "PACE": "RYTHME",
-        "7D TOTAL": "TOTAL 7 J"
+        "7D TOTAL": "TOTAL 7 J",
+        "Notify when a quota runs low": "Notifier quand un quota devient faible",
+        "Below %@": "Moins de %@",
+        "Notify when a quota will run out before it resets": "Notifier si un quota sera épuisé avant sa réinitialisation",
+        "Notify when a balance runs low": "Notifier quand un solde devient faible",
+        "Notify when other services reset": "Notifier les réinitialisations des autres services",
+        "Each window alerts once per cycle, while QuotaClock is running.": "Une seule alerte par quota et par cycle, lorsque QuotaClock est ouvert.",
+        "%@ is running low": "%@ : quota faible",
+        "%1$@ · %2$@ remaining": "%1$@ · %2$@ restants",
+        "%@ may run out early": "%@ : épuisement anticipé possible",
+        "At this pace, %1$@ runs out around %2$@.": "À ce rythme, %1$@ sera épuisé vers %2$@.",
+        "%@ limit reset": "%@ : quota réinitialisé",
+        "%@ balance is low": "%@ : solde faible",
+        "%@ left.": "Il reste %@."
     ]
 }
