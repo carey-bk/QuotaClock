@@ -27,8 +27,17 @@ public struct ProviderAccount: Codable, Equatable, Identifiable, Sendable {
         self.id = id; self.providerID = providerID; self.signature = signature; self.identityKey = identityKey
         self.email = email; self.plan = plan; self.connection = connection
     }
+    /// Letters with single spaces between words, 1–16 characters, no leading or trailing space.
     public static func validSignature(_ value: String) -> Bool {
-        (1...12).contains(value.utf8.count) && value.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
+        let bytes = Array(value.utf8)
+        guard (1...16).contains(bytes.count), bytes.first != 32, bytes.last != 32 else { return false }
+        return zip(bytes, bytes.dropFirst() + [0]).allSatisfy { byte, next in
+            (65...90).contains(byte) || (97...122).contains(byte) || (byte == 32 && next != 32)
+        }
+    }
+    /// Trims the ends and collapses runs of spaces, so "  Carey   Team " becomes "Carey Team".
+    public static func normalizedSignature(_ value: String) -> String {
+        value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
     public var sourceID: String { DisplaySourceID.make(provider: providerID, account: id) }
     public var productID: String { "\(providerID).subscription.account.\(id.uuidString.lowercased())" }
@@ -80,7 +89,7 @@ public enum AccountError: Error, LocalizedError, Sendable {
     case invalidSignature, duplicate, identityChanged, currentLoginUnavailable, busy, storage, recoveryRequired, invalidLoginURL
     public var errorDescription: String? {
         switch self {
-        case .invalidSignature: "Use 1–12 English letters for the signature."
+        case .invalidSignature: "Use 1–16 letters and spaces for the nickname."
         case .duplicate: "This account or signature is already saved."
         case .identityChanged: "Account identity changed. Reconnect this account."
         case .currentLoginUnavailable: "This linked account is not the current Codex login. Sign in separately to monitor it."

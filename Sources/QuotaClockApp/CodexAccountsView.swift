@@ -30,14 +30,14 @@ struct CodexAccountsView: View {
                     Text(t("Nickname"))
                     TextField(t("Nickname"), text: $signature).textFieldStyle(.roundedBorder)
                 }
-                Text(t("Use 1–12 English letters for the signature.")).font(.caption).foregroundStyle(.secondary)
+                Text(t("Use 1–16 letters and spaces for the nickname.")).font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button(t("Use Current Account")) { model.linkCodex(signature: signature) }
                         .disabled(model.currentCodexIdentity == nil)
                         .help(t("Read your current Codex login without saving credentials. Monitoring stops when you sign out of or switch Codex accounts."))
                     Button(t("Add Independent Account…")) { model.signInCodex(signature: signature) }
                         .help(t("Sign in and save credentials in QuotaClock for ongoing monitoring and one-click account switching."))
-                }.disabled(!ProviderAccount.validSignature(signature) || model.signingIn || model.switchingAccountID != nil)
+                }.disabled(!ProviderAccount.validSignature(ProviderAccount.normalizedSignature(signature)) || model.signingIn || model.switchingAccountID != nil)
                 Text(t("Using the current account does not save credentials. QuotaClock saves credentials for independent accounts, enabling ongoing monitoring and one-click switching."))
                     .font(.caption).foregroundStyle(.secondary)
                 }

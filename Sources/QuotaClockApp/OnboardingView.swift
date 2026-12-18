@@ -237,7 +237,7 @@ struct OnboardingView: View {
                     .font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
                 TextField(t("Account nickname"), text: $nickname).textFieldStyle(.roundedBorder)
                     .accessibilityLabel(t("Account nickname"))
-                Text(t("Use 1–12 English letters for the signature."))
+                Text(t("Use 1–16 letters and spaces for the nickname."))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 if model.signingIn {
                     Text(t(model.signInPrompt == nil ? "Preparing sign-in…" : "Finish signing in in your browser, then return here. No device code is needed."))
@@ -260,12 +260,12 @@ struct OnboardingView: View {
                         if model.onboardingPreview { model.signingIn = true; model.accountFeedback = nil }
                         else { model.signInCodex(signature: nickname) }
                     }.buttonStyle(.borderedProminent)
-                        .disabled(!ProviderAccount.validSignature(nickname) || model.switchingAccountID != nil)
+                        .disabled(!ProviderAccount.validSignature(ProviderAccount.normalizedSignature(nickname)) || model.switchingAccountID != nil)
                     Button(t("Link current Codex account")) {
                         if model.onboardingPreview { model.accountFeedback = "No Codex login found. Open Codex, sign in, then retry." }
                         else { model.linkCodex(signature: nickname) }
                     }.buttonStyle(.link)
-                        .disabled(!ProviderAccount.validSignature(nickname) || model.switchingAccountID != nil)
+                        .disabled(!ProviderAccount.validSignature(ProviderAccount.normalizedSignature(nickname)) || model.switchingAccountID != nil)
                 }
                 if let feedback = model.accountFeedback {
                     Label(t(feedback), systemImage: "exclamationmark.circle")

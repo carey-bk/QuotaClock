@@ -60,8 +60,9 @@ final class MultiAccountTests: XCTestCase {
                       "Every login and cold quota process must disable plugin startup synchronization")
     }
     func testSignatureRulesAndStableIdentityExcludeEmail() throws {
-        for value in ["Carey", "Work", "Abcdefghijkl"] { XCTAssertTrue(ProviderAccount.validSignature(value)) }
-        for value in ["", "Work2", "工作", "A B", " abc", "a@b", "Abcdefghijklm"] { XCTAssertFalse(ProviderAccount.validSignature(value)) }
+        for value in ["Carey", "Work", "A B", "Carey Team", "Abcdefghijklmnop"] { XCTAssertTrue(ProviderAccount.validSignature(value)) }
+        for value in ["", "Work2", "工作", "A  B", " abc", "abc ", "a@b", "Abcdefghijklmnopq"] { XCTAssertFalse(ProviderAccount.validSignature(value)) }
+        XCTAssertEqual(ProviderAccount.normalizedSignature("  Carey   Team "), "Carey Team")
         let a = try CodexCredential(auth(email: "old@test")), b = try CodexCredential(auth(email: "new@test"))
         XCTAssertEqual(a.identityKey, b.identityKey)
         XCTAssertNotEqual(a.identityKey, try CodexCredential(auth(subject: "other")).identityKey)

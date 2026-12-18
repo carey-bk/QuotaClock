@@ -10,6 +10,33 @@ struct ProviderQuotaSummary: View {
     private func t(_ key: String) -> String { AppText.value(key, language) }
     private var products: [ProductQuota] { enabled ? provider?.activeProducts ?? [] : [] }
     private var hasMultipleMeters: Bool { products.contains { $0.meters.filter(\.primaryEligible).count > 1 } }
+    private var hasMatrix: Bool { products.contains { matrix($0.meters.filter(\.primaryEligible)) != nil } }
+    private func matrix(_ meters: [Meter]) -> QuotaMatrix<Meter>? {
+        meters.allSatisfy { $0.kind == .percentageQuota } ? QuotaMatrix(meters) { $0.displayName } : nil
+    }
+    /// Model families as rows and windows as columns, headed like the Codex rows ("5h Remaining").
+    private func matrixTable(_ matrix: QuotaMatrix<Meter>) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 2) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                ForEach(matrix.windows, id: \.self) { window in
+                    Text(t(window == .fiveHour ? "5h Remaining" : "Weekly Remaining"))
+                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            ForEach(matrix.families, id: \.self) { family in
+                GridRow(alignment: .firstTextBaseline) {
+                    Text(family).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                        .gridColumnAlignment(.leading)
+                    ForEach(matrix.windows, id: \.self) { window in
+                        Text(matrix.item(family, window)?.formattedValue ?? "—")
+                            .font(.system(size: 17, weight: .regular, design: .serif)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
+            }
+        }
+    }
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if !enabled {
@@ -24,7 +51,9 @@ struct ProviderQuotaSummary: View {
                         if products.count > 1 {
                             Text(t(product.displayName)).font(.system(size: 10)).foregroundStyle(.secondary)
                         }
-                        if !meters.isEmpty {
+                        if let matrix = matrix(meters) {
+                            matrixTable(matrix)
+                        } else if !meters.isEmpty {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .trailing), count: min(meters.count, 2)),
                                       alignment: .trailing, spacing: 6) {
                                 ForEach(meters) { meter in
@@ -44,7 +73,7 @@ struct ProviderQuotaSummary: View {
                     }
                 }
             }
-        }.frame(width: hasMultipleMeters ? 190 : 125, alignment: .trailing)
+        }.frame(width: hasMatrix ? 232 : hasMultipleMeters ? 190 : 125, alignment: .trailing)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilitySummary)
     }

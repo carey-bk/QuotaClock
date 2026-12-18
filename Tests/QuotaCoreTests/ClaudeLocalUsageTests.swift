@@ -68,6 +68,18 @@ final class ClaudeLocalUsageTests: XCTestCase {
         let duplicate = await scanner.statistics(scope: .claudeCLI, at: now, home: root, calendar: calendar, force: true)
         XCTAssertEqual(duplicate.totalTokens, 77)
     }
+    func testAppendedLogsAreReadIncrementallyAndLargeToolOutputIsSkipped() async throws {
+        let root = try home(), scanner = ClaudeLocalUsage()
+        let bulky = try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["content": String(repeating: "x", count: 3_000_000)]]) + Data([10])
+        let path = ".claude/projects/p/s.jsonl"
+        try write(line(id: "a") + bulky, path, home: root)
+        let first = await scanner.statistics(scope: .claudeCLI, at: now, home: root, calendar: calendar)
+        XCTAssertEqual(first.localStatus, .available); XCTAssertEqual(first.totalTokens, 67)
+        let handle = try FileHandle(forWritingTo: root.appendingPathComponent(path))
+        try handle.seekToEnd(); try handle.write(contentsOf: line(id: "b", output: 17)); try handle.close()
+        let appended = await scanner.statistics(scope: .claudeCLI, at: now, home: root, calendar: calendar, force: true)
+        XCTAssertEqual(appended.totalTokens, 144)
+    }
     func testMissingAndMalformedAreNotZero() async throws {
         let root = try home(), scanner = ClaudeLocalUsage()
         let missing = await scanner.statistics(scope: .claudeDesktop, at: now, home: root, calendar: calendar)

@@ -59,7 +59,8 @@ import Network
     func providerName(_ id: String) -> String {
         providerBaseName(id) + (providerNickname(id).map { " " + $0 } ?? "")
     }
-    func saveNickname(_ value: String, for id: String) {
+    func saveNickname(_ raw: String, for id: String) {
+        let value = ProviderAccount.normalizedSignature(raw)
         guard value.isEmpty || ProviderAccount.validSignature(value) else { return }
         var next = platform, preference = next.preference(id)
         preference.nickname = value.isEmpty ? nil : value; next.display[id] = preference; savePlatform(next)

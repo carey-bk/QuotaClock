@@ -242,7 +242,6 @@
   "Multi-account Mode": "多账户模式",
   "Monitor accounts independently. Your active Codex login stays unchanged.": "独立监控各账户，保持当前 Codex 登录不变。",
   "Signature (English letters)": "签名（英文字母）",
-  "Use 1–12 English letters for the signature.": "昵称使用 1–12 个英文字母，保留大小写。",
   "Link Current Account": "关联当前账户",
   "Add Account…": "添加账户…",
   "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "关联账户依赖当前 Codex 会话。如需在切换 Codex 后继续监控，请为该账户单独登录。",
@@ -276,7 +275,6 @@
   "Add Provider": "添加服务商",
   "Add a provider to get started.": "添加服务商以开始使用。",
   "Nickname": "昵称",
-  "Use 1–12 English letters for the nickname.": "昵称使用 1–12 个英文字母，保留大小写。",
   "None": "不显示",
   "Menu Bar Cards": "菜单栏卡片",
   "Choose up to three connected providers. The first card supplies the menu bar indicator.": "最多选择三个已添加的服务商。第一张卡片用于菜单栏状态图标。",
@@ -500,5 +498,12 @@
   "SIGN-IN REQUIRED": "需要登录",
   "LAST UPDATED": "最后更新",
   "Signed in, but this account cannot be switched to from QuotaClock.": "已登录，但无法从 QuotaClock 切换到此账户。",
-  "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "读取本机已登录的 Antigravity 应用中的模型额度。请打开 Antigravity 并登录，然后刷新。QuotaClock 不会保存 Antigravity 凭证。"
+  "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "读取本机已登录的 Antigravity 应用中的模型额度。请打开 Antigravity 并登录，然后刷新。QuotaClock 不会保存 Antigravity 凭证。",
+  "Use 1–16 letters and spaces for the nickname.": "昵称使用 1–16 个英文字母，可含空格，保留大小写。",
+  "Lasts to reset": "可撑到重置",
+  "Out by %@": "约 %@ 用尽",
+  "At this pace, the limit runs out around %@.": "按当前速度，额度约在 %@ 用尽。",
+  "At this pace, the limit lasts until reset.": "按当前速度，额度可撑到重置。",
+  "PACE": "速度",
+  "7D TOTAL": "7 天合计"
 }

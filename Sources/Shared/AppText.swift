@@ -267,7 +267,6 @@ enum AppText {
         "Multi-account Mode": "多账户模式",
         "Monitor accounts independently. Your active Codex login stays unchanged.": "独立监控各账户，保持当前 Codex 登录不变。",
         "Signature (English letters)": "签名（英文字母）",
-        "Use 1–12 English letters for the signature.": "昵称使用 1–12 个英文字母，保留大小写。",
         "Link Current Account": "关联当前账户",
         "Add Account…": "添加账户…",
         "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "关联账户依赖当前 Codex 会话。如需在切换 Codex 后继续监控，请为该账户单独登录。",
@@ -301,7 +300,6 @@ enum AppText {
         "Add Provider": "添加服务商",
         "Add a provider to get started.": "添加服务商以开始使用。",
         "Nickname": "昵称",
-        "Use 1–12 English letters for the nickname.": "昵称使用 1–12 个英文字母，保留大小写。",
         "None": "不显示",
         "Menu Bar Cards": "菜单栏卡片",
         "Choose up to three connected providers. The first card supplies the menu bar indicator.": "最多选择三个已添加的服务商。第一张卡片用于菜单栏状态图标。",
@@ -525,7 +523,14 @@ enum AppText {
         "SIGN-IN REQUIRED": "需要登录",
         "LAST UPDATED": "最后更新",
         "Signed in, but this account cannot be switched to from QuotaClock.": "已登录，但无法从 QuotaClock 切换到此账户。",
-        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "读取本机已登录的 Antigravity 应用中的模型额度。请打开 Antigravity 并登录，然后刷新。QuotaClock 不会保存 Antigravity 凭证。"
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "读取本机已登录的 Antigravity 应用中的模型额度。请打开 Antigravity 并登录，然后刷新。QuotaClock 不会保存 Antigravity 凭证。",
+        "Use 1–16 letters and spaces for the nickname.": "昵称使用 1–16 个英文字母，可含空格，保留大小写。",
+        "Lasts to reset": "可撑到重置",
+        "Out by %@": "约 %@ 用尽",
+        "At this pace, the limit runs out around %@.": "按当前速度，额度约在 %@ 用尽。",
+        "At this pace, the limit lasts until reset.": "按当前速度，额度可撑到重置。",
+        "PACE": "速度",
+        "7D TOTAL": "7 天合计"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -771,7 +776,6 @@ enum AppText {
         "Multi-account Mode": "多帳戶模式",
         "Monitor accounts independently. Your active Codex login stays unchanged.": "獨立監控各帳戶，保持目前 Codex 登入不變。",
         "Signature (English letters)": "簽名（英文字母）",
-        "Use 1–12 English letters for the signature.": "暱稱使用 1–12 個英文字母，保留大小寫。",
         "Link Current Account": "連結目前帳戶",
         "Add Account…": "新增帳戶…",
         "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "連結帳戶依賴目前 Codex 工作階段。如需在切換 Codex 後繼續監控，請為該帳戶單獨登入。",
@@ -805,7 +809,6 @@ enum AppText {
         "Add Provider": "加入服務商",
         "Add a provider to get started.": "加入服務商以開始使用。",
         "Nickname": "暱稱",
-        "Use 1–12 English letters for the nickname.": "暱稱使用 1–12 個英文字母，保留大小寫。",
         "None": "不顯示",
         "Menu Bar Cards": "選單列卡片",
         "Choose up to three connected providers. The first card supplies the menu bar indicator.": "最多選擇三個已加入的服務商。第一張卡片用於選單列狀態圖示。",
@@ -1029,7 +1032,14 @@ enum AppText {
         "SIGN-IN REQUIRED": "需要登入",
         "LAST UPDATED": "最後更新",
         "Signed in, but this account cannot be switched to from QuotaClock.": "已登入，但無法從 QuotaClock 切換到此帳戶。",
-        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "讀取本機已登入的 Antigravity 應用程式中的模型額度。請開啟 Antigravity 並登入，然後重新整理。QuotaClock 不會儲存 Antigravity 憑證。"
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "讀取本機已登入的 Antigravity 應用程式中的模型額度。請開啟 Antigravity 並登入，然後重新整理。QuotaClock 不會儲存 Antigravity 憑證。",
+        "Use 1–16 letters and spaces for the nickname.": "暱稱使用 1–16 個英文字母，可含空格，保留大小寫。",
+        "Lasts to reset": "可撐到重置",
+        "Out by %@": "約 %@ 用盡",
+        "At this pace, the limit runs out around %@.": "按目前速度，額度約在 %@ 用盡。",
+        "At this pace, the limit lasts until reset.": "按目前速度，額度可撐到重置。",
+        "PACE": "速度",
+        "7D TOTAL": "7 天合計"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1273,7 +1283,6 @@ enum AppText {
         "Multi-account Mode": "マルチアカウントモード",
         "Monitor accounts independently. Your active Codex login stays unchanged.": "現在の Codex ログインを変更せず、各アカウントを監視します。",
         "Signature (English letters)": "署名（英字）",
-        "Use 1–12 English letters for the signature.": "署名には英字を 1〜12 文字使用してください。",
         "Link Current Account": "現在のアカウントをリンク",
         "Add Account…": "アカウントを追加…",
         "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "リンクしたアカウントは現在の Codex セッションを使用します。Codex の切り替え後も監視するには、個別にログインしてください。",
@@ -1307,7 +1316,7 @@ enum AppText {
         "Add Provider": "プロバイダーを追加",
         "Add a provider to get started.": "プロバイダーを追加して始めましょう。",
         "Nickname": "ニックネーム",
-        "Use 1–12 English letters for the nickname.": "ニックネームは英字1〜12文字です。",
+        "Use 1–16 letters and spaces for the nickname.": "ニックネームは英字とスペースで1〜16文字です。",
         "None": "表示しない",
         "Menu Bar Cards": "メニューバーのカード",
         "Choose up to three connected providers. The first card supplies the menu bar indicator.": "追加済みのプロバイダーを最大3つ選択できます。先頭のカードをメニューバーに表示します。",
@@ -1533,7 +1542,13 @@ enum AppText {
         "SIGN-IN REQUIRED": "要ログイン",
         "LAST UPDATED": "最終更新",
         "Signed in, but this account cannot be switched to from QuotaClock.": "ログインしましたが、QuotaClock からこのアカウントに切り替えることはできません。",
-        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "この Mac でサインイン済みの Antigravity アプリからモデルの使用枠を読み取ります。Antigravity を開いてサインインし、更新してください。QuotaClock は Antigravity の認証情報を保存しません。"
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "この Mac でサインイン済みの Antigravity アプリからモデルの使用枠を読み取ります。Antigravity を開いてサインインし、更新してください。QuotaClock は Antigravity の認証情報を保存しません。",
+        "Lasts to reset": "リセットまで持つ",
+        "Out by %@": "%@ に枯渇",
+        "At this pace, the limit runs out around %@.": "このペースでは %@ ごろに上限に達します。",
+        "At this pace, the limit lasts until reset.": "このペースならリセットまで持ちます。",
+        "PACE": "ペース",
+        "7D TOTAL": "7日合計"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -1777,7 +1792,6 @@ enum AppText {
         "Multi-account Mode": "다중 계정 모드",
         "Monitor accounts independently. Your active Codex login stays unchanged.": "현재 Codex 로그인을 유지하며 계정을 독립적으로 모니터링합니다.",
         "Signature (English letters)": "서명 (영문자)",
-        "Use 1–12 English letters for the signature.": "서명은 영문자 1~12자로 입력하세요.",
         "Link Current Account": "현재 계정 연결",
         "Add Account…": "계정 추가…",
         "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "연결된 계정은 현재 Codex 세션을 사용합니다. Codex 계정을 전환한 후에도 모니터링하려면 별도로 로그인하세요.",
@@ -1811,7 +1825,7 @@ enum AppText {
         "Add Provider": "제공업체 추가",
         "Add a provider to get started.": "제공업체를 추가하여 시작하세요.",
         "Nickname": "닉네임",
-        "Use 1–12 English letters for the nickname.": "닉네임은 영문자 1~12자로 입력하세요.",
+        "Use 1–16 letters and spaces for the nickname.": "닉네임은 영문자와 공백으로 1~16자입니다.",
         "None": "표시 안 함",
         "Menu Bar Cards": "메뉴 막대 카드",
         "Choose up to three connected providers. The first card supplies the menu bar indicator.": "추가된 제공업체를 최대 3개 선택하세요. 첫 카드가 메뉴 막대 상태에 표시됩니다.",
@@ -2037,7 +2051,13 @@ enum AppText {
         "SIGN-IN REQUIRED": "로그인 필요",
         "LAST UPDATED": "마지막 업데이트",
         "Signed in, but this account cannot be switched to from QuotaClock.": "로그인했지만 QuotaClock에서 이 계정으로 전환할 수 없습니다.",
-        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "이 Mac에서 로그인된 Antigravity 앱의 모델 할당량을 읽습니다. Antigravity를 열고 로그인한 후 새로고침하세요. QuotaClock은 Antigravity 자격 증명을 저장하지 않습니다."
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "이 Mac에서 로그인된 Antigravity 앱의 모델 할당량을 읽습니다. Antigravity를 열고 로그인한 후 새로고침하세요. QuotaClock은 Antigravity 자격 증명을 저장하지 않습니다.",
+        "Lasts to reset": "리셋까지 충분",
+        "Out by %@": "%@ 소진 예상",
+        "At this pace, the limit runs out around %@.": "이 속도라면 %@쯤 한도에 도달합니다.",
+        "At this pace, the limit lasts until reset.": "이 속도라면 리셋까지 충분합니다.",
+        "PACE": "속도",
+        "7D TOTAL": "7일 합계"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -2281,7 +2301,6 @@ enum AppText {
         "Multi-account Mode": "Mode multi-comptes",
         "Monitor accounts independently. Your active Codex login stays unchanged.": "Surveillez chaque compte sans modifier la connexion Codex active.",
         "Signature (English letters)": "Signature (lettres latines)",
-        "Use 1–12 English letters for the signature.": "Utilisez 1 à 12 lettres latines pour la signature.",
         "Link Current Account": "Lier le compte actuel",
         "Add Account…": "Ajouter un compte…",
         "A linked account follows its current Codex session. Add a separate login to keep monitoring it after switching Codex.": "Un compte lié utilise la session Codex active. Connectez-le séparément pour le surveiller après un changement de compte Codex.",
@@ -2315,7 +2334,7 @@ enum AppText {
         "Add Provider": "Ajouter un fournisseur",
         "Add a provider to get started.": "Ajoutez un fournisseur pour commencer.",
         "Nickname": "Surnom",
-        "Use 1–12 English letters for the nickname.": "Utilisez de 1 à 12 lettres pour le surnom.",
+        "Use 1–16 letters and spaces for the nickname.": "Utilisez de 1 à 16 lettres et espaces pour le surnom.",
         "None": "Aucun",
         "Menu Bar Cards": "Cartes de la barre de menus",
         "Choose up to three connected providers. The first card supplies the menu bar indicator.": "Choisissez jusqu’à trois fournisseurs ajoutés. La première carte fournit l’indicateur de la barre de menus.",
@@ -2541,6 +2560,12 @@ enum AppText {
         "SIGN-IN REQUIRED": "CONNEXION REQUISE",
         "LAST UPDATED": "MIS À JOUR",
         "Signed in, but this account cannot be switched to from QuotaClock.": "Connecté, mais impossible de passer à ce compte depuis QuotaClock.",
-        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "Lit les quotas de modèles depuis l’application Antigravity connectée sur ce Mac. Ouvrez Antigravity, connectez-vous, puis actualisez. QuotaClock ne stocke pas les identifiants Antigravity."
+        "Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.": "Lit les quotas de modèles depuis l’application Antigravity connectée sur ce Mac. Ouvrez Antigravity, connectez-vous, puis actualisez. QuotaClock ne stocke pas les identifiants Antigravity.",
+        "Lasts to reset": "Tient jusqu’à la réinitialisation",
+        "Out by %@": "Épuisé vers %@",
+        "At this pace, the limit runs out around %@.": "À ce rythme, la limite sera atteinte vers %@.",
+        "At this pace, the limit lasts until reset.": "À ce rythme, la limite tiendra jusqu’à la réinitialisation.",
+        "PACE": "RYTHME",
+        "7D TOTAL": "TOTAL 7 J"
     ]
 }

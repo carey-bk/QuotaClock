@@ -23,7 +23,7 @@ struct ProviderNicknameField<Actions: View, Footer: View>: View {
     }
     private func t(_ key: String) -> String { AppText.value(key, language) }
     private var canRename: Bool {
-        draft != value && (ProviderAccount.validSignature(draft) || (allowsEmpty && draft.isEmpty))
+        ProviderAccount.normalizedSignature(draft) != value && (ProviderAccount.validSignature(ProviderAccount.normalizedSignature(draft)) || (allowsEmpty && ProviderAccount.normalizedSignature(draft).isEmpty))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -31,7 +31,7 @@ struct ProviderNicknameField<Actions: View, Footer: View>: View {
                 Text(t("Nickname"))
                 TextField(t("Nickname"), text: $draft)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 120)
+                    .frame(width: 150)
                     .onSubmit { if canRename { rename(draft) } }
                 Button { rename(draft) } label: {
                     Image(systemName: "pencil").frame(width: 20, height: 20)
@@ -41,7 +41,7 @@ struct ProviderNicknameField<Actions: View, Footer: View>: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                Text(t("Use 1–12 English letters for the nickname."))
+                Text(t("Use 1–16 letters and spaces for the nickname."))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 footer

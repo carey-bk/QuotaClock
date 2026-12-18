@@ -128,7 +128,7 @@ extension SnapshotController {
         providerSetup.beginConnection()
         Task {
             defer { signingIn = false }
-            do { try await accountAdded(codexAccounts.linkCurrent(signature: signature), isNew: true) }
+            do { try await accountAdded(codexAccounts.linkCurrent(signature: ProviderAccount.normalizedSignature(signature)), isNew: true) }
             catch { accountFeedback = accountMessage(error) }
         }
     }
@@ -142,7 +142,7 @@ extension SnapshotController {
         signInTask = Task {
             defer { signingIn = false; signInPrompt = nil; signInTask = nil; signInRequestID = nil }
             do {
-                let account = try await codexAccounts.signIn(signature: signature, replacing: account?.id) { prompt in
+                let account = try await codexAccounts.signIn(signature: ProviderAccount.normalizedSignature(signature), replacing: account?.id) { prompt in
                     Task { @MainActor in
                         guard self.signInRequestID == requestID else { return }
                         self.signInPrompt = prompt
@@ -179,7 +179,7 @@ extension SnapshotController {
         guard !onboardingPreview else { return }
         Task {
             do {
-                try await codexAccounts.rename(account.id, signature: signature)
+                try await codexAccounts.rename(account.id, signature: ProviderAccount.normalizedSignature(signature))
                 await reloadAccounts()
                 if let coordinator { show(try await coordinator.configure(platform)) }
                 accountFeedback = nil
