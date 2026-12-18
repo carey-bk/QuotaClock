@@ -72,7 +72,7 @@ struct MenuCardsView: View {
                 VStack(spacing: 12) {
                     ForEach(Array(cards.enumerated()), id: \.element.id) { index, provider in
                         let large = provider.id == largeHeroID
-                        ProviderCard(provider: provider, density: large ? .full : .medium, language: language)
+                        ProviderCard(provider: provider, density: large ? .full : .medium, language: language, usesSystemTint: true)
                             .frame(width: MenuCardLayout.width, height: MenuCardLayout.height(large: large))
                             .opacity(revealed > index ? 1 : 0)
                             .offset(y: reduced || revealed > index ? 0 : -9)
@@ -95,7 +95,6 @@ struct MenuCardsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.horizontal, 10).frame(height: 36)
                     .background(GlassCardBackground(radius: 10))
-                    .foregroundStyle(.white)
                     .transition(.opacity.combined(with: .offset(y: reduced ? 0 : -6)))
             }
             HStack(spacing: 8) {
@@ -118,7 +117,7 @@ struct MenuCardsView: View {
                         .background(GlassCardBackground(radius: 12))
                 }
                 if refreshing {
-                    ProgressView().controlSize(.small).tint(.white)
+                    ProgressView().controlSize(.small)
                         .frame(width: 38, height: 34)
                         .background(GlassCardBackground(radius: 12))
                         .accessibilityLabel(t("Refreshing…"))
@@ -130,12 +129,11 @@ struct MenuCardsView: View {
                     .overlay(alignment: .topTrailing) { updateDot }
                     .accessibilityValue(hasAvailableUpdate ? t("Update available") : "")
                 glassButton("Quit", "power") { quit() }.disabled(switchingAccountID != nil)
-            }.foregroundStyle(.white).disabled(previewOnly)
+            }.foregroundStyle(.primary).disabled(previewOnly)
                 .opacity(revealed > cards.count ? 1 : 0)
                 .offset(y: reduced || revealed > cards.count ? 0 : -6)
         }.padding(4).frame(width: 372).frame(maxHeight: .infinity, alignment: .top)
             .animation(motion, value: hasFeedback)
-            .environment(\.colorScheme, .dark)
         }
         }
         }
@@ -202,7 +200,7 @@ struct CodexAccountChooserView: View {
                                 else if !option.canSwitch { Text(t("Sign In Required")).font(.system(size: 10)) }
                             }.font(.system(size: 12)).padding(.horizontal, 10).frame(height: 33)
                                 .frame(maxWidth: .infinity)
-                                .background(Color.white.opacity(option.isCurrent ? 0.045 : 0.09), in: RoundedRectangle(cornerRadius: 9))
+                                .background(Color.primary.opacity(option.isCurrent ? 0.04 : 0.08), in: RoundedRectangle(cornerRadius: 9))
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain).disabled(option.isCurrent || disabled)
                             .help(t(option.isCurrent ? "Current account" : option.canSwitch ? "Switch Codex Account" : "Sign In Required"))
@@ -213,8 +211,6 @@ struct CodexAccountChooserView: View {
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(14).frame(width: Self.width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .foregroundStyle(.white)
-            .background(GlassCardBackground(radius: 18, readabilityShade: 0.1))
-            .environment(\.colorScheme, .dark)
+            .background(GlassCardBackground(radius: 18))
     }
 }

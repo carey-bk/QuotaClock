@@ -35,24 +35,27 @@ struct GlassCardBackground: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if reduceTransparency {
             shape.fill(Color(red: 0.13, green: 0.14, blue: 0.15))
-        } else if #available(macOS 26.0, *) {
+        } else if #available(macOS 26.0, *), saverPanel {
             shape.fill(Color.clear)
-                .glassEffect(saverPanel ? .clear.tint(Color.black.opacity(0.12)) : .regular.tint(Color.black.opacity(0.22)), in: shape)
-                .background(shape.fill(saverPanel ? Color(white: 0.035) : Color.clear))
+                .glassEffect(.clear.tint(Color.black.opacity(0.12)), in: shape)
+                .background(shape.fill(Color(white: 0.035)))
                 .overlay(shape.fill(Color.black.opacity(readabilityShade)))
                 .overlay {
-                    if saverPanel {
-                        // A broad, low-contrast inner bevel suggests thickness without a white halo.
-                        shape.strokeBorder(LinearGradient(stops: [
-                            .init(color: .white.opacity(0.10), location: 0),
-                            .init(color: .white.opacity(0.025), location: 0.22),
-                            .init(color: .black.opacity(0.20), location: 0.56),
-                            .init(color: .white.opacity(0.06), location: 1)
-                        ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: radius * 0.30)
-                        .blur(radius: radius * 0.07).clipShape(shape)
-                    }
+                    // A broad, low-contrast inner bevel suggests thickness without a white halo.
+                    shape.strokeBorder(LinearGradient(stops: [
+                        .init(color: .white.opacity(0.10), location: 0),
+                        .init(color: .white.opacity(0.025), location: 0.22),
+                        .init(color: .black.opacity(0.20), location: 0.56),
+                        .init(color: .white.opacity(0.06), location: 1)
+                    ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: radius * 0.30)
+                    .blur(radius: radius * 0.07).clipShape(shape)
                 }
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(saverPanel ? 0.16 : 0.24), .white.opacity(saverPanel ? 0.025 : 0.04), .white.opacity(saverPanel ? 0.08 : 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: saverPanel ? max(0.6, radius / 80) : 0.7))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.025), .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(0.6, radius / 80)))
+        } else if #available(macOS 26.0, *) {
+            // System glass, untinted: it follows the panel's light or dark appearance and keeps
+            // the system's own lensing and rim light. Ink comes from the semantic primary colour.
+            shape.fill(Color.clear)
+                .glassEffect(readabilityShade > 0 ? .regular.tint(Color.black.opacity(readabilityShade)) : .regular, in: shape)
         } else {
             shape.fill(.ultraThinMaterial)
                 .overlay(shape.fill(Color.black.opacity(0.57)))
