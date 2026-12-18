@@ -30,9 +30,11 @@ struct GlassCardBackground: View {
     var readabilityShade: Double = 0
     var saverPanel = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let light = scheme == .light
         if reduceTransparency {
             shape.fill(Color(red: 0.13, green: 0.14, blue: 0.15))
         } else if #available(macOS 26.0, *), saverPanel {
@@ -54,8 +56,18 @@ struct GlassCardBackground: View {
         } else if #available(macOS 26.0, *) {
             // System glass, untinted: it follows the panel's light or dark appearance and keeps
             // the system's own lensing and rim light. Ink comes from the semantic primary colour.
+            // Over a plain window glass has nothing to bend, so depth carries the material:
+            // a specular rim catching light at two corners and a soft cast shadow.
             shape.fill(Color.clear)
                 .glassEffect(readabilityShade > 0 ? .regular.tint(Color.black.opacity(readabilityShade)) : .regular, in: shape)
+                .overlay(shape.strokeBorder(LinearGradient(stops: [
+                    .init(color: .white.opacity(light ? 0.95 : 0.34), location: 0),
+                    .init(color: .white.opacity(light ? 0.18 : 0.06), location: 0.35),
+                    .init(color: .white.opacity(light ? 0.05 : 0.02), location: 0.65),
+                    .init(color: .white.opacity(light ? 0.6 : 0.18), location: 1)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2))
+                // Tight enough to stay inside the menu panel's few points of margin.
+                .shadow(color: .black.opacity(light ? 0.2 : 0.36), radius: radius * 0.26, y: radius * 0.13)
         } else {
             shape.fill(.ultraThinMaterial)
                 .overlay(shape.fill(Color.black.opacity(0.57)))
@@ -244,13 +256,13 @@ struct ProviderCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(ink)
+        .clipShape(RoundedRectangle(cornerRadius: s(ProviderCardTokens.radius)))
         .background {
             if drawsPanel {
                 GlassCardBackground(radius: s(ProviderCardTokens.radius),
                                     readabilityShade: panelReadabilityShade, saverPanel: saverPanel)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: s(ProviderCardTokens.radius)))
         .accessibilityElement(children: .combine)
     }
 

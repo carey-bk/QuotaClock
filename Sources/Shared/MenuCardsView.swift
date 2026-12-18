@@ -86,8 +86,9 @@ struct MenuCardsView: View {
                             Rectangle()
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
                         }
-                    } else { Rectangle() }
+                    } else { Rectangle().padding(-16) }
                 }
+                .scrollClipDisabled()
             if let message = switchingStatus ?? switchFeedback {
                 HStack(spacing: 8) {
                     if switchingStatus != nil { ProgressView().controlSize(.small) }
