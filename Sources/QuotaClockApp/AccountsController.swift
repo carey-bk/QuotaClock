@@ -45,15 +45,25 @@ extension SnapshotController {
         }
         return result
     }
-    var selectedHeroProviderID: String {
-        let saved = displayConfiguration.heroProviderID
-        return heroProviderIDs.first { $0 == saved } ?? heroProviderIDs.first ?? ""
+    /// Every service, and below it each of its accounts when there are several.
+    var heroChoices: [(id: String, title: String)] {
+        let connected = connectedSources
+        return heroProviderIDs.flatMap { family -> [(id: String, title: String)] in
+            let saved = accounts.filter { $0.providerID == family && connected.contains($0.sourceID) }
+            guard saved.count > 1 else { return [(family, providerBaseName(family))] }
+            let follow = String(format: AppText.value("%@ (signed-in account)", preferences.language), providerBaseName(family))
+            return [(family, follow)] + saved.map { ($0.sourceID, $0.title) }
+        }
     }
-    /// Featured services follow their signed-in account, so this stores the service, not the account.
+    var selectedHeroProviderID: String {
+        let choices = heroChoices.map(\.id), saved = displayConfiguration.heroProviderID ?? ""
+        return [saved, DisplaySourceID.provider(of: saved)].first(where: choices.contains) ?? choices.first ?? ""
+    }
+    /// Features exactly this source, so a saved account stays featured when another one signs in.
     func featureSource(_ id: String) {
         var next = platform, configuration = displayConfiguration
         configuration.autoHero = true
-        configuration.heroProviderID = accounts.first { $0.sourceID == id }?.providerID ?? id
+        configuration.heroProviderID = id
         next.providerDisplay = configuration
         savePlatform(next)
         menuNavigation = .init()

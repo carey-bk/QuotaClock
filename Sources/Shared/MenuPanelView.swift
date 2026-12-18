@@ -128,7 +128,9 @@ struct MenuPanelView: View {
         HStack(spacing: MenuSourceRow.cellSpacing) {
             Spacer()
             ForEach(["5H", "WEEKLY"], id: \.self) { key in
-                Text(t(key)).lineLimit(1).minimumScaleFactor(0.8).frame(width: MenuSourceRow.cellWidth, alignment: .leading)
+                HStack(spacing: 4) {
+                    Text(t(key)); Spacer(minLength: 0); Text(t("RESETS")).fontWeight(.regular)
+                }.lineLimit(1).minimumScaleFactor(0.7).frame(width: MenuSourceRow.cellWidth)
             }
         }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             .padding(.trailing, MenuSourceRow.trailingInset).frame(height: MenuPanelMetrics.headingsHeight).accessibilityHidden(true)
@@ -162,11 +164,9 @@ struct MenuPanelView: View {
             HStack(spacing: 6) {
                 action("Refresh", "arrow.clockwise", busy: source.id == status.refreshingSourceID) { actions.refresh(source.id) }
                 action("Details", "slider.horizontal.3") { actions.details(source.id) }
-                // Featuring Codex always means its signed-in account, so another account offers switching.
+                action("Feature", "star") { actions.feature(source.id) }
                 if status.switchableIDs.contains(source.id) {
                     action("Switch", "arrow.left.arrow.right") { actions.requestSwitch(source.id) }
-                } else if source.isCurrentLogin != false {
-                    action("Feature", "star") { actions.feature(source.id) }
                 }
             }.padding(.horizontal, 10).frame(height: MenuPanelMetrics.actionsHeight, alignment: .top)
         }

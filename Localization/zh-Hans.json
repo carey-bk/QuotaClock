@@ -398,7 +398,7 @@
   "Classic": "经典",
   "Illuminated": "发光",
   "Hero provider": "Hero 服务商",
-  "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "开启 Auto Hero 后，所选 Hero 服务商当前登录的账号优先显示。关闭后，各界面按自定义服务商顺序显示。",
+  "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "开启 Auto Hero 后，所选 Hero 服务商优先显示：跟随当前登录的账户，或固定为你选的某个账户。关闭后，各界面按自定义服务商顺序显示。",
   "Gauge icon": "仪表盘图标",
   "Icon color": "图标颜色",
   "Monochrome": "黑白",
@@ -535,5 +535,8 @@
   "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板内：方向键选择和展开，⌘R 刷新，Esc 关闭。",
   "macOS already uses this shortcut. Choose another.": "macOS 已经占用这个快捷键，请换一个。",
   "Another app already uses this shortcut. Choose another.": "其他 App 已经占用这个快捷键，请换一个。",
-  "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。"
+  "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。",
+  "NEXT EXPIRY": "最近到期",
+  "RESETS": "重置",
+  "%@ (signed-in account)": "%@（当前登录账户）"
 }

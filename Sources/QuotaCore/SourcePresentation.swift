@@ -18,7 +18,7 @@ public struct QuotaWindowPresentation: Identifiable, Equatable, Sendable {
         duration = QuotaPace.window(for: limit)
         span = duration == 18_000 ? .fiveHour : duration == 604_800 ? .weekly : .other
         pace = stale ? nil : QuotaPace.project(remaining: limit.remainingPercentage, resetAt: limit.resetAt, window: duration, at: now)
-        tone = QuotaTone(remaining: limit.remainingPercentage, pace: pace)
+        tone = QuotaTone(remaining: limit.remainingPercentage)
     }
 }
 

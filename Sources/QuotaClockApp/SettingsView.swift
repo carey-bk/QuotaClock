@@ -260,14 +260,14 @@ struct SettingsView: View {
                     model.savePlatform(next)
                 })) {
                     if model.heroProviderIDs.isEmpty { Text(t("No providers configured")).tag("") }
-                    ForEach(model.heroProviderIDs, id: \.self) { id in Text(model.providerBaseName(id)).tag(id) }
+                    ForEach(model.heroChoices, id: \.id) { Text($0.title).tag($0.id) }
                 }.disabled(model.heroProviderIDs.isEmpty)
                 HStack {
                     Text("Auto Hero")
                     Spacer()
                     Toggle("Auto Hero", isOn: providerDisplay(\.autoHero)).labelsHidden().toggleStyle(.switch).controlSize(.small)
                 }
-                Text(t("Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order."))
+                Text(t("Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if providerRows.isEmpty {

@@ -36,11 +36,12 @@ final class ProviderEngineTests: XCTestCase {
         XCTAssertEqual(result.meters[0].displayName, "Requests")
     }
     func testBalancesSpendingAndCreditsStaySeparate() throws {
-        let result = try parse(#"[{"provider":"gemini","usage":{"providerCost":{"used":12,"limit":50,"balance":3,"currencyCode":"USD"}},"credits":{"remaining":0,"balanceReadSucceeded":true},"resetCredits":{"available":2}}]"#)
+        let result = try parse(#"[{"provider":"gemini","usage":{"providerCost":{"used":12,"limit":50,"balance":3,"currencyCode":"USD"}},"credits":{"remaining":0,"balanceReadSucceeded":true},"resetCredits":{"available":2,"nextExpiresAt":"2030-01-02T03:04:05Z"}}]"#)
         XCTAssertEqual(result.meters.map(\.kind), [.balance, .spend, .credits])
         XCTAssertEqual(result.meters.map(\.value), [3, 12, 0])
         XCTAssertNil(result.meters.last?.currency)
         XCTAssertEqual(result.bankResetCount, 2)
+        XCTAssertEqual(result.bankResetExpiresAt, ISO8601DateFormatter().date(from: "2030-01-02T03:04:05Z"))
     }
     func testInvalidMissingCrossProviderAndDuplicateDataFailClosed() {
         for body in [

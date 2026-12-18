@@ -9,6 +9,11 @@ extension ProviderCard {
         f.dateFormat = short ? "MM/dd HH:mm" : "MM/dd HH:mm"
         return f.string(from: date)
     }
+    /// Nil without unused resets or a future expiry date.
+    var nextResetExpiry: String? {
+        guard (provider?.bankResetCount ?? 0) > 0, let date = provider?.bankResetExpiresAt, date > Date() else { return nil }
+        return claudeDate(date)
+    }
     var extraUsageText: String {
         guard let extra = provider?.claudeExtraUsage else { return "—" }
         guard extra.enabled else { return AppText.value("Disabled", language) }
@@ -82,19 +87,34 @@ extension ProviderCard {
         if primary != nil && (provider?.bankResetCount != nil || provider?.usage != nil) {
             HStack(alignment: .top, spacing: s(12)) {
                 VStack(alignment: .leading, spacing: s(!showsFullProgress ? 17 : 12)) {
-                    metadata("BANK RESET", provider?.bankResetCount.map(String.init) ?? "--")
+                    VStack(alignment: .leading, spacing: s(2)) {
+                        metadata("BANK RESET", provider?.bankResetCount.map(String.init) ?? "--", labelSize: 10, valueSize: 16)
+                        resetExpiryLine
+                    }.fixedSize(horizontal: false, vertical: true)
                     metadata("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ??
-                        days.map(\.tokens).max().map(compactCount) ?? "--")
+                        days.map(\.tokens).max().map(compactCount) ?? "--", labelSize: 10, valueSize: 16)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Rectangle().fill(rule).frame(width: s(1), height: s(!showsFullProgress ? 108 : 92))
                 VStack(alignment: .leading, spacing: s(!showsFullProgress ? 17 : 12)) {
-                    metadata("TOTAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "--")
+                    VStack(alignment: .leading, spacing: s(2)) {
+                        metadata("TOTAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "--", labelSize: 10, valueSize: 16)
+                        // Keeps both columns' second figures level.
+                        resetExpiryLine.hidden()
+                    }.fixedSize(horizontal: false, vertical: true)
                     metadata("LAST DAY", provider?.usage?.lastDailyTokens.map(compactCount) ??
-                        days.last.map { compactCount($0.tokens) } ?? "--")
+                        days.last.map { compactCount($0.tokens) } ?? "--", labelSize: 10, valueSize: 16)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 sevenDayChart(days)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+    @ViewBuilder var resetExpiryLine: some View {
+        if let expiry = nextResetExpiry {
+            HStack(alignment: .firstTextBaseline, spacing: s(4)) {
+                Text(AppText.value("NEXT EXPIRY", language)).font(sans(9, weight: .semibold))
+                Text(expiry).font(editorial(11, text: expiry))
+            }.foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.7).frame(height: s(12))
         }
     }
     func dayLabel(_ date: Date) -> String {

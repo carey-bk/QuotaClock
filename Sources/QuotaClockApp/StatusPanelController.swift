@@ -50,6 +50,8 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private var menuTracking = false
+    /// When the press that closed the panel happened, in seconds since startup.
+    private var closingPress: TimeInterval?
     private var menuObservations: [AnyCancellable] = []
     #if ONBOARDING_PREVIEW
     var previewSwitchAccount: ((UUID) -> Void)?
@@ -102,7 +104,21 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
 
     @objc private func statusItemClicked() {
         let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { showContextMenu() } else { toggle() }
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { showContextMenu(); return }
+        statusItemReleased(lastPress: ProcessInfo.processInfo.systemUptime
+            - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown))
+    }
+    /// The system draws the menu bar, so pressing the icon counts as a press outside and has already
+    /// closed an open panel. Releasing that same press must not open it again.
+    private func statusItemReleased(lastPress: TimeInterval) {
+        defer { closingPress = nil }
+        if let closingPress, abs(lastPress - closingPress) < 0.1 { return }
+        toggle()
+    }
+    private func pressedOutside(at time: TimeInterval) {
+        guard !menuTracking else { return }
+        closingPress = time
+        close()
     }
     private func showContextMenu() {
         guard let button = item?.button else { return }
@@ -201,8 +217,9 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         #else
         panel.makeKeyAndOrderFront(nil)
         #endif
-        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in if self?.menuTracking != true { self?.close() } }
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            let time = event.timestamp
+            Task { @MainActor in self?.pressedOutside(at: time) }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self, !self.menuTracking, let panel = self.panel else { return event }
@@ -266,6 +283,8 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     }
     var previewContextMenu: NSMenu { contextMenu() }
     func previewToggle() { toggle() }
+    func previewPressOutside(at time: TimeInterval) { pressedOutside(at: time) }
+    func previewReleaseOnIcon(lastPress: TimeInterval) { statusItemReleased(lastPress: lastPress) }
     #endif
     private func close() {
         panel?.orderOut(nil)

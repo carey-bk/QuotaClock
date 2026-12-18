@@ -3,6 +3,7 @@ import Foundation
 /// One provider queue feeds every automatic display. Legacy per-surface pins
 /// remain decodable, but are ignored once this configuration is present.
 public struct ProviderDisplayConfiguration: Codable, Equatable, Sendable {
+    /// A service, which follows its signed-in account, or the source ID of one saved account.
     public var heroProviderID: String?
     public var autoHero: Bool
     public var menuLimit: Int
@@ -33,12 +34,16 @@ public extension QuotaSnapshot {
             return known[id]
         }
     }
-    /// Follow the logged-in account within the chosen provider family. Never
-    /// substitute another saved account when the current login is unavailable.
+    /// Stay on one saved account when it was chosen; otherwise follow the logged-in account
+    /// within the chosen provider family. Never substitute another saved account when the
+    /// current login is unavailable.
     var automaticDisplayHero: ProviderQuota? {
         let ordered = providersInConnectionOrder
         let selected = platformPreferences?.providerDisplay?.heroProviderID
-        let family = ordered.first(where: { $0.baseProviderID == selected })?.baseProviderID ?? ordered.first?.baseProviderID
+        if let pinned = ordered.first(where: { $0.id == selected && $0.account != nil }) { return pinned }
+        // A removed account leaves its service featured.
+        let service = selected.map { DisplaySourceID.provider(of: $0) }
+        let family = ordered.first(where: { $0.baseProviderID == service })?.baseProviderID ?? ordered.first?.baseProviderID
         let candidates = ordered.filter { $0.baseProviderID == family }
         guard let first = candidates.first else { return nil }
         if let current = candidates.first(where: { $0.account?.isCurrent == true }) { return current }

@@ -119,26 +119,17 @@ struct MenuSourceRow: View {
         }
     }
     private func cell(_ window: QuotaWindowPresentation) -> some View {
-        // Colour belongs to the fact it describes: the figure and bar when little is left,
-        // only the projected time when the pace is the problem.
-        let tint = QuotaTone(remaining: window.remaining).color(scheme)
+        // Only a low figure is coloured. The time is always the reset, in one format per column.
+        let tint = window.tone.color(scheme)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 16, design: .serif)).monospacedDigit()
-                    .lineLimit(1).fixedSize().contentTransition(.numericText())
+                    .foregroundStyle(tint ?? .primary).lineLimit(1).fixedSize().contentTransition(.numericText())
                 Spacer(minLength: 0)
-                if case .runsOut(let date) = window.pace {
-                    HStack(spacing: 2) {
-                        Image(systemName: "hourglass").font(.system(size: 8, weight: .semibold))
-                        Text(Self.short(language)(date)).font(.system(size: 10, weight: .medium)).monospacedDigit()
-                    }.foregroundStyle(window.tone.color(scheme) ?? .primary).fixedSize()
-                } else {
-                    if tint != nil { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 8)) }
-                    if let reset = window.resetAt {
-                        Text(Self.short(language)(reset)).font(.system(size: 10)).monospacedDigit().lineLimit(1).opacity(tint == nil ? 0.6 : 1)
-                    }
+                if let reset = window.resetAt {
+                    Text(Self.reset(language, window)(reset)).font(.system(size: 10)).monospacedDigit().lineLimit(1).foregroundStyle(.secondary)
                 }
-            }.foregroundStyle(tint ?? .primary)
+            }
             GeometryReader { bounds in
                 Capsule().fill(Color.primary.opacity(0.14)).overlay(alignment: .leading) {
                     Capsule().fill(tint ?? Color.primary.opacity(0.85)).frame(width: bounds.size.width * window.remaining / 100)
@@ -164,9 +155,9 @@ struct MenuSourceRow: View {
         }
         return parts.joined(separator: ", ")
     }
-    /// Within a day the hour matters; beyond that the date does.
-    private static func short(_ language: AppLanguage) -> (Date) -> String {
-        { format($0, language, $0.timeIntervalSinceNow < 86_400 ? "HH:mm" : "MM/dd") }
+    /// Hours for windows of up to a day, dates for longer ones. Pointing at the row shows both.
+    private static func reset(_ language: AppLanguage, _ window: QuotaWindowPresentation) -> (Date) -> String {
+        { format($0, language, window.duration.map { $0 <= 86_400 } ?? ($0.timeIntervalSinceNow < 86_400) ? "HH:mm" : "MM/dd") }
     }
     private static func clock(_ language: AppLanguage) -> (Date) -> String {
         { format($0, language, Calendar.current.isDateInToday($0) ? "HH:mm" : "MM/dd HH:mm") }

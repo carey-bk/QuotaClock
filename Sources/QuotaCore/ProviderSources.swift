@@ -96,7 +96,12 @@ public enum CodexQuotaParser {
         }
         let resetCredits = JSONField.object(result["rateLimitResetCredits"])
         let bankResets = JSONField.number(resetCredits?["availableCount"]).map(Int.init)
-        return ProviderQuota(id: "codex", displayName: "Codex", planName: plan, limits: limits, lastUpdated: date, bankResetCount: bankResets)
+        var quota = ProviderQuota(id: "codex", displayName: "Codex", planName: plan, limits: limits, lastUpdated: date, bankResetCount: bankResets)
+        // Details are optional: without them, or when nothing expires, only the count is shown.
+        quota.bankResetExpiresAt = (resetCredits?["credits"] as? [[String: Any]] ?? [])
+            .filter { $0["status"] as? String == "available" }
+            .compactMap { (try? JSONField.date($0["expiresAt"])) ?? nil }.filter { $0 > date }.min()
+        return quota
     }
 }
 

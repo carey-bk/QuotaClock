@@ -15,12 +15,38 @@ final class Phase1Tests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher.path)
         XCTAssertEqual(CodexAppServerTransport.resolveExecutable(applications: [app], home: root), launcher.path)
     }
+    func testSoonestUnusedResetExpirySurvivesEveryCopy() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func parse(_ credits: String) throws -> ProviderQuota {
+            try CodexQuotaParser.parse(Data("""
+            {"result":{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300}},"rateLimitResetCredits":{"availableCount":3,"credits":\(credits)}}}
+            """.utf8), at: now)
+        }
+        let quota = try parse("""
+        [{"id":"a","status":"available","expiresAt":1800900000},{"id":"b","status":"available","expiresAt":1800500000},
+         {"id":"c","status":"redeemed","expiresAt":1800100000},{"id":"d","status":"available","expiresAt":1799999999},
+         {"id":"e","status":"available","expiresAt":null}]
+        """)
+        let soonest = Date(timeIntervalSince1970: 1_800_500_000)
+        XCTAssertEqual(quota.bankResetExpiresAt, soonest)
+        var source = quota; source.products = [ProductMigration.product(quota)]
+        XCTAssertEqual(source.selecting().bankResetExpiresAt, soonest)
+        let exported = DisplaySnapshot(from: QuotaSnapshot(generatedAt: now, providers: [source])).value.providers[0]
+        XCTAssertEqual(exported.bankResetExpiresAt, soonest)
+        XCTAssertEqual(exported.products?.first?.bankResetExpiresAt, soonest)
+        // Missing or unreadable details never cost the quota itself.
+        for credits in ["null", "[]", #"[{"status":"available","expiresAt":"soon"}]"#] {
+            let value = try parse(credits)
+            XCTAssertNil(value.bankResetExpiresAt); XCTAssertEqual(value.bankResetCount, 3)
+        }
+    }
     func testCodexMappingAndBounds() throws {
         let quota = try CodexQuotaParser.parse(fixture("Codex/rate-limits.json"), at: .now)
         XCTAssertEqual(quota.planName, "Plus")
         XCTAssertEqual(quota.limits.map(\.displayName), ["5-hour", "Weekly"])
         XCTAssertEqual(quota.limits.map(\.remainingPercentage), [74.5, 60])
         XCTAssertEqual(quota.bankResetCount, 2)
+        XCTAssertNil(quota.bankResetExpiresAt)
         XCTAssertNotNil(quota.limits[0].resetAt)
         let malformed = Data(#"{"result":{"rateLimits":{"primary":{"usedPercent":101}}}}"#.utf8)
         XCTAssertThrowsError(try CodexQuotaParser.parse(malformed, at: .now))

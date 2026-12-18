@@ -153,7 +153,7 @@ public extension ProviderQuota {
         result.planName = product.planName; result.health = product.health
         result.lastUpdated = product.health?.lastSuccess ?? primary?.updatedAt ?? result.lastUpdated
         result.claudeExtraUsage = product.claudeExtraUsage; result.accountLabel = product.accountLabel
-        result.bankResetCount = product.bankResetCount; result.usage = product.usage
+        result.bankResetCount = product.bankResetCount; result.bankResetExpiresAt = product.bankResetExpiresAt; result.usage = product.usage
         result.balanceAvailable = product.balanceAvailable
         return result
     }

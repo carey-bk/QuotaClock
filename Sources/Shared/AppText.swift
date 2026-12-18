@@ -423,7 +423,7 @@ enum AppText {
         "Classic": "经典",
         "Illuminated": "发光",
         "Hero provider": "Hero 服务商",
-        "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "开启 Auto Hero 后，所选 Hero 服务商当前登录的账号优先显示。关闭后，各界面按自定义服务商顺序显示。",
+        "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "开启 Auto Hero 后，所选 Hero 服务商优先显示：跟随当前登录的账户，或固定为你选的某个账户。关闭后，各界面按自定义服务商顺序显示。",
         "Gauge icon": "仪表盘图标",
         "Icon color": "图标颜色",
         "Monochrome": "黑白",
@@ -560,7 +560,10 @@ enum AppText {
         "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板内：方向键选择和展开，⌘R 刷新，Esc 关闭。",
         "macOS already uses this shortcut. Choose another.": "macOS 已经占用这个快捷键，请换一个。",
         "Another app already uses this shortcut. Choose another.": "其他 App 已经占用这个快捷键，请换一个。",
-        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。"
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "请至少使用两个修饰键（例如 ⌃⌥），或使用功能键。",
+        "NEXT EXPIRY": "最近到期",
+        "RESETS": "重置",
+        "%@ (signed-in account)": "%@（当前登录账户）"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -962,7 +965,7 @@ enum AppText {
         "Classic": "經典",
         "Illuminated": "發光",
         "Hero provider": "Hero 服務商",
-        "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "開啟 Auto Hero 後，所選 Hero 服務商目前登入的帳號優先顯示。關閉後，各介面依自訂服務商順序顯示。",
+        "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "開啟 Auto Hero 後，所選 Hero 服務商優先顯示：跟隨目前登入的帳號，或固定為你選的某個帳號。關閉後，各介面依自訂服務商順序顯示。",
         "Gauge icon": "儀表板圖示",
         "Icon color": "圖示顏色",
         "Monochrome": "黑白",
@@ -1099,7 +1102,10 @@ enum AppText {
         "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "面板內：方向鍵選取和展開，⌘R 重新整理，Esc 關閉。",
         "macOS already uses this shortcut. Choose another.": "macOS 已經使用這個快速鍵，請換一個。",
         "Another app already uses this shortcut. Choose another.": "其他 App 已經使用這個快速鍵，請換一個。",
-        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "請至少使用兩個輔助鍵（例如 ⌃⌥），或使用功能鍵。"
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "請至少使用兩個輔助鍵（例如 ⌃⌥），或使用功能鍵。",
+        "NEXT EXPIRY": "最近到期",
+        "RESETS": "重置",
+        "%@ (signed-in account)": "%@（目前登入帳號）"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1501,7 +1507,7 @@ enum AppText {
         "Classic": "クラシック",
         "Illuminated": "発光",
         "Hero provider": "Hero プロバイダー",
-        "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "Auto Hero は選択したプロバイダーでログイン中のアカウントを優先します。オフの場合は設定した順序で表示します。",
+        "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "Auto Hero は選択したプロバイダーを先頭に表示します。ログイン中のアカウント、または選んだ 1 つのアカウントです。オフの場合は設定した順序で表示します。",
         "Gauge icon": "メーターアイコン",
         "Icon color": "アイコンの色",
         "Monochrome": "モノクロ",
@@ -1638,7 +1644,10 @@ enum AppText {
         "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "パネル内：矢印キーで選択と展開、⌘R で更新、Esc で閉じます。",
         "macOS already uses this shortcut. Choose another.": "このショートカットは macOS が使用中です。別のものを選んでください。",
         "Another app already uses this shortcut. Choose another.": "このショートカットは別のアプリが使用中です。別のものを選んでください。",
-        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥ のような修飾キーを 2 つ以上、またはファンクションキーを使ってください。"
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥ のような修飾キーを 2 つ以上、またはファンクションキーを使ってください。",
+        "NEXT EXPIRY": "次の期限",
+        "RESETS": "リセット",
+        "%@ (signed-in account)": "%@（ログイン中のアカウント）"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2040,7 +2049,7 @@ enum AppText {
         "Classic": "클래식",
         "Illuminated": "발광",
         "Hero provider": "Hero 제공업체",
-        "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "Auto Hero는 선택한 제공업체의 로그인된 계정을 우선 표시합니다. 끄면 지정한 제공업체 순서를 따릅니다.",
+        "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "Auto Hero는 선택한 제공업체를 먼저 표시합니다. 로그인된 계정 또는 직접 고른 계정 하나입니다. 끄면 지정한 제공업체 순서를 따릅니다.",
         "Gauge icon": "계기판 아이콘",
         "Icon color": "아이콘 색상",
         "Monochrome": "흑백",
@@ -2177,7 +2186,10 @@ enum AppText {
         "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "패널에서: 화살표 키로 선택하고 펼치기, ⌘R 새로 고침, Esc 닫기.",
         "macOS already uses this shortcut. Choose another.": "macOS에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.",
         "Another app already uses this shortcut. Choose another.": "다른 앱에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.",
-        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥처럼 보조 키를 두 개 이상 쓰거나 기능 키를 사용하세요."
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "⌃⌥처럼 보조 키를 두 개 이상 쓰거나 기능 키를 사용하세요.",
+        "NEXT EXPIRY": "다음 만료",
+        "RESETS": "초기화",
+        "%@ (signed-in account)": "%@ (로그인된 계정)"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -2313,7 +2325,7 @@ enum AppText {
         "WEEK RESET": "RÉINIT. HEBDO",
         "5H": "5 H",
         "WEEK": "SEMAINE",
-        "WEEKLY": "HEBDOMADAIRE",
+        "WEEKLY": "HEBDO",
         "5-HOUR": "5 HEURES",
         "WEEKLY LIMIT": "QUOTA HEBDOMADAIRE",
         "5-HOUR LIMIT": "QUOTA DE 5 HEURES",
@@ -2579,7 +2591,7 @@ enum AppText {
         "Classic": "Classique",
         "Illuminated": "Lumineuse",
         "Hero provider": "Fournisseur Hero",
-        "Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.": "Auto Hero privilégie le compte connecté du fournisseur choisi. Sinon, les affichages suivent votre ordre.",
+        "Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.": "Auto Hero affiche d’abord le fournisseur choisi : son compte connecté ou le compte que vous désignez. Sinon, les affichages suivent votre ordre.",
         "Gauge icon": "Icône de jauge",
         "Icon color": "Couleur de l’icône",
         "Monochrome": "Monochrome",
@@ -2716,6 +2728,9 @@ enum AppText {
         "In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.": "Dans le panneau : flèches pour choisir et ouvrir, ⌘R pour actualiser, Échap pour fermer.",
         "macOS already uses this shortcut. Choose another.": "macOS utilise déjà ce raccourci. Choisissez-en un autre.",
         "Another app already uses this shortcut. Choose another.": "Une autre app utilise déjà ce raccourci. Choisissez-en un autre.",
-        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "Utilisez au moins deux touches de modification, comme ⌃⌥, ou une touche de fonction."
+        "Use at least two modifier keys, such as ⌃⌥, or a function key.": "Utilisez au moins deux touches de modification, comme ⌃⌥, ou une touche de fonction.",
+        "NEXT EXPIRY": "EXPIRE LE",
+        "RESETS": "RÉINIT.",
+        "%@ (signed-in account)": "%@ (compte connecté)"
     ]
 }

@@ -131,7 +131,7 @@ RESET|リセット|초기화|RÉINITIALISATION
 WEEK RESET|週間枠リセット|주간 한도 초기화|RÉINIT. HEBDO
 5H|5 時間|5시간|5 H
 WEEK|週間|주간|SEMAINE
-WEEKLY|週間|주간|HEBDOMADAIRE
+WEEKLY|週間|주간|HEBDO
 5-HOUR|5 時間|5시간|5 HEURES
 WEEKLY LIMIT|週間利用枠|주간 한도|QUOTA HEBDOMADAIRE
 5-HOUR LIMIT|5 時間利用枠|5시간 한도|QUOTA DE 5 HEURES
@@ -397,7 +397,7 @@ App logo|アプリアイコン|앱 아이콘|Icône de l’application
 Classic|クラシック|클래식|Classique
 Illuminated|発光|발광|Lumineuse
 Hero provider|Hero プロバイダー|Hero 제공업체|Fournisseur Hero
-Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order.|Auto Hero は選択したプロバイダーでログイン中のアカウントを優先します。オフの場合は設定した順序で表示します。|Auto Hero는 선택한 제공업체의 로그인된 계정을 우선 표시합니다. 끄면 지정한 제공업체 순서를 따릅니다.|Auto Hero privilégie le compte connecté du fournisseur choisi. Sinon, les affichages suivent votre ordre.
+Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.|Auto Hero は選択したプロバイダーを先頭に表示します。ログイン中のアカウント、または選んだ 1 つのアカウントです。オフの場合は設定した順序で表示します。|Auto Hero는 선택한 제공업체를 먼저 표시합니다. 로그인된 계정 또는 직접 고른 계정 하나입니다. 끄면 지정한 제공업체 순서를 따릅니다.|Auto Hero affiche d’abord le fournisseur choisi : son compte connecté ou le compte que vous désignez. Sinon, les affichages suivent votre ordre.
 Gauge icon|メーターアイコン|계기판 아이콘|Icône de jauge
 Icon color|アイコンの色|아이콘 색상|Couleur de l’icône
 Monochrome|モノクロ|흑백|Monochrome
@@ -536,3 +536,6 @@ In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.|パ�
 macOS already uses this shortcut. Choose another.|このショートカットは macOS が使用中です。別のものを選んでください。|macOS에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.|macOS utilise déjà ce raccourci. Choisissez-en un autre.
 Another app already uses this shortcut. Choose another.|このショートカットは別のアプリが使用中です。別のものを選んでください。|다른 앱에서 이미 사용 중인 단축키입니다. 다른 단축키를 선택하세요.|Une autre app utilise déjà ce raccourci. Choisissez-en un autre.
 Use at least two modifier keys, such as ⌃⌥, or a function key.|⌃⌥ のような修飾キーを 2 つ以上、またはファンクションキーを使ってください。|⌃⌥처럼 보조 키를 두 개 이상 쓰거나 기능 키를 사용하세요.|Utilisez au moins deux touches de modification, comme ⌃⌥, ou une touche de fonction.
+NEXT EXPIRY|次の期限|다음 만료|EXPIRE LE
+RESETS|リセット|초기화|RÉINIT.
+%@ (signed-in account)|%@（ログイン中のアカウント）|%@ (로그인된 계정)|%@ (compte connecté)

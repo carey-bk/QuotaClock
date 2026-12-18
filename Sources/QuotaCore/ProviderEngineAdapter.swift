@@ -91,6 +91,7 @@ public struct ProviderEngineAdapter: ProductAdapter {
             let value = try MeterJSON.number(raw)
             guard let count = Int(exactly: NSDecimalNumber(decimal: value).doubleValue), count >= 0 else { throw ProviderFetchError.invalidResponse }
             product.bankResetCount = count
+            product.bankResetExpiresAt = (try? MeterJSON.date(reset["nextExpiresAt"])) ?? nil
         }
         product.accountLabel = AccountLabel.masked(identity?["accountEmail"] as? String ?? usage["accountEmail"] as? String)
         // Full account emails, diagnostics, cookies, reset IDs and raw detail strings never enter the display snapshot.

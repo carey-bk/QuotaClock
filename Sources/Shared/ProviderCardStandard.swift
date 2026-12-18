@@ -78,7 +78,7 @@ extension ProviderCard {
                 HStack(alignment: .top, spacing: s(12)) {
                     metricBlock(.medium).frame(maxWidth: .infinity, alignment: .leading)
                     Rectangle().fill(rule).frame(width: s(1), height: s(63))
-                    VStack(alignment: .leading, spacing: s(4)) {
+                    VStack(alignment: .leading, spacing: s(nextResetExpiry == nil || isClaude ? 4 : 1)) {
                         if isClaude {
                             mediumStatRow("PLAN", provider?.planName ?? "—")
                             mediumStatRow("WEEK RESET", claudeDate(claudeWeekly?.resetAt))
@@ -89,6 +89,7 @@ extension ProviderCard {
                         } else if let plan = provider?.planName { mediumStatRow("PLAN", plan) }
                         if isClaude { EmptyView() } else if provider?.bankResetCount != nil || provider?.usage != nil {
                             mediumStatRow("BANK RESET", provider?.bankResetCount.map(String.init) ?? "--")
+                            if let expiry = nextResetExpiry { mediumStatRow("NEXT EXPIRY", expiry) }
                             mediumStatRow("LAST DAY", provider?.usage?.lastDailyTokens.map(compactCount) ?? "--")
                         } else if let available = provider?.balanceAvailable {
                             mediumStatRow("AVAILABLE", available ? "Yes" : "No")

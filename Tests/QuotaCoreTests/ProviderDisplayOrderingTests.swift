@@ -82,6 +82,25 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         value.platformPreferences?.connectionOrder = ["d", "c", "b", "a"]
         XCTAssertEqual(value.forSurface(.menuBar).providers.map(\.id), ["d", "c", "b"])
     }
+    func testOneSavedAccountCanStayFeatured() {
+        let ids = [UUID(), UUID()], sources = ids.map { DisplaySourceID.make(provider: "codex", account: $0) }
+        func value(hero: String, accounts: [Int] = [0, 1]) -> QuotaSnapshot {
+            var result = snapshot()
+            result.providers += accounts.map { index in
+                var quota = ProviderQuota(id: sources[index], displayName: "Codex", planName: nil, limits: [], lastUpdated: date)
+                quota.account = AccountPresentation(id: ids[index], signature: "A", isCurrent: index == 0)
+                var item = product("codex"); item.account = quota.account; quota.products = [item]
+                return quota
+            }
+            result.platformPreferences?.connectionOrder = ["a", "b", "c", "d"] + sources
+            result.platformPreferences?.providerDisplay?.heroProviderID = hero
+            return result
+        }
+        XCTAssertEqual(value(hero: "codex").hero?.id, sources[0], "the service follows its signed-in account")
+        XCTAssertEqual(value(hero: sources[1]).hero?.id, sources[1], "a chosen account stays")
+        XCTAssertEqual(value(hero: sources[1]).providersInDisplayOrder.map(\.id), [sources[1], "a", "b", "c", "d", sources[0]])
+        XCTAssertEqual(value(hero: sources[1], accounts: [0]).hero?.id, sources[0], "a removed account leaves its service featured")
+    }
     func testCountsTiesEmptyAndMissingProvidersHaveStableResults() {
         var value = snapshot()
         XCTAssertEqual(value.hero?.id, "a") // Equal timestamps use the user's order.

@@ -69,6 +69,7 @@ public enum DisplaySourceID {
     public static func make(provider: String, account: UUID?) -> String {
         account.map { "\(provider).account.\($0.uuidString.lowercased())" } ?? provider
     }
+    public static func provider(of id: String) -> String { id.range(of: ".account.").map { String(id[..<$0.lowerBound]) } ?? id }
 }
 public extension ProviderQuota {
     var baseProviderID: String { products?.first?.providerID ?? id }

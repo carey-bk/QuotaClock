@@ -293,7 +293,7 @@ struct OnboardingView: View {
             }))
             Divider()
             Toggle("Auto Hero", isOn: displayPreference(\.autoHero))
-            Text(t("Auto Hero follows the signed-in account of your Hero provider. When off, displays follow your provider order."))
+            Text(t("Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order."))
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Picker(t("Screen saver cards"), selection: displayPreference(\.saverLimit)) {

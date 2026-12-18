@@ -138,7 +138,7 @@ enum RedesignFixtures {
         var value = quota("codex", "Codex", plan: plan,
             limits: [limit("codex.primary", "5-hour", five, resetIn: fiveReset, window: 18_000, primary: true),
                      limit("codex.secondary", "Weekly", week, resetIn: 96, window: 604_800)]) {
-            $0.usage = usage(); $0.bankResetCount = 2
+            $0.usage = usage(); $0.bankResetCount = 2; $0.bankResetExpiresAt = now.addingTimeInterval(691_000)
         }
         var product = ProductMigration.product(value)
         product.account = account

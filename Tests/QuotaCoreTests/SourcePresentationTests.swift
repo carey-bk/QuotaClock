@@ -12,15 +12,13 @@ final class SourcePresentationTests: XCTestCase {
         return value
     }
 
-    func testToneThresholdsAndPace() {
+    func testToneThresholds() {
         XCTAssertEqual(QuotaTone(remaining: nil), .unknown)
         XCTAssertEqual(QuotaTone(remaining: .nan), .unknown)
         XCTAssertEqual(QuotaTone(remaining: 9.9), .critical)
         XCTAssertEqual(QuotaTone(remaining: 10), .caution)
         XCTAssertEqual(QuotaTone(remaining: 29.9), .caution)
         XCTAssertEqual(QuotaTone(remaining: 30), .normal)
-        XCTAssertEqual(QuotaTone(remaining: 55, pace: .runsOut(now)), .caution)
-        XCTAssertEqual(QuotaTone(remaining: 55, pace: .lastsUntilReset), .normal)
         XCTAssertEqual([QuotaTone.normal, .critical, .unknown, .caution].max(), .critical)
     }
     func testRowPrefersShortThenLongWindowAndWorstTone() {
@@ -76,7 +74,9 @@ final class SourcePresentationTests: XCTestCase {
             MenuBarIndicator(snapshot: QuotaSnapshot(generatedAt: now, providers: [provider("codex", [limit("s", "5-hour", remaining, left: left, window: 18_000, primary: true)])]), now: now).tone
         }
         XCTAssertEqual(tone(50, left: 3_000), .normal)
-        XCTAssertEqual(tone(50, left: 12_000), .caution)
+        // Running out before the reset is reported in words, never by colour.
+        XCTAssertEqual(tone(50, left: 12_000), .normal)
+        XCTAssertEqual(tone(29, left: 3_000), .caution)
         XCTAssertEqual(tone(5, left: 12_000), .critical)
         XCTAssertEqual(MenuBarIndicator(snapshot: nil).tone, .unknown)
     }

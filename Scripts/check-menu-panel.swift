@@ -30,6 +30,7 @@ import QuotaCore
         let accounts = model.accounts.enumerated().map { index, account -> ProviderQuota in
             var value = quota(account.sourceID, "Codex", [69, 42, 8][index], 76)
             value.account = account.presentation(currentIdentity: model.currentCodexIdentity)
+            value.bankResetCount = 2 - index; value.bankResetExpiresAt = .now.addingTimeInterval(700_000)
             value.accountLabel = AccountLabel.masked("\(account.signature.lowercased())@example.com")
             var product = ProductMigration.product(value)
             product.id = account.productID; product.providerID = account.providerID; product.account = value.account; product.accountLabel = value.accountLabel
@@ -153,6 +154,17 @@ import QuotaCore
         // Empty space, when a click does reach the window.
         try await click(100, controller.previewContentFrame!.height + 80)
         try expect(!panel.isVisible, "a click outside the content closes the panel")
+        // Pressing the icon arrives as a press outside first, then as a release on the icon.
+        let press = ProcessInfo.processInfo.systemUptime
+        controller.previewReleaseOnIcon(lastPress: press); try await settle(200)
+        try expect(panel.isVisible, "a click on the icon opens the panel")
+        controller.previewPressOutside(at: press + 2); controller.previewReleaseOnIcon(lastPress: press + 2.01); try await settle(200)
+        try expect(!panel.isVisible, "a second click on the icon closes it and leaves it closed")
+        controller.previewReleaseOnIcon(lastPress: press + 2.2); try await settle(200)
+        try expect(panel.isVisible, "a third click opens it again")
+        controller.previewPressOutside(at: press + 4); controller.previewReleaseOnIcon(lastPress: press + 9); try await settle(200)
+        try expect(panel.isVisible, "after a click elsewhere, one click on the icon opens it")
+        controller.previewToggle()
         // The global shortcut, registered for this check only and triggered without a real key press.
         let hotKey = GlobalHotKey.shared; hotKey.isActive = true; defer { hotKey.clear() }
         hotKey.record(GlobalShortcut(keyCode: 20, modifiers: [.command, .shift], characters: "3")!)

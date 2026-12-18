@@ -9,12 +9,11 @@ public enum QuotaTone: Int, Codable, Comparable, Sendable {
 
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
-    /// Critical below 10%. Caution below 30%, or when the current pace runs out before the reset.
-    public init(remaining: Double?, pace: QuotaPace? = nil) {
+    /// Critical below 10%, caution below 30%. The projected pace is worth a sentence, not a colour.
+    public init(remaining: Double?) {
         guard let remaining, remaining.isFinite else { self = .unknown; return }
         if remaining < Self.criticalBelow { self = .critical }
         else if remaining < Self.cautionBelow { self = .caution }
-        else if case .runsOut = pace { self = .caution }
         else { self = .normal }
     }
 }

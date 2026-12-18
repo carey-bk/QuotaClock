@@ -70,6 +70,8 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var quotaChangedAt: Date
     public var claudeExtraUsage: ClaudeExtraUsage?
     public var bankResetCount: Int?
+    /// Soonest expiry among the unused resets, when the service reports one.
+    public var bankResetExpiresAt: Date?
     public var usage: UsageStatistics?
     public var balances: [BalanceAmount]?
     public var balanceAvailable: Bool?
@@ -214,7 +216,7 @@ public struct DisplaySnapshot: Sendable {
                         dailyHistory: usage.dailyHistory.map { Array($0.suffix(7)) }, localScope: usage.localScope, localStatus: usage.localStatus)
                 }, balances: source.balances,
                 balanceAvailable: source.balanceAvailable)
-            safe.claudeExtraUsage = source.claudeExtraUsage
+            safe.claudeExtraUsage = source.claudeExtraUsage; safe.bankResetExpiresAt = source.bankResetExpiresAt
             if let health = source.health {
                 safe.health = ProviderHealth(state: health.state, lastSuccess: health.lastSuccess,
                     reason: health.reason == nil ? nil : health.state.displayName, usingLastKnownGood: health.usingLastKnownGood)
@@ -236,7 +238,7 @@ public struct DisplaySnapshot: Sendable {
                 }
                 clean.account = product.account
                 clean.claudeExtraUsage = product.claudeExtraUsage
-                clean.bankResetCount = product.bankResetCount
+                clean.bankResetCount = product.bankResetCount; clean.bankResetExpiresAt = product.bankResetExpiresAt
                 clean.usage = product.usage.map { UsageStatistics(totalTokens: $0.totalTokens, peakDailyTokens: $0.peakDailyTokens,
                     lastDailyTokens: $0.lastDailyTokens, dailyHistory: $0.dailyHistory.map { Array($0.suffix(7)) }, localScope: $0.localScope, localStatus: $0.localStatus) }
                 clean.balances = product.balances; clean.balanceAvailable = product.balanceAvailable
