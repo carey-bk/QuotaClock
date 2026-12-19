@@ -264,6 +264,13 @@ public enum SnapshotError: Error, LocalizedError {
 }
 public enum QuotaFormat {
     public static func percentage(_ value: Double) -> String { String(format: "%.0f%%", value) }
+    /// Time left, such as "1d 22h", "1h30min" or "45min". Minutes round up, so "1min" lasts until the moment itself.
+    public static func countdown(to date: Date, now: Date = Date()) -> String {
+        let minutes = Int(max(0, (date.timeIntervalSince(now) / 60).rounded(.up)))
+        let hours = minutes / 60, rest = minutes % 60
+        if hours >= 24 { return hours % 24 == 0 ? "\(hours / 24)d" : "\(hours / 24)d \(hours % 24)h" }
+        return hours == 0 ? "\(rest)min" : rest == 0 ? "\(hours)h" : "\(hours)h\(rest)min"
+    }
 }
 /// Only the main app's coordinator invokes adapters. Surfaces are snapshot readers.
 public protocol ProviderAdapter: Sendable {

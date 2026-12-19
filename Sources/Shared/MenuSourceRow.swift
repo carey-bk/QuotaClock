@@ -119,15 +119,19 @@ struct MenuSourceRow: View {
         }
     }
     private func cell(_ window: QuotaWindowPresentation) -> some View {
-        // Only a low figure is coloured. The time is always the reset, in one format per column.
+        // Only a low figure is coloured. The time is always the reset.
         let tint = window.tone.color(scheme)
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 16, design: .serif)).monospacedDigit()
                     .foregroundStyle(tint ?? .primary).lineLimit(1).fixedSize().contentTransition(.numericText())
-                Spacer(minLength: 0)
+                Spacer(minLength: 3)
                 if let reset = window.resetAt {
-                    Text(Self.reset(language, window)(reset)).font(.system(size: 10)).monospacedDigit().lineLimit(1).foregroundStyle(.secondary)
+                    // Ticks in step with the reset. Pointing at the row shows the exact time.
+                    TimelineView(.periodic(from: reset.addingTimeInterval(-2_592_000), by: 60)) { _ in
+                        Text(QuotaFormat.countdown(to: reset))
+                    }.font(.system(size: 10)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(.secondary)
                 }
             }
             GeometryReader { bounds in
@@ -154,10 +158,6 @@ struct MenuSourceRow: View {
             parts += source.rowWindows.isEmpty ? [t(source.headlineLabel) + " " + (source.headline ?? "—")] : source.rowWindows.map(describe)
         }
         return parts.joined(separator: ", ")
-    }
-    /// Hours for windows of up to a day, dates for longer ones. Pointing at the row shows both.
-    private static func reset(_ language: AppLanguage, _ window: QuotaWindowPresentation) -> (Date) -> String {
-        { format($0, language, window.duration.map { $0 <= 86_400 } ?? ($0.timeIntervalSinceNow < 86_400) ? "HH:mm" : "MM/dd") }
     }
     private static func clock(_ language: AppLanguage) -> (Date) -> String {
         { format($0, language, Calendar.current.isDateInToday($0) ? "HH:mm" : "MM/dd HH:mm") }

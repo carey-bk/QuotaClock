@@ -21,6 +21,22 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertEqual(QuotaTone(remaining: 30), .normal)
         XCTAssertEqual([QuotaTone.normal, .critical, .unknown, .caution].max(), .critical)
     }
+    func testCountdownRoundsUpAndNeverGoesNegative() {
+        func left(_ seconds: TimeInterval) -> String { QuotaFormat.countdown(to: now.addingTimeInterval(seconds), now: now) }
+        XCTAssertEqual(left(5_400), "1h30min")
+        XCTAssertEqual(left(46.5 * 3_600), "1d 22h")
+        XCTAssertEqual(left(604_800), "7d")
+        XCTAssertEqual(left(86_400), "1d")
+        XCTAssertEqual(left(86_340), "23h59min")
+        XCTAssertEqual(left(18_000), "5h")
+        XCTAssertEqual(left(3_601), "1h1min")
+        XCTAssertEqual(left(3_600), "1h")
+        XCTAssertEqual(left(3_541), "1h")
+        XCTAssertEqual(left(3_540), "59min")
+        XCTAssertEqual(left(1), "1min")
+        XCTAssertEqual(left(0), "0min")
+        XCTAssertEqual(left(-500), "0min")
+    }
     func testRowPrefersShortThenLongWindowAndWorstTone() {
         let value = SourcePresentation(provider("codex", [limit("w", "Weekly", 20, left: 400_000, window: 604_800),
             limit("s", "5-hour", 87, left: 17_900, window: 18_000, primary: true)]), now: now)
