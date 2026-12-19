@@ -41,7 +41,7 @@ import QuotaCore
     }
     func refreshPermission() async {
         #if ONBOARDING_PREVIEW
-        authorized = true
+        permissionDenied = CommandLine.arguments.contains("--notifications-denied"); authorized = !permissionDenied
         #else
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         authorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
@@ -175,60 +175,42 @@ struct QuotaAlertCopy {
     }
 }
 
+/// The alert switches of the welcome guide. Thresholds and single sources are set in Settings.
 struct QuotaNotificationSettings: View {
-    let language: AppLanguage
-    var preview = false
-    var body: some View {
-        if preview {
-            Text(AppText.value("Notify when Codex limits reset", language))
-        } else { QuotaNotificationControls(language: language) }
-    }
-}
-private struct QuotaNotificationControls: View {
     let language: AppLanguage
     @ObservedObject private var notifications = QuotaNotifications.shared
     @Environment(\.scenePhase) private var scenePhase
     private func t(_ key: String) -> String { AppText.value(key, language) }
-    private func alert<Value>(_ path: WritableKeyPath<QuotaAlertSettings, Value>) -> Binding<Value> {
+    private func alert(_ path: WritableKeyPath<QuotaAlertSettings, Bool>) -> Binding<Bool> {
         Binding(get: { notifications.alerts[keyPath: path] }, set: { value in notifications.updateAlerts { $0[keyPath: path] = value } })
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             Toggle(t("Notify when a quota runs low"), isOn: alert(\.low))
-            if notifications.alerts.low {
-                Stepper(String(format: t("Below %@"), QuotaFormat.percentage(notifications.alerts.lowThreshold)),
-                        value: alert(\.lowThreshold), in: 5...90, step: 5).padding(.leading, 20)
-            }
             Toggle(t("Notify when a quota will run out before it resets"), isOn: alert(\.runsOutEarly))
             Toggle(t("Notify when a balance runs low"), isOn: alert(\.lowBalance))
-            if notifications.alerts.lowBalance {
-                Stepper(String(format: t("Below %@"), notifications.alerts.balanceThreshold.formatted(.number.precision(.fractionLength(0)))),
-                        value: alert(\.balanceThreshold), in: 1...500, step: 1).padding(.leading, 20)
-            }
-            Toggle(t("Notify when other services reset"), isOn: alert(\.reset))
-            Text(t("Each window alerts once per cycle, while QuotaClock is running."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
             Toggle(t("Notify when Codex limits reset"), isOn: Binding(get: { notifications.enabled }, set: notifications.setEnabled))
                 .disabled(notifications.requesting)
-            Text(t("Alerts for 5-hour and weekly resets detected while QuotaClock is running."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if notifications.anyEnabled && !notifications.authorized {
-                if notifications.permissionDenied {
-                    Text(t("Notifications are disabled in System Settings.")).font(.caption)
-                    Button(t("Open Notification Settings")) {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
-                    }
-                } else {
-                    Button(t("Allow Notifications…")) { Task { await notifications.requestPermission() } }
-                        .disabled(notifications.requesting)
-                }
-            }
-            if notifications.failed { Text(t("Notification request failed. Please try again.")).font(.caption).foregroundStyle(.secondary) }
+            Toggle(t("Notify when other services reset"), isOn: alert(\.reset))
+            if notifications.anyEnabled && !notifications.authorized { permission }
+            if notifications.failed { Text(t("Notification request failed. Please try again.")).font(.system(size: 11)).foregroundStyle(.secondary) }
         }
         .task { await notifications.refreshPermission() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await notifications.refreshPermission() } }
+        }
+    }
+    @ViewBuilder private var permission: some View {
+        if notifications.permissionDenied {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t("Notifications are disabled in System Settings.")).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(t("Open Notification Settings")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+                }
+            }
+        } else {
+            Button(t("Allow Notifications…")) { Task { await notifications.requestPermission() } }.disabled(notifications.requesting)
         }
     }
 }

@@ -143,7 +143,16 @@ import SwiftUI
         _ = await until { front != nil }
         navigator.showMain(.overview)
         expect(await until { front.map(isMain) == true }, "main window opens")
-        if args.contains("--guide") { await capture("0-guide"); flow.finish(); await settle(900) }
+        if args.contains("--guide") {
+            for step in OnboardingStep.allCases {
+                await capture("0-guide-\(step.position + 1)")
+                if step != OnboardingStep.allCases.last {
+                    flow.move(1, reducedMotion: true)
+                    expect(await until { !flow.transitioning && flow.progress.step.position == step.position + 1 }, "guide goes on to step \(step.position + 2)")
+                }
+            }
+            flow.finish(); await settle(900)
+        }
         if let tall, let front { front.setContentSize(NSSize(width: 1020, height: tall)) }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {

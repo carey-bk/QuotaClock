@@ -115,6 +115,7 @@ struct AppearanceSelection: View {
                         Text(AppText.value(value == .system ? "Follow System" : value == .dark ? "Dark" : "Light", model.preferences.language))
                             .font(.system(size: 12, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? .primary : .secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7).frame(width: compact ? 93 : 138)
                     }
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }

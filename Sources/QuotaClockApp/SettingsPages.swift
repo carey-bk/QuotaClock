@@ -111,10 +111,11 @@ private struct GeneralSettings: View {
             }
         }
         Section(t("Appearance")) {
-            Picker(t("Theme"), selection: model.binding(preferences: \.appearance)) {
-                Text(t("Follow System")).tag(AppAppearance.system); Text(t("Light")).tag(AppAppearance.light); Text(t("Dark")).tag(AppAppearance.dark)
-            }.pickerStyle(.segmented)
-            Picker(t("App logo"), selection: model.binding(platform: \.appLogo)) { Text(t("Classic")).tag(AppLogoStyle.classic); Text(t("Illuminated")).tag(AppLogoStyle.glow) }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: SettingsTokens.sectionTitleSpacing) {
+                Text(t("Theme")).font(.system(size: 13, weight: .medium))
+                AppearanceSelection(model: model)
+            }.padding(.vertical, 4)
+            LogoSelection(model: model).padding(.vertical, 4)
         }
         Section { LabeledContent(t("Welcome guide")) { Button(t("Open Again…")) { OnboardingController.shared.reopen(); AppNavigator.shared.showMain() } } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login = SMAppService.mainApp.status }

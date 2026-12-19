@@ -58,9 +58,9 @@ struct OnboardingView: View {
             VStack(spacing: 0) {
                 brand.padding(.bottom, compact ? 20 : 30)
                 HStack(alignment: .center, spacing: 28) {
-                    introduction.frame(width: 300, alignment: .leading)
+                    fitting(introduction).frame(width: 300, alignment: .leading)
                         .frame(maxHeight: .infinity, alignment: .topLeading).padding(.top, 42)
-                    page.frame(maxWidth: 408).frame(maxWidth: .infinity)
+                    fitting(page).frame(maxWidth: 408).frame(maxWidth: .infinity)
                 }
                 .id(step)
                 .transition(reduced ? .opacity : .asymmetric(
@@ -93,6 +93,10 @@ struct OnboardingView: View {
         .onChange(of: model.providerSetup.completedSourceID) { _, source in
             if let source { selectedSource = source; addingConnection = false }
         }
+    }
+    /// Content taller than the window scrolls on its own, so the brand and the buttons below always stay in view.
+    private func fitting(_ content: some View) -> some View {
+        ViewThatFits(in: .vertical) { content; ScrollView { content } }
     }
     private var background: some View {
         GeometryReader { g in
@@ -128,7 +132,7 @@ struct OnboardingView: View {
             if step == .welcome {
                 LanguageSelectionRows(model: model).padding(.top, 8)
             } else if step == .appearance {
-                AppearanceSelection(model: model, compact: true).padding(.top, 8)
+                AppearanceSelection(model: model, compact: true)
                 LogoSelection(model: model)
             } else if step == .connection {
                 Label(t("Your current Codex login stays unchanged."), systemImage: "person.crop.circle.badge.checkmark")
@@ -141,6 +145,10 @@ struct OnboardingView: View {
             } else {
                 Label(t("Setup can continue in Settings."), systemImage: "slider.horizontal.3")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(t(readyCount > 0 ? "Your accounts are in the sidebar. Open one to see its details or refresh it." : "No verified quota yet. Add a service or reconnect an account from the sidebar."))
+                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(t("Add a QuotaClock widget from your desktop. Choose QuotaClock in macOS Screen Saver settings."))
+                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -198,7 +206,7 @@ struct OnboardingView: View {
             OnboardingSurfacesView(language: language)
             Text(t("One view of your accounts. No invented quota."))
                 .font(.system(size: 13)).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity).padding(.vertical, 26)
+        }.frame(maxWidth: .infinity).padding(.vertical, 8)
     }
     private var connection: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -303,17 +311,12 @@ struct OnboardingView: View {
         }.font(.system(size: 14)).padding(24).background(panel)
     }
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            QuotaNotificationSettings(language: language, preview: model.onboardingPreview)
+        VStack(alignment: .leading, spacing: 12) {
+            QuotaNotificationSettings(language: language)
             Divider()
             statusLine("Saved connections", value: String(sources.count), symbol: "person.crop.circle")
             statusLine("Accounts with quota data", value: String(readyCount), symbol: "chart.bar")
             statusLine("Menu Bar", value: t(model.platform.showMenuBar ? "Enabled" : "Disabled"), symbol: "menubar.rectangle")
-            Divider()
-            Text(t(readyCount > 0 ? "Your connected accounts are available in Providers. Refresh there whenever you need an update." : "No verified quota yet. Open Providers to link an account or retry a connection."))
-                .font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
-            Text(t("Add a QuotaClock widget from your desktop. Choose QuotaClock in macOS Screen Saver settings."))
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.error != nil {
                 Label(t("Some settings could not be saved. Open About → Diagnostics and try again."), systemImage: "exclamationmark.triangle")
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)

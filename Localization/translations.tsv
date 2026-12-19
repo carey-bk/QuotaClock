@@ -363,8 +363,8 @@ Show the account with the latest quota change first. Turn off to follow your sav
 Widgets and the screen saver are added in macOS. These choices do not activate them.|ウィジェットとスクリーンセーバはmacOSで追加します。ここでは有効化されません。|위젯과 화면 보호기는 macOS에서 추가해야 합니다. 여기서는 표시 설정만 저장합니다.|Ajoutez widgets et économiseur dans macOS. Ces choix ne les activent pas.
 Saved connections|保存済みの接続|저장된 연결|Connexions enregistrées
 Accounts with quota data|残量を取得できたアカウント|한도 데이터가 있는 계정|Comptes avec quotas disponibles
-Your connected accounts are available in Providers. Refresh there whenever you need an update.|接続したアカウントは「プロバイダー」で確認・更新できます。|연결된 계정은 제공업체에서 확인하고 새로 고칠 수 있습니다.|Consultez vos comptes et actualisez leurs quotas dans Fournisseurs.
-No verified quota yet. Open Providers to link an account or retry a connection.|残量は未確認です。「プロバイダー」で連携または再試行してください。|확인된 한도가 없습니다. 제공업체에서 계정을 연결하거나 재시도하세요.|Aucun quota vérifié. Ouvrez Fournisseurs pour associer un compte ou réessayer.
+Your accounts are in the sidebar. Open one to see its details or refresh it.|アカウントはサイドバーに表示されます。開くと詳細の確認や更新ができます。|계정은 사이드바에 있습니다. 열어서 자세히 보거나 새로 고칠 수 있습니다.|Vos comptes se trouvent dans la barre latérale. Ouvrez-en un pour voir ses détails ou l’actualiser.
+No verified quota yet. Add a service or reconnect an account from the sidebar.|残量は未確認です。サイドバーからサービスを追加するか、アカウントを再接続してください。|확인된 한도가 없습니다. 사이드바에서 서비스를 추가하거나 계정을 다시 연결하세요.|Aucun quota vérifié. Ajoutez un service ou reconnectez un compte depuis la barre latérale.
 Add a QuotaClock widget from your desktop. Choose QuotaClock in macOS Screen Saver settings.|デスクトップにウィジェットを追加し、macOSのスクリーンセーバ設定でQuotaClockを選べます。|데스크탑에서 위젯을 추가하거나 macOS 화면 보호기 설정에서 QuotaClock을 선택하세요.|Ajoutez le widget depuis le bureau. Choisissez QuotaClock dans les réglages de l’économiseur macOS.
 Some settings could not be saved. Check Diagnostics in Settings and try again.|保存できなかった設定があります。「診断」を確認して再試行してください。|일부 설정을 저장하지 못했습니다. 설정의 진단을 확인하고 다시 시도하세요.|Certains réglages n’ont pas été enregistrés. Consultez Diagnostics et réessayez.
 Back|戻る|뒤로|Retour
