@@ -55,6 +55,12 @@ public struct TokenActivity: Codable, Equatable, Sendable {
             ServiceTokens(id: service.id, title: service.title, days: days.map { .init(date: $0.date, tokens: tokens(service.id, on: $0.key)) })
         }.filter { $0.total > 0 }.sorted { $0.total == $1.total ? $0.id < $1.id : $0.total > $1.total }
     }
+    /// One source's own days. Logs do not tell accounts apart, so a source that shares its service counts only its own report.
+    public func days(last count: Int, of source: String, in service: String, shared: Bool, now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
+        Self.days(count, now: now, calendar: calendar).map { day in
+            .init(date: day.date, tokens: shared ? reports[service]?[source]?[day.key] ?? 0 : tokens(service, on: day.key))
+        }
+    }
     public func totals(last count: Int, of services: [String], now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
         Self.days(count, now: now, calendar: calendar).map { day in .init(date: day.date, tokens: Self.sum(services.map { tokens($0, on: day.key) })) }
     }

@@ -35,6 +35,14 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(services[1].days.map(\.tokens), [0, 0, 0, 0, 0, 0, 50])
         XCTAssertEqual(activity.totals(last: 2, of: ["claude-code", "codex"], now: now, calendar: calendar).map(\.tokens), [0, 50])
     }
+    func testAccountsOfOneServiceKeepTheirOwnDays() {
+        var activity = TokenActivity()
+        activity.recordLogs("codex", ["2026-10-06": ["gpt-6": 90]])
+        activity.recordReport("codex", source: "a", [reported(10, 5, 10), reported(10, 6, 20)]); activity.recordReport("codex", source: "b", [reported(10, 6, 30)])
+        func days(_ source: String, shared: Bool) -> [Int64] { activity.days(last: 2, of: source, in: "codex", shared: shared, now: local(10, 6), calendar: calendar).map(\.tokens) }
+        XCTAssertEqual(days("a", shared: true), [10, 20]); XCTAssertEqual(days("b", shared: true), [0, 30])
+        XCTAssertEqual(days("a", shared: false), [10, 90], "a lone account may count this Mac's logs as its own")
+    }
     func testModelsMergeEffortLevelsDatesAndApps() {
         var activity = TokenActivity()
         activity.recordLogs("claude-code", ["2026-10-06": ["claude-opus-5-5": 50, "": 900], "2026-10-01": ["claude-haiku-5-5-20261001": 7]])

@@ -21,39 +21,35 @@ struct SourceDetailView: View {
     /// The product whose figures are shown.
     private var productID: String { account?.productID ?? provider.selectedProduct?.id ?? api?.productID ?? source.id }
     private var enabled: Bool { model.enabled(source.id) }
+    private var family: [SourcePresentation] { model.sources(now: now).filter { $0.familyID == source.familyID } }
+    /// A key or a login choice fits among the other settings. Several products or an engine's many fields need room of their own.
+    private var inlineDraft: ConnectionDraft? {
+        guard drafts.count == 1, let draft = drafts.first else { return nil }
+        switch draft.kind { case .engine: return nil; default: return draft }
+    }
     var body: some View {
-        Form {
-            Section {
-                header.padding(.vertical, 4)
-                if let account, model.signingIn, model.signingInSourceID == account.sourceID { CodexSignInProgress(model: model) }
-                if let note { status(note) }
-                if !source.windows.isEmpty || source.headline != nil { figures.padding(.vertical, 6).opacity(source.isStale ? 0.7 : 1) }
-            }
-            if enabled, QuotaTrendView.available(source, provider) {
-                Section(t("Trend")) { QuotaTrendView(source: source, provider: provider, history: history, now: now, text: t).padding(.vertical, 4) }
-            }
-            activity
-            Section(t("Name and connection")) { connection }
-            ForEach(drafts.filter { !($0.product.connection == "local" && $0.product.providerID == "antigravity") }) { draft in
-                ProductConnectionSection(model: model, draft: draft, single: products.count == 1)
-            }
-            if enabled {
-                Section(t("Show in")) {
-                    Toggle(t("Menu bar panel"), isOn: model.binding(source: source.id, \.menuBarVisible))
-                    Toggle(t("Widgets"), isOn: model.binding(source: source.id, \.availableInWidgets))
-                    Toggle(t("Screen Saver"), isOn: model.binding(source: source.id, \.screenSaverVisible))
-                }
-                Section {
-                    Toggle(t("Alerts for this source"), isOn: alerts.binding(source: source.id)).disabled(!alerts.anyEnabled)
-                } header: { Text(t("Alerts")) } footer: {
-                    if !alerts.anyEnabled {
-                        Button(t("All alerts are off. Choose them in Settings…")) { AppNavigator.shared.showSettings(.alerts) }.buttonStyle(.link).font(.system(size: 11))
+        GeometryReader { area in
+            let width = max(320, area.size.width - 44)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    OverviewCard(padding: 16) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            header
+                            if let account, model.signingIn, model.signingInSourceID == account.sourceID { CodexSignInProgress(model: model).font(.system(size: 12)) }
+                            if let note { status(note) }
+                            if !source.windows.isEmpty || source.headline != nil { figures.opacity(source.isStale ? 0.6 : 1) }
+                        }
                     }
-                }
+                    if enabled, QuotaTrendView.available(source, provider) {
+                        OverviewCard {
+                            VStack(alignment: .leading, spacing: 10) { CardTitle(title: t("Trend")); QuotaTrendView(source: source, provider: provider, history: history, now: now, text: t) }
+                        }
+                    }
+                    if enabled { usage(width) }
+                    settings
+                }.frame(width: width).padding(.horizontal, 22).padding(.vertical, 16)
             }
-            Section { Button(t(account != nil ? "Remove Account…" : "Remove Service…"), role: .destructive) { confirmingRemoval = true }.disabled(model.signingIn || model.switchingAccountID != nil || model.validatingAPI) }
         }
-        .formStyle(.grouped)
         .task(id: model.snapshot?.revision) {
             guard let coordinator = model.coordinator else { history = history ?? QuotaHistory(); return }
             history = await coordinator.history(productID)
@@ -70,21 +66,75 @@ struct SourceDetailView: View {
         } message: { Text(removal.message) }
     }
 
+    // MARK: Settings
+
+    @ViewBuilder private var settings: some View {
+        SettingsCard(title: t("Settings")) {
+            connection
+            if enabled {
+                CardRow {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Text(t("Show in")); Spacer(minLength: 12); places }
+                        VStack(alignment: .leading, spacing: 8) { Text(t("Show in")); places }.padding(.vertical, 4)
+                    }
+                }
+                if alerts.anyEnabled { Toggle(t("Alerts for this source"), isOn: alerts.binding(source: source.id)) }
+                else {
+                    // A switch that is on and does nothing would only confuse.
+                    LabeledContent(t("Alerts")) { Text(t("All alerts are off")).foregroundStyle(.secondary); Button(t("Choose…")) { AppNavigator.shared.showSettings(.alerts) } }
+                }
+            }
+            CardRow {
+                HStack {
+                    if enabled { Text([source.updatedAt.map { t("Updated %@", t.ago($0, now: now)) }, pace].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button(t(account != nil ? "Remove Account…" : "Remove Service…"), role: .destructive) { confirmingRemoval = true }.disabled(model.signingIn || model.switchingAccountID != nil || model.validatingAPI)
+                }
+            }
+        }
+        if inlineDraft == nil, let first = drafts.first {
+            SettingsCard(title: t("Connection"), info: drafts.count == 1 ? ConnectionFields.explanation(first, t) : nil) {
+                ForEach(drafts) { ProductConnectionRows(model: model, draft: $0, single: drafts.count == 1) }
+            }
+        }
+    }
+    private var places: some View {
+        HStack(spacing: 14) {
+            Toggle(t("Menu bar panel"), isOn: model.binding(source: source.id, \.menuBarVisible))
+            Toggle(t("Widgets"), isOn: model.binding(source: source.id, \.availableInWidgets))
+            Toggle(t("Screen Saver"), isOn: model.binding(source: source.id, \.screenSaverVisible))
+        }.toggleStyle(.checkbox).labeledContentStyle(.automatic).fixedSize() // A checkbox would take on the look of a row.
+    }
+    private var pace: String? {
+        guard let interval, api == nil else { return nil }
+        let length = t.duration(interval.seconds)
+        return t("Refresh every") + " " + (interval.limitedByService ? t("%@ (service limit)", length) : length)
+    }
+
     // MARK: Header
 
+    /// Long names and labels put the buttons on a line of their own.
     private var header: some View {
-        HStack(spacing: 14) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { name; Spacer(minLength: 10); actions }
+            VStack(alignment: .leading, spacing: 10) { name; HStack(spacing: 10) { actions } }
+        }
+    }
+    private var name: some View {
+        let details = [source.accountLabel, source.plan].compactMap { $0 }
+        return HStack(spacing: 14) {
             ServiceMark(familyID: source.familyID, size: 30).frame(width: 34)
-            SourceTitle(source: source, label: source.accountLabel ?? (source.matrix == nil ? source.plan : nil), size: 24)
+            SourceTitle(source: source, label: details.isEmpty ? nil : details.joined(separator: " · "), size: 24)
             if source.isCurrentLogin == true {
                 Label(t("Signed in"), systemImage: "checkmark").font(.system(size: 10, weight: .medium)).padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Color.primary.opacity(0.07), in: Capsule()).fixedSize()
             }
-            Spacer()
-            let featured = model.snapshot?.hero?.id == source.id
-            Button { model.featureSource(source.id) } label: { Label(t(featured ? "Featured" : "Feature"), systemImage: featured ? "star.fill" : "star") }.disabled(featured || !enabled)
-            if let account, source.isCurrentLogin == false { switcher(account) }
         }
+    }
+    @ViewBuilder private var actions: some View {
+        if model.snapshot?.hero?.id == source.id { Label(t("Featured"), systemImage: "star.fill").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize() }
+        else { Button { model.featureSource(source.id) } label: { Label(t("Feature"), systemImage: "star") }.disabled(!enabled).fixedSize() }
+        if let account, source.isCurrentLogin == false { switcher(account).fixedSize() }
     }
     @ViewBuilder private func switcher(_ account: ProviderAccount) -> some View {
         if model.switchingAccountID == account.id {
@@ -107,18 +157,21 @@ struct SourceDetailView: View {
         switch source.status {
         case .live: return nil
         case .signInRequired: return (t(provider.health?.reason ?? "Sign In Required"), true)
-        case .stale(let date): return (t(provider.health?.reason ?? "Stale") + (date.map { " " + t("These figures are from %@.", t.clock($0)) } ?? ""), false)
+        case .stale(let date):
+            let reason = t(provider.health?.reason ?? "Stale")
+            return (date.map { t("%1$@. Showing the figures from %2$@.", reason, t.clock($0)) } ?? reason, false)
         case .empty(let reason): return (t(provider.health?.reason ?? reason), false)
         }
     }
     private func status(_ note: (text: String, warning: Bool)) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Label { Text(note.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } icon: {
-                Image(systemName: note.warning ? "person.crop.circle.badge.exclamationmark" : "info.circle").foregroundStyle(note.warning ? QuotaTone.caution.color(scheme) ?? .primary : .secondary)
+                Image(systemName: note.warning ? "person.crop.circle" : "info.circle").foregroundStyle(.secondary)
             }
             Spacer()
             if let account, note.warning { signInAgain(account) }
-        }
+            else if enabled, source.status != .live { Button(t("Retry")) { model.refresh(source.id) }.disabled(model.refreshing || model.switchingAccountID != nil) }
+        }.font(.system(size: 12))
     }
     private func signInAgain(_ account: ProviderAccount) -> some View {
         Button(t(account.connection == .currentSession ? "Sign In" : "Sign In Again")) { model.signInCodex(signature: account.signature, replacing: account) }
@@ -131,14 +184,15 @@ struct SourceDetailView: View {
                     Text(t(source.headlineLabel)).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                     Text(source.headline ?? "—").font(.system(size: 40, design: .serif)).lineLimit(1).minimumScaleFactor(0.6)
                 }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-                if let balance = provider.primaryBalance {
+                // Without a gift the balance is all topped up, so one figure says everything.
+                if let balance = provider.primaryBalance, (balance.granted ?? 0) > 0 {
                     if let amount = balance.toppedUp { stat(t("Topped up"), balance.formatted(amount)) }
                     if let amount = balance.granted { stat(t("Granted"), balance.formatted(amount)) }
                 }
             }
         } else {
             let windows = source.matrix.map { matrix in matrix.families.flatMap { family in matrix.windows.compactMap { matrix.item(family, $0) } } } ?? source.windows
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: min(2, windows.count)), spacing: 18) { ForEach(windows) { figure($0) } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: min(2, windows.count)), spacing: 18) { ForEach(windows) { figure($0) } }
         }
     }
     private func figure(_ window: QuotaWindowPresentation) -> some View {
@@ -150,7 +204,7 @@ struct SourceDetailView: View {
                 Spacer()
                 if window.notStarted {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(t("Not started")).font(.system(size: 12)); Text(t("Starts with the first use")).font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text(t("Not started")).font(.system(size: 12)); Text(t("Starts with the first use")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).frame(height: 13)
                     }
                 } else if let reset = window.resetAt {
                     VStack(alignment: .trailing, spacing: 1) {
@@ -161,33 +215,43 @@ struct SourceDetailView: View {
             QuotaBar(remaining: window.remaining, tint: tint, height: 6)
         }.accessibilityElement(children: .combine)
     }
-    private func stat(_ title: String, _ value: String, note: String? = nil) -> some View {
+    private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 20, design: .serif)).lineLimit(1).minimumScaleFactor(0.7)
-            if let note { Text(note).font(.system(size: 10)).foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
-    @ViewBuilder private var activity: some View {
-        let usage = provider.usage, extra = provider.claudeExtraUsage.flatMap { $0.enabled ? $0 : nil }
-        if enabled, usage != nil || provider.bankResetCount != nil || extra != nil {
-            Section {
+    @ViewBuilder private func usage(_ width: CGFloat) -> some View {
+        let shared = family.count > 1, services = Array(Set(model.sources(now: now).map(\.familyID)))
+        let year = model.activity.days(last: 365, of: source.id, in: source.familyID, shared: shared, now: now)
+        let stats = usageStats(year)
+        if !stats.isEmpty {
+            let reported = !(model.activity.reports[source.familyID] ?? [:]).isEmpty && source.familyID == "codex"
+            let card = SourceUsageCard(days: Array(year.suffix(30)), stats: stats, info: year.contains { $0.tokens > 0 } ? t(reported ? "Counted for the whole account, other devices included." : "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.") : nil,
+                                       ink: ServiceInk.color(source.familyID, among: services, scheme), text: t)
+            // Logs do not tell which account used a model.
+            if !shared, !model.activity.models(last: 30, of: [source.familyID], now: now).isEmpty {
                 HStack(alignment: .top, spacing: 12) {
-                    if let count = provider.bankResetCount {
-                        stat(t("Reset credits"), String(count), note: count > 0 ? provider.bankResetExpiresAt.map { t("Soonest expires %@", t.clock($0)) } : nil)
-                    }
-                    if let usage {
-                        stat(t("Last day"), usage.lastDailyTokens.map(t.tokens) ?? "—"); stat(t("Peak day"), usage.peakDailyTokens.map(t.tokens) ?? "—", note: usage.totalDays.map { t("Last %d days", $0) })
-                        stat(usage.totalDays.map { t("Total, last %d days", $0) } ?? t("All time"), usage.totalTokens.map(t.tokens) ?? "—")
-                    }
-                    if let extra { stat(t("Extra usage"), money(extra.used, extra.currency), note: extra.limit.map { t("Limit %@", money($0, extra.currency)) }) }
-                }.padding(.vertical, 4)
-            } header: {
-                if source.familyID == "claude-code" {
-                    InfoLabel(title: t("Activity"), info: t("Token statistics are local Code logs, not account totals. Desktop: embedded Code logs and linked sessions. CLI / Other: remaining shared Code logs; unmarked Desktop sessions cannot be distinguished. Ordinary Desktop chats are excluded. Includes input, output and cache tokens. The chart shows the last 7 completed local days; LAST DAY is yesterday. Missing logs stay unavailable."))
-                } else { Text(t("Activity")) }
-            }
+                    card
+                    ModelsCard(activity: model.activity, services: [source.familyID], connected: services, now: now, text: t).frame(width: ((width - 12) * 0.42).rounded())
+                }.fixedSize(horizontal: false, vertical: true)
+            } else { card }
         }
+    }
+    private func usageStats(_ year: [ServiceTokens.Day]) -> [SourceUsageCard.Stat] {
+        let usage = provider.usage, wholeLife = usage?.totalDays == nil ? usage : nil
+        func sum(_ days: ArraySlice<ServiceTokens.Day>) -> Int64 { days.reduce(0) { $0 + $1.tokens } }
+        func shown(_ tokens: Int64) -> String { tokens > 0 ? t.tokens(tokens) : "—" }
+        var stats: [SourceUsageCard.Stat] = []
+        if year.contains(where: { $0.tokens > 0 }) || usage?.totalTokens != nil {
+            stats = [.init(title: t("Today"), value: shown(year.last?.tokens ?? 0)), .init(title: t("Last %d days", 7), value: shown(sum(year.suffix(7)))),
+                     .init(title: t("Peak day"), value: shown(max(wholeLife?.peakDailyTokens ?? 0, year.map(\.tokens).max() ?? 0)))]
+            if let total = wholeLife?.totalTokens { stats.append(.init(title: t("All time"), value: t.tokens(total))) }
+            else { stats.append(.init(title: t("Past year"), value: shown(sum(year[...])))) }
+        }
+        if let count = provider.bankResetCount { stats.append(.init(title: t("Reset credits"), value: String(count), note: count > 0 ? provider.bankResetExpiresAt.map { t("Soonest expires %@", t.clock($0)) } : nil)) }
+        if let extra = provider.claudeExtraUsage, extra.enabled { stats.append(.init(title: t("Extra usage"), value: money(extra.used, extra.currency), note: extra.limit.map { t("Limit %@", money($0, extra.currency)) })) }
+        return stats
     }
     private func money(_ value: Double?, _ currency: String?) -> String {
         guard let value, let currency else { return "—" }
@@ -200,11 +264,9 @@ struct SourceDetailView: View {
         NicknameRow(value: source.nickname ?? "", required: account != nil, text: t) { name in
             if let account { model.renameAccount(account, signature: name) } else { model.saveNickname(name, for: source.id) }
         }.disabled(model.switchingAccountID != nil)
-        if let label = source.accountLabel { LabeledContent(t("Account"), value: label) }
-        if let plan = source.plan { LabeledContent(t("Plan"), value: plan) }
         if let account {
             let linked = account.connection == .currentSession || account.credentialsHandedToCodex == true
-            LabeledContent { HStack(spacing: 10) { Text(t(linked ? "Codex on this Mac" : "Saved in QuotaClock")).foregroundStyle(.secondary); if case .signInRequired = source.status { } else { signInAgain(account) } } } label: {
+            LabeledContent { Text(t(linked ? "Codex on this Mac" : "Saved in QuotaClock")).foregroundStyle(.secondary); if case .signInRequired = source.status { } else { signInAgain(account) } } label: {
                 InfoLabel(title: t("Login"), info: t("Using the current account does not save credentials. QuotaClock saves credentials for independent accounts, enabling ongoing monitoring and one-click switching."))
             }
         }
@@ -214,13 +276,7 @@ struct SourceDetailView: View {
         if let api { CustomAPIRows(model: model, api: api) }
         if source.familyID == "antigravity", let draft = drafts.first {
             LabeledContent { Text(t("Antigravity on this Mac")).foregroundStyle(.secondary) } label: { InfoLabel(title: t("Login"), info: ConnectionFields.explanation(draft, t)) }
-        }
-        if enabled {
-            if let interval, api == nil {
-                LabeledContent(t("Refresh every"), value: interval.limitedByService ? t("%@ (service limit)", t.duration(interval.seconds)) : t.duration(interval.seconds))
-            }
-            LabeledContent(t("Refreshed"), value: source.updatedAt.map { t.ago($0, now: now) } ?? "—")
-        }
+        } else if let inlineDraft { ProductConnectionRows(model: model, draft: inlineDraft, single: true, explains: true) }
     }
 
     // MARK: Removal
@@ -239,35 +295,40 @@ struct SourceDetailView: View {
 }
 
 /// One product of a service with its credentials. Services with a single product need no switch of their own.
-private struct ProductConnectionSection: View {
+private struct ProductConnectionRows: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject var draft: ConnectionDraft
     let single: Bool
+    /// Puts the explanation beside the field, where no heading carries it.
+    var explains = false
     @State private var connecting = false
     @State private var problem: String?
     @State private var saved = false
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var enabled: Bool { model.platform.enabledProducts.contains(draft.product.id) }
     var body: some View {
-        Section {
-            if !single { Toggle(draft.product.displayName, isOn: Binding(get: { enabled }, set: { model.setProduct(draft.product.id, enabled: $0) })) }
+        Group {
+            if !single {
+                Toggle(isOn: Binding(get: { enabled }, set: { model.setProduct(draft.product.id, enabled: $0) })) { InfoLabel(title: draft.product.displayName, info: ConnectionFields.explanation(draft, t)) }
+            }
             if enabled {
-                ConnectionFields(draft: draft, text: t).disabled(connecting)
+                ConnectionFields(draft: draft, text: t, inCard: true, explains: explains).disabled(connecting)
                 if draft.isChanged || connecting || problem != nil || saved {
-                    HStack(spacing: 8) {
-                        if connecting { ProgressView().controlSize(.small); Text(t("Validating…")).foregroundStyle(.secondary) }
-                        else if let problem { Label(t(problem), systemImage: "exclamationmark.triangle").textSelection(.enabled) }
-                        else if saved, !draft.isChanged { Label(t("Connected"), systemImage: "checkmark").foregroundStyle(.secondary) }
-                        Spacer()
-                        Button(t("Save and Validate"), action: connect).disabled(connecting || !draft.isComplete)
+                    CardRow {
+                        HStack(spacing: 8) {
+                            if connecting { ProgressView().controlSize(.small); Text(t("Validating…")).foregroundStyle(.secondary) }
+                            else if let problem { Label(t(problem), systemImage: "info.circle").textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                            else if saved, !draft.isChanged { Label(t("Connected"), systemImage: "checkmark").foregroundStyle(.secondary) }
+                            Spacer()
+                            Button(t("Save and Validate"), action: connect).disabled(connecting || !draft.isComplete)
+                        }
                     }
                 }
                 if case .key = draft.kind, draft.hasSavedKey {
                     LabeledContent(t("Saved key")) { Button(t("Remove Key")) { model.removeKey(draft.product); draft.load() } }
                 }
             }
-        } header: { InfoLabel(title: single ? t("Connection") : "", info: ConnectionFields.explanation(draft, t)) }
-            .onChange(of: draft.isChanged) { _, changed in if changed { saved = false; problem = nil } }
+        }.onChange(of: draft.isChanged) { _, changed in if changed { saved = false; problem = nil } }
     }
     private func connect() {
         connecting = true; problem = nil; saved = false
@@ -280,15 +341,15 @@ private struct CustomAPIRows: View {
     let api: GenericAPIConfiguration
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
-        LabeledContent(t("Base URL")) { Text(api.baseURL).textSelection(.enabled).foregroundStyle(.secondary) }
-        LabeledContent(t("Model"), value: api.model)
+        LabeledContent(t("Base URL")) { Text(api.baseURL).textSelection(.enabled).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+        LabeledContent(t("Model")) { Text(api.model).textSelection(.enabled).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
         LabeledContent {
             if model.validatingAPI { ProgressView().controlSize(.small) }
             Button(t("Validate")) { Task { await model.validateAPI(api) } }.disabled(model.validatingAPI)
         } label: {
             InfoLabel(title: t("Connection"), info: t("Only requests made through QuotaClock are counted. Requests from other apps and account quotas are not available here.") + "\n\n" + t("Validation sends a tiny fixed request and may incur a small API charge. Automatic refresh sends no model requests."))
         }
-        if let feedback = model.apiFeedback { Text(t(feedback)).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled) }
+        if let feedback = model.apiFeedback { CardRow { Text(t(feedback)).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled) } }
     }
 }
 
@@ -305,8 +366,10 @@ struct NicknameRow: View {
         return ProviderAccount.validSignature(name) || (!required && name.isEmpty)
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField(text("Nickname"), text: $draft, prompt: Text(text(required ? "Required" : "Optional"))).focused($focused).onSubmit(commit)
+        Group {
+            LabeledContent(text("Nickname")) {
+                TextField(text("Nickname"), text: $draft, prompt: Text(text(required ? "Required" : "Optional"))).cardField().focused($focused).onSubmit(commit)
+            }
             if !Self.isValid(draft, required: required) { Text(text("Use 1–16 letters and spaces for the nickname.")).font(.system(size: 11)).foregroundStyle(.secondary) }
         }
         .onAppear { draft = value }

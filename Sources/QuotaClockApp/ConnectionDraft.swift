@@ -132,7 +132,11 @@ extension SnapshotController {
 struct ConnectionFields: View {
     @ObservedObject var draft: ConnectionDraft
     let text: WindowText
-    @State private var advanced = false
+    /// A form labels its fields by itself; a card needs them set out as rows.
+    var inCard = false
+    /// Puts the explanation beside the field, where no heading carries it.
+    var explains = false
+    @State private var showsAdvanced = false
     static func method(_ source: String, _ t: WindowText) -> String {
         t(["auto": "Automatic", "api": "API Key", "web": "Browser sign-in", "cli": "Command-line sign-in", "oauth": "Account authorization", "statusline": "App on this Mac"][source] ?? source)
     }
@@ -149,35 +153,60 @@ struct ConnectionFields: View {
     }
     var body: some View {
         switch draft.kind {
-        case .key:
-            SecureField(text("API Key"), text: $draft.key, prompt: Text(text(draft.hasSavedKey ? "Saved. Enter a new one to replace it" : "Paste the key here")))
+        case .key: field("API Key", prompt: draft.hasSavedKey ? "Saved. Enter a new one to replace it" : "Paste the key here", $draft.key, secure: true)
         case .engine(let definition): engine(definition)
-        case .cli: TextField(text("CLI profile"), text: $draft.profile)
-        case .claude:
-            Picker(text("Login source"), selection: $draft.claudeSource) { Text("Claude Code CLI").tag("code"); Text("Claude Desktop").tag("desktop") }
+        case .cli: field("CLI profile", prompt: nil, $draft.profile)
+        case .claude: picker("Login source", $draft.claudeSource) { Text("Claude Code CLI").tag("code"); Text("Claude Desktop").tag("desktop") }
         case .local: EmptyView()
         }
+    }
+    @ViewBuilder private func label(_ key: String) -> some View {
+        if explains { InfoLabel(title: text(key), info: Self.explanation(draft, text)) } else { Text(text(key)) }
+    }
+    @ViewBuilder private func field(_ key: String, prompt: String?, _ value: Binding<String>, secure: Bool = false) -> some View {
+        let prompt = prompt.map { Text(text($0)) }
+        if inCard {
+            LabeledContent { Group { if secure { SecureField(text(key), text: value, prompt: prompt) } else { TextField(text(key), text: value, prompt: prompt) } }.cardField() } label: { label(key) }
+        } else if secure { SecureField(text(key), text: value, prompt: prompt) } else { TextField(text(key), text: value, prompt: prompt) }
+    }
+    @ViewBuilder private func picker(_ key: String, _ value: Binding<String>, @ViewBuilder options: () -> some View) -> some View {
+        if inCard { LabeledContent { Picker(text(key), selection: value, content: options).labelsHidden().fixedSize() } label: { label(key) } }
+        else { Picker(text(key), selection: value, content: options) }
     }
     @ViewBuilder private func engine(_ definition: ProviderEngineDefinition) -> some View {
         let method = draft.engine.source, sources = Set(definition.sources)
         let usesKey = !sources.isDisjoint(with: ["api", "oauth"]) && ["auto", "api", "oauth"].contains(method), usesBrowser = sources.contains("web") && ["auto", "web"].contains(method)
-        if draft.savedEngine == nil { Text(text("The saved settings of this service cannot be read. They are left as they are.")).foregroundStyle(.secondary) }
-        else {
-            if definition.sources.count > 1 { Picker(text("Read through"), selection: $draft.engine.source) { ForEach(definition.sources, id: \.self) { Text(Self.method($0, text)).tag($0) } } }
+        if draft.savedEngine == nil {
+            let note = Text(text("The saved settings of this service cannot be read. They are left as they are.")).foregroundStyle(.secondary)
+            if inCard { CardRow { note } } else { note }
+        } else {
+            if definition.sources.count > 1 { picker("Read through", $draft.engine.source) { ForEach(definition.sources, id: \.self) { Text(Self.method($0, text)).tag($0) } } }
             if usesKey { secure("API Key", $draft.engine.apiKey) }
             if usesBrowser { browser }
-            DisclosureGroup(text("Advanced: region, endpoint, workspace"), isExpanded: $advanced) {
-                if !usesKey { secure("API Key", $draft.engine.apiKey) }
-                if !usesBrowser { browser }
-                TextField(text("Region"), text: $draft.engine.region, prompt: Text(text("Optional")))
-                TextField(text("Endpoint or enterprise host"), text: $draft.engine.enterpriseHost, prompt: Text(text("Optional")))
-                TextField(text("Workspace, project or deployment ID"), text: $draft.engine.workspaceID, prompt: Text(text("Optional")))
-            }
+            if inCard { CardRow { advanced(usesKey: usesKey, usesBrowser: usesBrowser) } } else { advanced(usesKey: usesKey, usesBrowser: usesBrowser) }
         }
     }
-    private func secure(_ key: String, _ value: Binding<String>) -> some View { SecureField(text(key), text: value, prompt: Text(text("If the service needs one"))) }
+    private func advanced(usesKey: Bool, usesBrowser: Bool) -> some View {
+        DisclosureGroup(text("Advanced: region, endpoint, workspace"), isExpanded: $showsAdvanced) {
+            // A form needs the fields one by one to make rows of them.
+            if inCard { VStack(spacing: 0) { advancedFields(usesKey: usesKey, usesBrowser: usesBrowser) } } else { advancedFields(usesKey: usesKey, usesBrowser: usesBrowser) }
+        }
+    }
+    @ViewBuilder private func advancedFields(usesKey: Bool, usesBrowser: Bool) -> some View {
+        if !usesKey { secure("API Key", $draft.engine.apiKey) }
+        if !usesBrowser { browser }
+        field("Region", prompt: "Optional", $draft.engine.region)
+        field("Endpoint or enterprise host", prompt: "Optional", $draft.engine.enterpriseHost)
+        field("Workspace, project or deployment ID", prompt: "Optional", $draft.engine.workspaceID)
+    }
+    private func secure(_ key: String, _ value: Binding<String>) -> some View { field(key, prompt: "If the service needs one", value, secure: true) }
     @ViewBuilder private var browser: some View {
         Toggle(text("Read this service's sign-in from your browser"), isOn: $draft.engine.automaticCookies)
         if !draft.engine.automaticCookies { secure("Cookie header", $draft.engine.cookieHeader) }
     }
+}
+
+extension View {
+    /// A text field in a settings card looks like the value it holds, at the end of its row.
+    func cardField() -> some View { labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: 320) }
 }

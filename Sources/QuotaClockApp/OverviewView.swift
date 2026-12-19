@@ -53,7 +53,7 @@ struct OverviewView: View {
             let side = models ? ((width - Self.gap) * 0.42).rounded() : 0
             HStack(alignment: .top, spacing: Self.gap) {
                 ActivityCard(days: year, width: models ? width - Self.gap - side : width, text: t)
-                if models { ModelsCard(activity: model.activity, services: services.map(\.id), now: now, text: t).frame(width: side) }
+                if models { ModelsCard(activity: model.activity, services: services.map(\.id), connected: services.map(\.id), now: now, text: t).frame(width: side) }
             }.fixedSize(horizontal: false, vertical: true)
         }
     }

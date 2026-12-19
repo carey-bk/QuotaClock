@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 import QuotaCore
 
-/// The surface shared by everything on the overview.
+/// The surface shared by the overview and the source pages.
 struct OverviewCard<Content: View>: View {
     var padding: CGFloat = 14
     @ViewBuilder let content: () -> Content
@@ -16,7 +16,7 @@ struct OverviewCard<Content: View>: View {
             .shadow(color: scheme == .dark ? .clear : .black.opacity(0.03), radius: 3, y: 1)
     }
 }
-private struct CardTitle: View {
+struct CardTitle: View {
     let title: String
     var detail: String?
     var body: some View {
@@ -30,10 +30,42 @@ private struct BigFigure: View {
     let value: String
     var body: some View { Text(value).font(.system(size: 28, design: .serif)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText()) }
 }
+/// Settings on the same surface as the figures. A grouped form has margins and a widest size of its own and would not line up.
+struct SettingsCard<Content: View>: View {
+    let title: String
+    var info: String?
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        OverviewCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 5) { CardTitle(title: title); if let info { InfoButton(text: info) } }.padding(.bottom, 8)
+                content()
+            }.padding(.bottom, -8)
+                .font(.system(size: 13)).labeledContentStyle(CardRowStyle()).toggleStyle(CardSwitchStyle())
+        }
+    }
+}
+/// One line of a settings card, parted from what stands above it.
+struct CardRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        VStack(spacing: 0) { Divider().opacity(0.7); content().padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: 35, alignment: .leading) }
+    }
+}
+private struct CardRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        CardRow { HStack(spacing: 12) { configuration.label.fixedSize(); Spacer(minLength: 0); configuration.content } }
+    }
+}
+private struct CardSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch).controlSize(.mini).labelsHidden() } label: { configuration.label }
+    }
+}
 /// One quiet colour for each AI, the same wherever it appears and whatever its rank. The hues keep clear of
 /// orange and red, which mean a low quota, and of the gold of selected controls. Each set was checked so that
 /// any two can be told apart with colour-blind eyes as well; check again before changing one.
-private enum ServiceInk {
+enum ServiceInk {
     private static let light: [UInt32] = [0x4F9C6F, 0x9A4E77, 0x346FAA, 0xA284CF]
     private static let dark: [UInt32] = [0x3F8C60, 0xC77EA3, 0x4DA6D8, 0x6D6AB3]
     private static let places = ["codex": 0, "claude-code": 1, "antigravity": 2, "gemini": 2, "deepseek": 3]
@@ -147,6 +179,64 @@ struct WeekCard: View {
                 }
             }
         }.accessibilityHidden(true)
+    }
+}
+
+/// One source's figures over a bar for each of the last thirty days.
+struct SourceUsageCard: View {
+    struct Stat: Identifiable { let title: String, value: String; var note: String?; var id: String { title } }
+    let days: [ServiceTokens.Day]
+    let stats: [Stat]
+    let info: String?
+    let ink: Color
+    let text: WindowText
+    @State private var pointed: Int?
+    var body: some View {
+        OverviewCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 5) { CardTitle(title: text("Activity")); if let info { InfoButton(text: info) } }
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(stats) { stat in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(stat.title).font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 14) // A shortened title must not lift its figure.
+                            Text(stat.value).font(.system(size: 19, design: .serif)).monospacedDigit()
+                            if let note = stat.note { Text(note).font(.system(size: 10)).foregroundStyle(.secondary) }
+                        }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                    }
+                }
+                if days.contains(where: { $0.tokens > 0 }) {
+                    Spacer(minLength: 0)
+                    VStack(spacing: 5) {
+                        bars.frame(height: 72)
+                        HStack {
+                            if let pointed { Text(text.date(days[pointed].date, "MM/dd") + "  " + text.tokens(days[pointed].tokens)).monospacedDigit().foregroundStyle(.secondary) }
+                            else { Text(text.date(days[0].date, "MM/dd")).foregroundStyle(.tertiary) }
+                            Spacer()
+                            Text(text("Today")).foregroundStyle(.tertiary)
+                        }.font(.system(size: 10))
+                    }
+                }
+            }
+        }
+    }
+    private var bars: some View {
+        let top = Double(max(1, days.map(\.tokens).max() ?? 1))
+        return GeometryReader { area in
+            HStack(alignment: .bottom, spacing: area.size.width > 480 ? 5 : 3) {
+                ForEach(days.indices, id: \.self) { day in
+                    let height = area.size.height * Double(days[day].tokens) / top
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        if height > 0 { RoundedRectangle(cornerRadius: min(2.5, height / 2)).fill(ink).frame(maxWidth: 22).frame(height: max(2, height)) }
+                        else { Capsule().fill(Color.primary.opacity(0.12)).frame(maxWidth: 22).frame(height: 2) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).opacity(pointed == nil || pointed == day ? 1 : 0.4)
+                    .contentShape(Rectangle()).onHover { if $0 { pointed = day } else if pointed == day { pointed = nil } }
+                }
+            }
+        }
+        .accessibilityElement().accessibilityLabel(text("Last %d days", days.count))
+        .accessibilityValue(days.filter { $0.tokens > 0 }.map { text.date($0.date, "MM/dd") + " " + text.tokens($0.tokens) }.joined(separator: ", "))
     }
 }
 
@@ -379,6 +469,7 @@ struct ActivityCard: View {
 struct ModelsCard: View {
     let activity: TokenActivity
     let services: [String]
+    let connected: [String]
     let now: Date
     let text: WindowText
     @AppStorage("overview.modelDays") private var days = 7
@@ -407,7 +498,7 @@ struct ModelsCard: View {
                                 Spacer(minLength: 4)
                                 Text(text.tokens(model.tokens)).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                             }
-                            QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: ServiceInk.color(model.makerID ?? "", among: services, scheme), height: 3)
+                            QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: ServiceInk.color(model.makerID ?? "", among: connected, scheme), height: 3)
                         }.accessibilityElement(children: .combine)
                     }
                 }

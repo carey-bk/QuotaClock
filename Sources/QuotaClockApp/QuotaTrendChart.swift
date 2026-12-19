@@ -22,17 +22,10 @@ struct QuotaTrendView: View {
         let ranges = window?.resetAt != nil && window?.notStarted == false ? QuotaChart.Range.allCases : [.day, .week, .month]
         let range = self.range.flatMap { ranges.contains($0) ? $0 : nil } ?? (window == nil ? .week : ranges[0])
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                if windows.count > 1, let window {
-                    let picker = Picker(text("Quota"), selection: Binding(get: { window.id }, set: { meterID = $0 })) {
-                        ForEach(windows) { Text(windows.count > 2 ? text.window($0, of: source) : text($0.span == .weekly ? "WEEKLY" : $0.span == .fiveHour ? "5H" : $0.name)).tag($0.id) }
-                    }.labelsHidden().fixedSize()
-                    if windows.count > 2 { picker } else { picker.pickerStyle(.segmented) }
-                }
-                Spacer()
-                Picker(text("Range"), selection: Binding(get: { range }, set: { self.range = $0 })) {
-                    ForEach(ranges, id: \.self) { Text(text($0 == .window ? "This window" : $0 == .day ? "24 hours" : $0 == .week ? "7 days" : "30 days")).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            // Where the labels are too long for the window, the periods move into a menu.
+            ViewThatFits(in: .horizontal) {
+                HStack { quotaPicker(window); Spacer(minLength: 10); rangePicker(ranges, range).pickerStyle(.segmented) }
+                HStack { quotaPicker(window); Spacer(minLength: 10); rangePicker(ranges, range).pickerStyle(.menu) }
             }
             if let history {
                 let readAt = source.updatedAt ?? now
@@ -53,11 +46,24 @@ struct QuotaTrendView: View {
         // Starts with the quota that holds the source back, and stays there while figures change.
         .onAppear { if meterID == nil { meterID = source.tightestWindow?.id } }
     }
+    @ViewBuilder private func quotaPicker(_ window: QuotaWindowPresentation?) -> some View {
+        if windows.count > 1, let window {
+            let picker = Picker(text("Quota"), selection: Binding(get: { window.id }, set: { meterID = $0 })) {
+                ForEach(windows) { Text(windows.count > 2 ? text.window($0, of: source) : text($0.span == .weekly ? "WEEKLY" : $0.span == .fiveHour ? "5H" : $0.name)).tag($0.id) }
+            }.labelsHidden().fixedSize()
+            if windows.count > 2 { picker } else { picker.pickerStyle(.segmented) }
+        }
+    }
+    private func rangePicker(_ ranges: [QuotaChart.Range], _ range: QuotaChart.Range) -> some View {
+        Picker(text("Range"), selection: Binding(get: { range }, set: { self.range = $0 })) {
+            ForEach(ranges, id: \.self) { Text(text($0 == .window ? "This window" : $0 == .day ? "24 hours" : $0 == .week ? "7 days" : "30 days")).tag($0) }
+        }.labelsHidden().fixedSize()
+    }
 }
 
 /// Recorded readings as a solid line, the projection to the next reset as a dashed one.
 private struct QuotaTrendChart: View {
-    static let height: CGFloat = 190
+    static let height: CGFloat = 170
     let chart: QuotaChart
     let now: Date
     let text: WindowText
@@ -69,7 +75,9 @@ private struct QuotaTrendChart: View {
     private var current: QuotaChart.Point? { chart.points.last }
     /// Room for the last figure to the right of the line when the time axis ends now.
     private var shownDomain: ClosedRange<Date> {
-        chart.domain.upperBound.timeIntervalSince(now) > span * 0.05 ? chart.domain : chart.domain.lowerBound...chart.domain.upperBound.addingTimeInterval(span * 0.07)
+        guard chart.domain.upperBound.timeIntervalSince(now) <= span * 0.05 else { return chart.domain }
+        let room = percentage ? 0.07 : 0.02 * Double(max(4, current.map { format($0.value).count } ?? 4))
+        return chart.domain.lowerBound...chart.domain.upperBound.addingTimeInterval(span * room)
     }
     private var ticks: AxisMarkValues {
         switch span {
@@ -98,16 +106,20 @@ private struct QuotaTrendChart: View {
                         }
                     }
                 }
+                .overlay { if chart.points.count < 2 { Text(text("No readings in this period yet.")).font(.system(size: 12)).foregroundStyle(.secondary) } }
                 .frame(height: Self.height)
             HStack(spacing: 14) {
-                if chart.projection != nil {
-                    HStack(spacing: 5) { Dash().stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(width: 20, height: 1); Text(text("At the current pace")) }
+                if let end = chart.projection {
+                    HStack(spacing: 5) {
+                        Dash().stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(width: 20, height: 1)
+                        Text(text("At the current pace") + " · " + (end.runsOut ? text("Runs out around %@", text.clock(end.date)) : text("About %@ left at reset", format(end.value))))
+                    }
                 }
                 Spacer()
                 if let first = chart.recordedSince {
                     if first > chart.domain.lowerBound { Text(text("Recorded since %@", text.date(first, "MM/dd HH:mm"))) }
                 } else { Text(text("Recording starts with the next reading.")) }
-            }.font(.system(size: 10)).foregroundStyle(.secondary)
+            }.font(.system(size: 11)).foregroundStyle(.secondary)
         }
     }
     @ChartContentBuilder private var content: some ChartContent {
@@ -123,14 +135,11 @@ private struct QuotaTrendChart: View {
                 LineMark(x: .value("Time", point.at), y: .value("Left", point.value), series: .value("Line", "projection"))
                     .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 4])).accessibilityHidden(true)
             }
-            let label = end.runsOut ? text("Runs out around %@", text.clock(end.date)) : text("About %@ left at reset", format(end.value))
-            PointMark(x: .value("Time", end.date), y: .value("Left", end.value)).symbolSize(26).foregroundStyle(Color.secondary)
-                .annotation(position: end.value > 70 ? .bottomTrailing : .topTrailing, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                    Text(label).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
-                }.accessibilityLabel(label)
+            PointMark(x: .value("Time", end.date), y: .value("Left", end.value)).symbolSize(26).foregroundStyle(Color.secondary).accessibilityHidden(true)
         }
         if let current {
-            let beside = chart.projection == nil
+            // A figure close to zero would touch the dates below the axis.
+            let beside = chart.projection == nil && current.value > scale.upperBound * 0.08
             PointMark(x: .value("Time", current.at), y: .value("Left", current.value)).symbolSize(60).foregroundStyle(Color.primary)
                 .annotation(position: beside ? .trailing : .topTrailing, spacing: beside ? 6 : 3, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                     Text(format(current.value)).font(.system(size: 14, design: .serif)).fixedSize().opacity(pointed == nil ? 1 : 0)

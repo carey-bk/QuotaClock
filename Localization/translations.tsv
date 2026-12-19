@@ -71,7 +71,6 @@ About|このアプリについて|정보|À propos
 Your AI limits, at a glance.|AI の利用枠をひと目で。|AI 사용 한도를 한눈에.|Vos quotas IA en un coup d’œil.
 Language also applies to widgets, the menu bar and the screen saver.|言語設定はウィジェット、メニューバー、スクリーンセーバにも適用されます。|언어 설정은 위젯, 메뉴 막대 및 화면 보호기에도 적용됩니다.|La langue s’applique aussi aux widgets, à la barre des menus et à l’économiseur d’écran.
 Enabled|有効|활성화됨|Activé
-Plan|プラン|요금제|Offre
 Revision|リビジョン|리비전|Révision
 Version|バージョン|버전|Version
 Status|状態|상태|État
@@ -563,7 +562,6 @@ Added to this Mac|この Mac に追加済み|이 Mac에 추가됨|Ajoutés à ce
 Advanced: region, endpoint, workspace|詳細：リージョン、エンドポイント、ワークスペース|고급: 지역, 엔드포인트, 작업공간|Avancé : région, point d’accès, espace de travail
 Alerts|通知|알림|Alertes
 Alerts for this source|このソースの通知を受け取る|이 소스의 알림 받기|Alertes pour cette source
-All alerts are off. Choose them in Settings…|通知はすべてオフです。設定で選択…|모든 알림이 꺼져 있습니다. 설정에서 선택…|Toutes les alertes sont désactivées. Choisir dans les réglages…
 All quotas look fine.|すべての利用枠に余裕があります。|모든 한도가 충분합니다.|Tous les quotas sont suffisants.
 All time|累計|누적|Total cumulé
 Antigravity on this Mac|この Mac の Antigravity|이 Mac의 Antigravity|Antigravity sur ce Mac
@@ -600,7 +598,6 @@ If the service needs one|サービスが必要とする場合のみ|서비스에
 Its settings stay on this Mac, so you can add it again at any time.|設定はこの Mac に残るので、いつでも追加し直せます。|설정은 이 Mac에 남아 있어 언제든지 다시 추가할 수 있습니다.|Ses réglages restent sur ce Mac : vous pourrez l’ajouter de nouveau à tout moment.
 Just now|たった今|방금|À l’instant
 Last checked: %@|前回の確認：%@|마지막 확인: %@|Dernière vérification : %@
-Last day|直近 1 日|최근 하루|Dernier jour
 Later|あとで|나중에|Plus tard
 Limit %@|上限 %@|한도 %@|Limite %@
 Login|ログイン|로그인|Connexion
@@ -608,7 +605,6 @@ Menu bar panel|メニューバーのパネル|메뉴 막대 패널|Panneau de la
 Menu bar, widgets and screen saver|メニューバー、ウィジェット、スクリーンセーバ|메뉴 막대, 위젯, 화면 보호기|Barre des menus, widgets et économiseur
 More services|その他のサービス|더 많은 서비스|Autres services
 Moves everything by a few points every few minutes, so nothing stays on the same pixels.|数分ごとに表示全体を少しずらし、同じ画素に表示し続けないようにします。|몇 분마다 화면을 조금씩 옮겨 같은 픽셀에 계속 표시되지 않게 합니다.|Décale l’affichage de quelques points toutes les quelques minutes, pour ne jamais rester sur les mêmes pixels.
-Name and connection|名前と接続|이름 및 연결|Nom et connexion
 No services yet|サービスがまだありません|아직 서비스가 없음|Aucun service
 Not checked yet|未確認|아직 확인하지 않음|Pas encore vérifié
 Not installed|未インストール|설치되지 않음|Non installé
@@ -645,7 +641,6 @@ Read with the CodexBar data engine. Sign in to the service's own tool first, or 
 Recorded since %@|%@ から記録|%@부터 기록|Relevés depuis le %@
 Recording starts with the next reading.|次回の読み取りから記録を始めます。|다음 읽기부터 기록을 시작합니다.|Les relevés commencent à la prochaine lecture.
 Refresh every|更新間隔|새로 고침 간격|Actualisation toutes les
-Refreshed|最終更新|마지막 업데이트|Actualisé
 Region|リージョン|지역|Région
 Remove Account…|アカウントを削除…|계정 제거…|Retirer le compte…
 Remove Key|キーを削除|키 제거|Supprimer la clé
@@ -684,7 +679,6 @@ The nickname tells your accounts apart, for example Work or Personal.|ニック�
 The saved settings of this service cannot be read. They are left as they are.|このサービスの保存済み設定を読み取れないため、変更せずに残しています。|이 서비스의 저장된 설정을 읽을 수 없어 그대로 둡니다.|Les réglages enregistrés de ce service sont illisibles. Ils sont laissés tels quels.
 The state of every source and of the widgets, without account names, keys or quota figures. Useful when reporting a problem.|各ソースとウィジェットの状態です。アカウント名、キー、利用枠の数値は含みません。問題の報告に役立ちます。|각 소스와 위젯의 상태입니다. 계정 이름, 키, 한도 수치는 포함하지 않습니다. 문제를 알릴 때 유용합니다.|L’état de chaque source et des widgets, sans nom de compte, clé ni chiffre de quota. Utile pour signaler un problème.
 Theme|テーマ|테마|Thème
-These figures are from %@.|%@ 時点の値を表示しています。|%@ 기준 수치입니다.|Ces chiffres datent de %@.
 This removes its saved login and its quota history. Codex remains signed in.|保存されたログイン情報と利用枠の履歴を削除します。Codex はログインしたままです。|저장된 로그인 정보와 한도 기록이 삭제됩니다. Codex 로그인은 유지됩니다.|Supprime la connexion enregistrée et l’historique du quota. Codex reste connecté.
 This window|今回|이번 주기|Période en cours
 Tokens, last 7 days|直近 7 日のトークン|최근 7일 토큰|Tokens, 7 derniers jours
@@ -706,7 +700,6 @@ Confirm|確認|확인|Confirmer
 Updated %@|更新: %@|업데이트 %@|Mis à jour %@
 Starts with the first use|初回使用時に開始|첫 사용 시 시작|Débute à la première utilisation
 Last %d days|過去 %d 日間|최근 %d일|%d derniers jours
-Total, last %d days|過去 %d 日間の合計|최근 %d일 합계|Total sur %d jours
 Today's tokens|今日のトークン|오늘 토큰|Jetons du jour
 Yesterday %@|昨日 %@|어제 %@|Hier %@
 Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.|今日の分も含みます。Codex はアカウント単位で、ほかのデバイスの分も数えます。Claude と Antigravity はこの Mac で使った分だけです。|오늘 사용량도 포함됩니다. Codex는 다른 기기를 포함한 계정 전체 기준이며, Claude와 Antigravity는 이 Mac에서 사용한 양만 셉니다.|Aujourd’hui est inclus. Codex compte chaque compte avec tous ses appareils. Claude et Antigravity comptent l’usage sur ce Mac.
@@ -719,3 +712,10 @@ Today|今日|오늘|Auj.
 %d days|%d 日|%d일|%d j
 No records yet|記録はまだありません|아직 기록이 없습니다|Aucune donnée
 Counted from the logs on this Mac. Use on other devices does not name its models.|この Mac のログから集計しています。ほかのデバイスでの使用にはモデル名が含まれません。|이 Mac의 로그에서 집계합니다. 다른 기기의 사용량에는 모델 이름이 없습니다.|Compté d’après les journaux de ce Mac. L’usage sur d’autres appareils n’indique pas les modèles.
+%1$@. Showing the figures from %2$@.|%1$@。%2$@ 時点の数値を表示しています。|%1$@. %2$@ 기준 수치를 표시합니다.|%1$@. Chiffres de %2$@.
+No readings in this period yet.|この期間の記録はまだありません。|이 기간의 기록이 아직 없습니다.|Aucun relevé sur cette période.
+All alerts are off|通知はすべてオフ|모든 알림이 꺼져 있음|Toutes désactivées
+Choose…|選択…|선택…|Choisir…
+Past year|過去 1 年|지난 1년|Sur un an
+Counted for the whole account, other devices included.|アカウント全体の集計です。ほかのデバイスでの使用も含みます。|다른 기기를 포함한 계정 전체 사용량입니다.|Compté pour tout le compte, autres appareils compris.
+Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.|この Mac のログから集計しています（入力、出力、キャッシュ）。通常のデスクトップチャットは含みません。|이 Mac의 로그에서 입력, 출력, 캐시를 집계합니다. 일반 데스크톱 채팅은 포함되지 않습니다.|Compté d’après les journaux de ce Mac : entrée, sortie et cache. Les discussions ordinaires du bureau ne sont pas incluses.

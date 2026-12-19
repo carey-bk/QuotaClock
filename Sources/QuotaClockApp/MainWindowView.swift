@@ -182,7 +182,7 @@ private struct SidebarFigures: View {
     private func ink(_ color: Color?) -> Color { prominence == .increased ? .white : color ?? .secondary }
     var body: some View {
         if paused { symbol("pause.circle", "Paused", nil) }
-        else if case .signInRequired = source.status { symbol("person.crop.circle.badge.exclamationmark", "Sign In Required", QuotaTone.caution.color(scheme)) }
+        else if case .signInRequired = source.status { symbol("person.crop.circle.badge.exclamationmark", "Sign In Required", nil) }
         else {
             Group {
                 if let columns = source.rowColumns {

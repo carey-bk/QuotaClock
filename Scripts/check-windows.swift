@@ -50,6 +50,7 @@ import SwiftUI
                 }
             }
             model.snapshot = snapshot
+            if args.contains("--extra") { extra(model) }
             // Histories are read from a copy, so the check can never write into the real ones.
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-check-windows-\(ProcessInfo.processInfo.processIdentifier)")
             try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
@@ -59,6 +60,14 @@ import SwiftUI
         } catch { print("No figures: \(error.localizedDescription)") }
         return model
     }()
+    /// Sources this Mac may not have: several products, an engine's many fields, an own API and a paused account.
+    private static func extra(_ model: SnapshotController) {
+        let engine = ProviderEngineCatalog.all.first { $0.sources.count > 1 }?.productID
+        for id in ["kimi.code", "kimi.api", engine].compactMap({ $0 }) { model.platform.enabledProducts.insert(id) }
+        let api = GenericAPIConfiguration(name: "Example", baseURL: "https://api.example.com/v1", model: "example-1")
+        model.customAPIs = [api]; model.platform.enabledProducts.insert(api.productID)
+        if let account = model.accounts.last { model.platform.enabledProducts.remove(account.productID) }
+    }
     /// Token counts saved as "claude.json" and so on stand in for the engine, which this check does not bundle.
     private struct SavedLogs: ProviderEngineTransport {
         let folder: URL
@@ -104,6 +113,15 @@ import SwiftUI
             guard let method = class_getInstanceMethod(NSWindow.self, selector) else { continue }
             class_replaceMethod(NSWindow.self, selector, imp_implementationWithBlock(yes), method_getTypeEncoding(method))
         }
+    }
+    /// Presses a point of the front window, counted from its top left corner.
+    private static func click(_ x: Double, _ y: Double) async {
+        guard let window = front else { return }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+        }
+        await settle()
     }
     private static func capture(_ name: String) async {
         guard option("--only").map({ name.hasPrefix($0) }) ?? true else { return }
@@ -180,7 +198,20 @@ import SwiftUI
         if let front, tall != nil || wide != nil { front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720)) }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
-            navigator.destination = .source(id); await capture("2-source-\(index)")
+            navigator.destination = .source(id)
+            // "--click 10,20;30,40 --type text" operates the one page that is being photographed.
+            if let points = option("--click"), option("--only") == "2-source-\(index)" {
+                await settle()
+                for point in points.split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1]) }
+                if let typed = option("--type") {
+                    let editor = front?.firstResponder as? NSTextView
+                    expect(editor != nil, "the click puts the cursor into the field")
+                    editor?.selectAll(nil); editor?.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0)); editor?.insertNewline(nil); await settle()
+                    // The preview keeps its first snapshot, so the name is looked up where it is saved.
+                    expect(model.platform.preference(id).nickname == typed, "Return saves the nickname")
+                }
+            }
+            await capture("2-source-\(index)")
         }
         navigator.addService(); expect(await until { front?.attachedSheet != nil }, "adding a service opens the dialog"); await capture("3-add")
         navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
