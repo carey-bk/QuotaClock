@@ -12,7 +12,7 @@ struct MainWindowView: View {
         let shown: SourcePresentation? = if case .source(let id) = navigator.destination { sources.first { $0.id == id } } else { nil }
         NavigationSplitView {
             SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+                .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320)
         } detail: {
             Group {
                 if let shown { SourceDetailView(model: model, source: shown, now: now).id(shown.id) }
@@ -51,7 +51,8 @@ private struct SidebarView: View {
         List(selection: Binding(get: { navigator.destination }, set: { if let next = $0 { navigator.destination = next } }) as Binding<AppNavigator.Destination?>) {
             Label(t("Overview"), systemImage: "square.grid.2x2").listItemTint(.monochrome).tag(AppNavigator.Destination.overview)
             if !groups.isEmpty {
-                Section(t("Sources")) {
+                Section {
+                    headings
                     ForEach(SourceRow.rows(groups), id: \.self) { row in
                         switch row {
                         case .heading(let id): heading(groups.first { $0.id == id })
@@ -73,6 +74,19 @@ private struct SidebarView: View {
                     .help(t("Settings")).accessibilityLabel(t("Settings"))
             }.buttonStyle(.plain).font(.system(size: 12)).padding(.horizontal, 18).padding(.vertical, 12)
         }
+    }
+    /// A row rather than the section's header, whose margins differ from those of the rows below.
+    private var headings: some View {
+        HStack(spacing: SidebarFigures.spacing) {
+            Text(t("Sources")).font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            // Balances have no windows, so a list of only balances needs no column headings.
+            if groups.contains(where: { $0.sources.contains { $0.rowColumns != nil } }) {
+                ForEach(["5H", "WEEKLY"], id: \.self) { key in
+                    Text(t(key)).font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.7)
+                        .frame(width: SidebarFigures.width, alignment: .trailing).accessibilityHidden(true)
+                }
+            }
+        }.lineLimit(1).foregroundStyle(.secondary).selectionDisabled().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
     private func move(_ offsets: IndexSet, to destination: Int) {
         model.reorderConnections(SourceRow.order(groups, moving: offsets, to: destination))
@@ -97,7 +111,7 @@ private struct SidebarView: View {
             SourceLeading(source: source, grouped: group.sources.count > 1)
             SourceTitle(source: source, grouped: group.sources.count > 1)
             Spacer(minLength: 4)
-            SidebarFigure(source: source, paused: !model.enabled(source.id), text: t)
+            SidebarFigures(source: source, paused: !model.enabled(source.id), text: t)
         }
         .accessibilityElement(children: .combine)
         .contextMenu {
@@ -110,8 +124,9 @@ private struct SidebarView: View {
     }
 }
 
-/// The lowest remaining percentage or the balance; a symbol while there is nothing to read.
-private struct SidebarFigure: View {
+/// What is left of the 5-hour and the weekly window, or the balance; a symbol while there is nothing to read.
+private struct SidebarFigures: View {
+    static let width: CGFloat = 36, spacing: CGFloat = 4
     let source: SourcePresentation
     let paused: Bool
     let text: WindowText
@@ -123,10 +138,22 @@ private struct SidebarFigure: View {
         if paused { symbol("pause.circle", "Paused", nil) }
         else if case .signInRequired = source.status { symbol("person.crop.circle.badge.exclamationmark", "Sign In Required", QuotaTone.caution.color(scheme)) }
         else {
-            let lowest = source.windows.min { $0.remaining < $1.remaining }
-            Text(lowest.map { QuotaFormat.percentage($0.remaining) } ?? source.headline ?? "—").font(.system(size: 12, design: .serif)).monospacedDigit()
-                .foregroundStyle(ink(lowest?.tone.color(scheme))).opacity(source.isStale ? 0.6 : 1)
+            Group {
+                if let columns = source.rowColumns {
+                    HStack(spacing: Self.spacing) { figure(columns.fiveHour); figure(columns.weekly) }
+                } else {
+                    Text(source.headline ?? "—").foregroundStyle(ink(source.primary?.tone.color(scheme)))
+                        .help(source.primary.map { text.window($0, of: source) } ?? text(source.headlineLabel))
+                }
+            }.font(.system(size: 12, design: .serif)).monospacedDigit().lineLimit(1).fixedSize().opacity(source.isStale ? 0.6 : 1)
         }
+    }
+    @ViewBuilder private func figure(_ window: QuotaWindowPresentation?) -> some View {
+        if let window {
+            Text(QuotaFormat.percentage(window.remaining)).foregroundStyle(ink(window.tone.color(scheme)))
+                .frame(width: Self.width, alignment: .trailing)
+                .help(text.window(window, of: source)).accessibilityLabel(text.window(window, of: source) + " " + QuotaFormat.percentage(window.remaining))
+        } else { Color.clear.frame(width: Self.width, height: 1) }
     }
     private func symbol(_ name: String, _ label: String, _ color: Color?) -> some View {
         Image(systemName: name).foregroundStyle(ink(color)).help(text(label)).accessibilityLabel(text(label))

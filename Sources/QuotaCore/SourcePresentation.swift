@@ -82,6 +82,12 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         guard let primary else { return [] }
         return [primary] + pool.filter { $0.id != primary.id }.prefix(1)
     }
+    /// `rowWindows` under fixed "5-hour" and "weekly" headings. Nil when neither fits, such as a monthly quota,
+    /// which must not stand under a heading that names another period.
+    public var rowColumns: (fiveHour: QuotaWindowPresentation?, weekly: QuotaWindowPresentation?)? {
+        let fiveHour = rowWindows.first { $0.span == .fiveHour }, weekly = rowWindows.first { $0.span == .weekly }
+        return fiveHour == nil && weekly == nil ? nil : (fiveHour, weekly)
+    }
     /// Model family of the headline pool, such as "Gemini".
     public var rowFamily: String? {
         guard let matrix else { return nil }

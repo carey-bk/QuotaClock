@@ -53,6 +53,20 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertEqual(value.rowFamily, "Claude/GPT")
         XCTAssertEqual(value.rowWindows.map(\.id), ["c", "d"])
     }
+    func testFixedColumnsNeverHoldAnotherPeriod() {
+        func columns(_ limits: [LimitWindow]) -> [String?]? {
+            SourcePresentation(provider("codex", limits), now: now).rowColumns.map { [$0.fiveHour?.id, $0.weekly?.id] }
+        }
+        let short = limit("s", "5-hour", 1, left: 9_000, window: 18_000), week = limit("w", "Weekly", 57, left: 400_000, window: 604_800, primary: true)
+        let month = limit("m", "Monthly", 40, left: 900_000, window: 2_592_000, primary: true)
+        // Both figures show, whichever is lower or comes first.
+        XCTAssertEqual(columns([week, short]), ["s", "w"])
+        XCTAssertEqual(columns([week]), [nil, "w"])
+        XCTAssertEqual(columns([short]), ["s", nil])
+        XCTAssertEqual(columns([month, limit("w", "Weekly", 57, left: 400_000, window: 604_800)]), [nil, "w"])
+        XCTAssertNil(columns([month]))
+        XCTAssertNil(columns([]))
+    }
     func testClaudeLeadsWithSessionWindow() {
         let value = SourcePresentation(provider("claude-code", [limit("seven_day", "Weekly", 41, left: 1000, window: 604_800, primary: true),
             limit("five_hour", "Session", 63, left: 1000, window: 18_000)]), now: now)
