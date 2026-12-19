@@ -12,6 +12,14 @@ public struct SourceNotice: Identifiable, Equatable, Sendable {
     public let source: SourcePresentation
     public let kind: Kind
     public var id: String { source.id }
+    /// Highest-urgency notices (sign-in broken or at least one window completely exhausted).
+    public var isUrgent: Bool {
+        switch kind {
+        case .signIn: true
+        case .low(let windows): windows.contains { $0.remaining < 0.5 }
+        case .runsOutEarly: false
+        }
+    }
 
     /// Share of a window that must remain after the projected end before it is worth a line.
     public static let earlyShare = 0.1
@@ -105,5 +113,197 @@ public enum SourceRow: Hashable, Sendable {
         func anchor(_ group: SourceGroup) -> Int { position(group.sources.count > 1 ? .heading(group.id) : .source(group.sources[0].id)) }
         return groups.filter { !$0.sources.isEmpty }.sorted { anchor($0) < anchor($1) }
             .flatMap { group in group.sources.map(\.id).sorted { position(.source($0)) < position(.source($1)) } }
+    }
+}
+
+/// Pure view-model projection for the redesigned Overview dashboard.
+/// Aggregates KPIs, separates heterogeneous source types, recommends the healthiest spare Codex account,
+/// and builds a chronological 7-day upcoming reset schedule.
+public struct OverviewDashboard: Equatable, Sendable {
+    public enum Filter: String, CaseIterable, Equatable, Sendable {
+        case all, attention, codex
+    }
+    public struct UpcomingReset: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let source: SourcePresentation
+        public let windowName: String?
+        public let kind: ResetMarker.Kind
+        public let date: Date
+        public let creditCount: Int?
+    }
+    public struct BalanceEntry: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let headline: String
+    }
+    public struct Summary: Equatable, Sendable {
+        public let totalActive: Int
+        public let healthyCount: Int
+        public let attentionCount: Int
+        public let criticalCount: Int
+        public let cautionCount: Int
+        public let nextReset: UpcomingReset?
+        public let activeCodex: SourcePresentation?
+        public let recommendedCodex: SourcePresentation?
+        public let totalTokens7d: Int64
+        public let balances: [BalanceEntry]
+        public let lastUpdated: Date?
+    }
+    public struct SectionedSources: Equatable, Sendable {
+        public let subscriptionSources: [SourcePresentation]
+        public let codexPool: [SourcePresentation]
+        public let balanceSources: [SourcePresentation]
+        public var isEmpty: Bool { subscriptionSources.isEmpty && codexPool.isEmpty && balanceSources.isEmpty }
+    }
+
+    public let notices: [SourceNotice]
+    public let urgentNotices: [SourceNotice]
+    public let secondaryNotices: [SourceNotice]
+    public let summary: Summary
+    public let upcomingResets: [UpcomingReset]
+    public let tokens: [ServiceTokens]
+    public let allSources: [SourcePresentation]
+    public let hasCodexPool: Bool
+
+    private let noticeIDs: Set<String>
+
+    public init(sources: [SourcePresentation], quotas: [String: ProviderQuota], enabled: Set<String>,
+                switchableCodexIDs: Set<String> = [], now: Date, calendar: Calendar = .current) {
+        self.allSources = sources
+        let active = sources.filter { enabled.contains($0.id) }
+        let notices = SourceNotice.all(active)
+        self.notices = notices
+        self.urgentNotices = notices.filter(\.isUrgent)
+        self.secondaryNotices = notices.filter { !$0.isUrgent }
+        self.noticeIDs = Set(notices.map(\.id))
+
+        let activeProviders = active.compactMap { quotas[$0.id] }
+        let tokens = ServiceTokens.lastDays(7, activeProviders, now: now, calendar: calendar)
+        self.tokens = tokens
+
+        let codexSources = sources.filter { $0.familyID == "codex" }
+        self.hasCodexPool = codexSources.count >= 2
+
+        let activeCodex = codexSources.first { $0.isCurrentLogin == true } ?? codexSources.first
+        let recommendedCodex = Self.pickRecommendedCodex(in: codexSources, enabled: enabled, switchable: switchableCodexIDs)
+
+        let weekEnd = now.addingTimeInterval(7 * 86_400)
+        var resets: [UpcomingReset] = []
+        for source in active {
+            let provider = quotas[source.id]
+            let sortedWindows = source.windows.sorted { ($0.duration ?? .infinity) > ($1.duration ?? .infinity) }
+            var addedDates: [Date] = []
+            for window in sortedWindows {
+                guard let reset = window.resetAt, reset > now, reset <= weekEnd else { continue }
+                if addedDates.contains(where: { abs($0.timeIntervalSince(reset)) < 3_600 }) { continue }
+                addedDates.append(reset)
+                let kind: ResetMarker.Kind = window.span == .fiveHour ? .short : .long
+                resets.append(UpcomingReset(
+                    id: "\(source.id)|\(window.id)",
+                    source: source,
+                    windowName: window.name,
+                    kind: kind,
+                    date: reset,
+                    creditCount: nil
+                ))
+            }
+            if let provider, let count = provider.bankResetCount, count > 0,
+               let expires = provider.bankResetExpiresAt, expires > now, expires <= weekEnd {
+                resets.append(UpcomingReset(
+                    id: "\(source.id)|credit",
+                    source: source,
+                    windowName: nil,
+                    kind: .credit,
+                    date: expires,
+                    creditCount: count
+                ))
+            }
+        }
+        resets.sort { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+        self.upcomingResets = resets
+
+        var criticalCount = 0
+        var cautionCount = 0
+        var healthyCount = 0
+        for source in active {
+            if case .signInRequired = source.status {
+                criticalCount += 1
+            } else if source.tone == .critical {
+                criticalCount += 1
+            } else if source.tone == .caution || noticeIDs.contains(source.id) {
+                cautionCount += 1
+            } else {
+                healthyCount += 1
+            }
+        }
+        let balances: [BalanceEntry] = active.compactMap { source in
+            guard source.windows.isEmpty, let headline = source.headline else { return nil }
+            let name = [source.title, source.nickname].compactMap { $0 }.joined(separator: " ")
+            return BalanceEntry(id: source.id, title: name, headline: headline)
+        }
+        let lastUpdated = active.compactMap(\.updatedAt).max()
+        self.summary = Summary(
+            totalActive: active.count,
+            healthyCount: healthyCount,
+            attentionCount: notices.count,
+            criticalCount: criticalCount,
+            cautionCount: cautionCount,
+            nextReset: resets.first { $0.kind != .credit } ?? resets.first,
+            activeCodex: activeCodex,
+            recommendedCodex: recommendedCodex,
+            totalTokens7d: tokens.reduce(0) { $0 + $1.total },
+            balances: balances,
+            lastUpdated: lastUpdated
+        )
+    }
+
+    public func sections(for filter: Filter) -> SectionedSources {
+        let scoped: [SourcePresentation]
+        switch filter {
+        case .all:
+            scoped = allSources
+        case .attention:
+            scoped = allSources.filter { noticeIDs.contains($0.id) }
+        case .codex:
+            scoped = allSources.filter { $0.familyID == "codex" }
+        }
+        let codexInScope = scoped.filter { $0.familyID == "codex" }
+        let usePool = hasCodexPool && !codexInScope.isEmpty
+        var subscriptions: [SourcePresentation] = []
+        var balances: [SourcePresentation] = []
+        for source in scoped {
+            if usePool && source.familyID == "codex" { continue }
+            if source.windows.isEmpty {
+                balances.append(source)
+            } else {
+                subscriptions.append(source)
+            }
+        }
+        // Keep current login first in the Codex pool so the active account anchors the comparison table.
+        let orderedPool = usePool ? codexInScope.sorted { a, b in
+            if (a.isCurrentLogin == true) != (b.isCurrentLogin == true) { return a.isCurrentLogin == true }
+            return false
+        } : []
+        return SectionedSources(subscriptionSources: subscriptions, codexPool: orderedPool, balanceSources: balances)
+    }
+
+    private static func pickRecommendedCodex(in sources: [SourcePresentation], enabled: Set<String>, switchable: Set<String>) -> SourcePresentation? {
+        guard sources.count >= 2 else { return nil }
+        let candidates = sources.filter { source in
+            guard enabled.contains(source.id), source.isCurrentLogin != true else { return false }
+            if case .signInRequired = source.status { return false }
+            if !switchable.isEmpty && !switchable.contains(source.id) { return false }
+            guard !source.windows.isEmpty else { return false }
+            // Never recommend an account where any active window is already exhausted.
+            return !source.windows.contains { $0.remaining < 0.5 }
+        }
+        return candidates.max { a, b in
+            let minA = a.windows.map(\.remaining).min() ?? 0
+            let minB = b.windows.map(\.remaining).min() ?? 0
+            if abs(minA - minB) > 0.5 { return minA < minB }
+            let weekA = a.windows.first { $0.span == .weekly }?.remaining ?? minA
+            let weekB = b.windows.first { $0.span == .weekly }?.remaining ?? minB
+            return weekA < weekB
+        }
     }
 }

@@ -88,4 +88,47 @@ final class AntigravityProviderTests: XCTestCase {
             XCTAssertEqual($0 as? ProviderFetchError, .unavailable)
         }
     }
+
+    func testParsesAntigravityLocalTokenCostAndFeedsSevenDayHistory() async throws {
+        struct CostTransport: ProviderEngineTransport {
+            let usageData: Data
+            let costData: Data?
+            let failCost: Bool
+            func usage(provider: String) async throws -> Data { usageData }
+            func cost(provider: String, days: Int) async throws -> Data? {
+                if failCost { throw ProviderFetchError.unavailable }
+                return costData
+            }
+        }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 10)))
+        let costJSON = Data("""
+        [{"provider":"antigravity","totals":{"totalTokens":31809772},"daily":[
+          {"date":"2026-12-10","totalTokens":2500000},
+          {"date":"2026-12-12","totalTokens":3700000},
+          {"date":"2026-12-16","totalTokens":5300000},
+          {"date":"2026-12-18","totalTokens":4600000},
+          {"date":"2026-12-19","totalTokens":999999}
+        ]}]
+        """.utf8)
+        let usage = try XCTUnwrap(AntigravityProvider.parseCost(costJSON, at: now, calendar: utc))
+        XCTAssertEqual(usage.totalTokens, 31_809_772)
+        XCTAssertEqual(usage.peakDailyTokens, 5_300_000)
+        XCTAssertEqual(usage.lastDailyTokens, 4_600_000)
+        XCTAssertEqual(usage.dailyHistory?.count, 7)
+        XCTAssertEqual(usage.dailyHistory?.map(\.tokens), [3_700_000, 0, 0, 0, 5_300_000, 0, 4_600_000])
+
+        let withCost = try await AntigravityProvider(transport: CostTransport(usageData: payload, costData: costJSON, failCost: false)).fetchProduct(at: now)
+        XCTAssertEqual(withCost.usage?.totalTokens, 31_809_772)
+
+        // Cost failure must never break quota retrieval.
+        let withoutCost = try await AntigravityProvider(transport: CostTransport(usageData: payload, costData: nil, failCost: true)).fetchProduct(at: now)
+        XCTAssertEqual(withoutCost.meters.count, 3)
+        XCTAssertNil(withoutCost.usage)
+
+        // Wrong provider fails closed.
+        let wrongProvider = Data(#"[{"provider":"claude","totals":{"totalTokens":10},"daily":[]}]"#.utf8)
+        XCTAssertThrowsError(try AntigravityProvider.parseCost(wrongProvider, at: now, calendar: utc))
+    }
 }

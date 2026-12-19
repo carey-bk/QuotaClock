@@ -3,6 +3,10 @@ import Darwin
 
 public protocol ProviderEngineTransport: Sendable {
     func usage(provider: String) async throws -> Data
+    func cost(provider: String, days: Int) async throws -> Data?
+}
+public extension ProviderEngineTransport {
+    func cost(provider: String, days: Int) async throws -> Data? { nil }
 }
 
 public struct ProviderEngineAdapter: ProductAdapter {
@@ -164,6 +168,30 @@ public struct BundledProviderEngine: ProviderEngineTransport {
             return result
         } catch { await ProviderEngineGate.shared.release(); throw error }
     }
+    public func cost(provider: String, days: Int = 14) async throws -> Data? {
+        guard ProviderEngineCatalog.all.contains(where: { $0.id == provider }) else { throw ProviderFetchError.invalidResponse }
+        try await ProviderEngineGate.shared.acquire()
+        do {
+            let cancellation = ProcessCancellation()
+            let boundedDays = max(1, min(365, days))
+            let args = ["cost", "--provider", provider, "--format", "json", "--days", String(boundedDays)]
+            let result = try await withTaskCancellationHandler(operation: {
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .utility).async {
+                        do {
+                            let data = try ProviderEngineConfiguration.withRuntimeConfig(provider) { config in
+                                try Self.run(arguments: args, config: config, cancellation: cancellation,
+                                             timeout: 15, extraEnvironment: ["CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1"])
+                            }
+                            continuation.resume(returning: data)
+                        } catch { continuation.resume(throwing: error) }
+                    }
+                }
+            }, onCancel: { cancellation.cancel() })
+            await ProviderEngineGate.shared.release()
+            return result
+        } catch { await ProviderEngineGate.shared.release(); throw error }
+    }
     /// `usage` has no `--timeout` option (only `guard` does); passing it made every engine
     /// provider fail argument parsing. The watchdog in `run` bounds the process instead.
     static func arguments(provider: String) -> [String] {
@@ -171,6 +199,12 @@ public struct BundledProviderEngine: ProviderEngineTransport {
     }
     static func run(provider: String, config: URL, cancellation: ProcessCancellation,
                     executableURL: URL? = nil, timeout: TimeInterval = 25) throws -> Data {
+        try run(arguments: arguments(provider: provider), config: config, cancellation: cancellation,
+                executableURL: executableURL, timeout: timeout)
+    }
+    static func run(arguments: [String], config: URL, cancellation: ProcessCancellation,
+                    executableURL: URL? = nil, timeout: TimeInterval = 25,
+                    extraEnvironment: [String: String] = [:]) throws -> Data {
         guard let executable = executableURL ?? Bundle.main.url(forAuxiliaryExecutable: "QuotaClockProviderEngine"),
               FileManager.default.isExecutableFile(atPath: executable.path) else { throw ProviderFetchError.unavailable }
         let output = Pipe()
@@ -179,9 +213,11 @@ public struct BundledProviderEngine: ProviderEngineTransport {
         guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1 else { throw ProviderFetchError.unavailable }
         defer { try? handle.close() }
         let process = Process(); process.executableURL = executable
-        process.arguments = arguments(provider: provider)
-        process.environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+        process.arguments = arguments
+        var environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "NO_COLOR": "1", "CODEXBAR_CONFIG": config.path]
+        for (key, value) in extraEnvironment { environment[key] = value }
+        process.environment = environment
         process.standardOutput = output; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice
         try process.run()
         try? output.fileHandleForWriting.close()

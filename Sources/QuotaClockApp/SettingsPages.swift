@@ -2,28 +2,74 @@ import ServiceManagement
 import SwiftUI
 import QuotaCore
 
-/// The settings window. Everything that belongs to one source lives with that source in the main window.
+/// Embedded settings sub-page inside the unified main window.
+/// Everything that belongs to one source lives with that source in the sidebar.
 struct SettingsView: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject var navigator = AppNavigator.shared
+    @ObservedObject private var updater = AppUpdater.shared
     private var t: WindowText { WindowText(language: model.preferences.language) }
+    private static let tabs: [(page: SettingsPage, title: String, symbol: String)] = [
+        (.general, "General", "gearshape"),
+        (.menuBar, "Menu Bar", "menubar.rectangle"),
+        (.alerts, "Alerts", "bell"),
+        (.surfaces, "Widgets and Screen Saver", "display"),
+        (.about, "About", "info.circle")
+    ]
     var body: some View {
-        TabView(selection: $navigator.settingsPage) {
-            page(.general, "General", "gearshape", height: 470) { GeneralSettings(model: model) }
-            page(.menuBar, "Menu Bar", "menubar.rectangle", height: 720) { MenuBarSettings(model: model) }
-            page(.alerts, "Alerts", "bell", height: 700) { AlertSettings(model: model) }
-            page(.surfaces, "Widgets and Screen Saver", "display", height: 720) { SurfaceSettings(model: model) }
-            page(.about, "About", "info.circle", height: 460) { AboutSettings(model: model) }
-        }.frame(width: 620)
-    }
-    private func page<Content: View>(_ page: SettingsPage, _ title: String, _ symbol: String, height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
-        Form {
-            if let error = model.error {
-                Section { HStack(alignment: .firstTextBaseline) { Label(t(error), systemImage: "exclamationmark.triangle").textSelection(.enabled); Spacer(); Button(t("Done")) { model.error = nil } } }
+        VStack(spacing: 0) {
+            tabBar
+            Divider().opacity(0.6)
+            Form {
+                if let error = model.error {
+                    Section {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label(t(error), systemImage: "exclamationmark.triangle").textSelection(.enabled)
+                            Spacer()
+                            Button(t("Done")) { model.error = nil }
+                        }
+                    }
+                }
+                switch navigator.settingsPage {
+                case .general: GeneralSettings(model: model)
+                case .menuBar: MenuBarSettings(model: model)
+                case .alerts: AlertSettings(model: model)
+                case .surfaces: SurfaceSettings(model: model)
+                case .about: AboutSettings(model: model)
+                }
             }
-            content()
-        }.formStyle(.grouped).frame(height: height)
-            .tabItem { Label(t(title), systemImage: symbol) }.tag(page)
+            .formStyle(.grouped)
+            .id(navigator.settingsPage)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Self.tabs, id: \.page) { item in
+                    let selected = navigator.settingsPage == item.page
+                    Button { navigator.settingsPage = item.page } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: item.symbol).font(.system(size: 12, weight: .medium))
+                            Text(t(item.title)).font(.system(size: 12, weight: selected ? .semibold : .regular))
+                            if item.page == .about, updater.hasAvailableUpdate {
+                                Circle().fill(Color.red).frame(width: 6, height: 6)
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .background(selected ? QuotaClockColors.accentSelectedBackground : Color.primary.opacity(0.04),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(selected ? QuotaClockColors.accentBorder : Color.clear, lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 10)
+        }
     }
 }
 

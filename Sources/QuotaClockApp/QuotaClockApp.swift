@@ -274,7 +274,8 @@ import Network
                     try initializeDisplayOrdering()
                     show(try await coordinator.configure(platform))
                     status = safeExisting == nil ? "Real providers ready; Phase 0 mock data removed." : "Last-known snapshot loaded."
-                    await refreshAll(manual: true)
+                    // Respect per-service cooldowns (e.g. Claude 5-min limit) on restart when a valid snapshot already exists.
+                    await refreshAll(manual: safeExisting == nil)
                 } catch { self.error = "Snapshot publication failed: \(error.localizedDescription)" }
             }
         } catch { self.error = "Storage unavailable: \(error.localizedDescription)" }
@@ -426,10 +427,9 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
     @StateObject private var model = SnapshotController()
     var body: some Scene {
         Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model) }
-            .defaultSize(width: 980, height: 700)
+            .defaultSize(width: 1020, height: 720)
             .windowResizability(.contentMinSize)
             .commands { AppCommands(model: model) }
-        Settings { SettingsView(model: model) }
     }
 }
 

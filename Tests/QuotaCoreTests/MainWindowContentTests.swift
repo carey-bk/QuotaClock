@@ -158,4 +158,75 @@ final class MainWindowContentTests: XCTestCase {
         XCTAssertEqual(interval?.seconds, 300); XCTAssertEqual(interval?.limitedByService, true)
         XCTAssertNil(unknown)
     }
+
+    // MARK: OverviewDashboard
+
+    func testDashboardAggregatesKPIsSectionsCodexRecommendationAndUpcomingResets() {
+        var claude = provider("claude-code", family: "claude-code", [
+            window("5h", 0, left: 3_600, length: 18_000),
+            window("w", 57, left: 100_000, length: 604_800)
+        ])
+        claude.displayName = "Claude"
+
+        var codexCurrent = provider("codex.account.1", family: "codex", [
+            window("5h", 77, left: 10_800, length: 18_000),
+            window("w", 43, left: 380_000, length: 604_800)
+        ])
+        codexCurrent.account = AccountPresentation(id: UUID(), signature: "Alpha", isCurrent: true)
+
+        var codexBest = provider("codex.account.2", family: "codex", [
+            window("5h", 22, left: 6_300, length: 18_000),
+            window("w", 88, left: 550_000, length: 604_800)
+        ])
+        codexBest.account = AccountPresentation(id: UUID(), signature: "Beta", isCurrent: false)
+
+        var codexExhausted = provider("codex.account.3", family: "codex", [
+            window("5h", 100, left: 18_000, length: 18_000),
+            window("w", 0, left: 300_000, length: 604_800)
+        ])
+        codexExhausted.account = AccountPresentation(id: UUID(), signature: "Gamma", isCurrent: false)
+        codexExhausted.bankResetCount = 2
+        codexExhausted.bankResetExpiresAt = now.addingTimeInterval(200_000)
+
+        var deepseek = ProviderQuota(
+            id: "deepseek", displayName: "DeepSeek", planName: nil, limits: [], lastUpdated: now,
+            balances: [BalanceAmount(currency: "CNY", total: Decimal(string: "8.80")!)], balanceAvailable: true
+        )
+        deepseek.health = ProviderHealth(state: .healthy, lastSuccess: now)
+
+        let allProviders = [claude, codexCurrent, codexBest, codexExhausted, deepseek]
+        let presentations = allProviders.map { SourcePresentation($0, now: now) }
+        let quotaMap = Dictionary(uniqueKeysWithValues: allProviders.map { ($0.id, $0) })
+        let enabled = Set(allProviders.map(\.id))
+
+        let dashboard = OverviewDashboard(
+            sources: presentations,
+            quotas: quotaMap,
+            enabled: enabled,
+            switchableCodexIDs: ["codex.account.2", "codex.account.3"],
+            now: now
+        )
+
+        XCTAssertTrue(dashboard.hasCodexPool)
+        XCTAssertEqual(dashboard.urgentNotices.map(\.id), ["claude-code", "codex.account.3"])
+        XCTAssertEqual(dashboard.summary.totalActive, 5)
+        XCTAssertEqual(dashboard.summary.criticalCount, 2)
+        XCTAssertEqual(dashboard.summary.nextReset?.source.id, "claude-code")
+        XCTAssertEqual(dashboard.summary.activeCodex?.id, "codex.account.1")
+        XCTAssertEqual(dashboard.summary.recommendedCodex?.id, "codex.account.2")
+        XCTAssertEqual(dashboard.summary.balances.map(\.id), ["deepseek"])
+
+        let allSections = dashboard.sections(for: .all)
+        XCTAssertEqual(allSections.subscriptionSources.map(\.id), ["claude-code"])
+        XCTAssertEqual(allSections.codexPool.map(\.id), ["codex.account.1", "codex.account.2", "codex.account.3"])
+        XCTAssertEqual(allSections.balanceSources.map(\.id), ["deepseek"])
+
+        let codexOnly = dashboard.sections(for: .codex)
+        XCTAssertTrue(codexOnly.subscriptionSources.isEmpty)
+        XCTAssertTrue(codexOnly.balanceSources.isEmpty)
+        XCTAssertEqual(codexOnly.codexPool.count, 3)
+
+        XCTAssertEqual(dashboard.upcomingResets, dashboard.upcomingResets.sorted { $0.date <= $1.date })
+        XCTAssertTrue(dashboard.upcomingResets.contains { $0.kind == .credit && $0.creditCount == 2 })
+    }
 }

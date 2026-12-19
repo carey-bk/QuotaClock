@@ -33,7 +33,16 @@ for pair in app saver; do
 done
 # Backups are recoverable bundles, but Spotlight may discover them as runnable
 # apps and make the launch target ambiguous. Keep them on disk, unregister them.
-for old_app in "$PWD"/build.noindex/install-backups/*/QuotaClock.app(N); do
+# Retain only the 3 most recent backups; unregister older bundles before removing.
+backup_root="$PWD/build.noindex/install-backups"
+old_backups=("$backup_root"/*(N/On))
+if (( ${#old_backups[@]} > 3 )); then
+  for stale in "${old_backups[@]:3}"; do
+    [[ -d "$stale/QuotaClock.app" ]] && /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$stale/QuotaClock.app" 2>/dev/null || true
+    rm -rf "$stale"
+  done
+fi
+for old_app in "$backup_root"/*/QuotaClock.app(N); do
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$old_app" 2>/dev/null || true
 done
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R "$HOME/Applications/QuotaClock.app"

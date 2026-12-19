@@ -4,39 +4,55 @@ import QuotaCore
 
 enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surfaces, about }
 
-/// The one way to open a window. The panel, the menus, notifications and the account flow all come through
-/// here, so a window also comes to the front when there is no Dock icon or when it was closed long ago.
+/// The one way to open the main window and switch between overview, sources, and settings.
+/// The panel, menus, notifications and account flow all come through here, so the window
+/// also comes to the front when there is no Dock icon or when it was closed long ago.
 @MainActor final class AppNavigator: ObservableObject {
-    enum Destination: Hashable { case overview, source(String) }
+    enum Destination: Hashable {
+        case overview
+        case source(String)
+        case settings(SettingsPage)
+        var isSettings: Bool {
+            if case .settings = self { return true }
+            return false
+        }
+    }
     static let shared = AppNavigator()
     static let mainWindow = "main"
     @Published var destination = Destination.overview
-    @Published var settingsPage = SettingsPage.general
+    @Published var settingsPage = SettingsPage.general {
+        didSet {
+            if case .settings = destination, destination != .settings(settingsPage) {
+                destination = .settings(settingsPage)
+            }
+        }
+    }
     /// The dialog for adding a service, shown on the main window.
     @Published var addingService = false
     /// Off in automated checks, which must not take the keyboard from whoever is using the Mac.
     var comesForward = true
     private var openWindow: OpenWindowAction?
-    private var openSettings: OpenSettingsAction?
 
     /// Called by the menu commands, which exist from launch on, before any window does.
-    func connect(openWindow: OpenWindowAction, openSettings: OpenSettingsAction) {
-        self.openWindow = openWindow; self.openSettings = openSettings
+    func connect(openWindow: OpenWindowAction) {
+        self.openWindow = openWindow
     }
     func showMain(_ destination: Destination? = nil) {
-        if let destination { self.destination = destination }
+        if let destination {
+            if case .settings(let page) = destination { settingsPage = page }
+            self.destination = destination
+        }
         if comesForward { NSApp.activate(ignoringOtherApps: true) }
         openWindow?(id: Self.mainWindow)
         bringForward { $0.identifier?.rawValue.hasPrefix(Self.mainWindow) == true }
     }
     func showSettings(_ page: SettingsPage? = nil) {
-        if let page { settingsPage = page }
-        if comesForward { NSApp.activate(ignoringOtherApps: true) }
-        openSettings?()
-        bringForward { $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }
+        let target = page ?? settingsPage
+        settingsPage = target
+        showMain(.settings(target))
     }
     func addService() {
-        showMain()
+        showMain(.overview)
         addingService = true
     }
     /// SwiftUI shows a window without always ordering it above other apps' windows.
@@ -52,11 +68,13 @@ enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surface
 struct AppCommands: Commands {
     @ObservedObject var model: SnapshotController
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some Commands {
-        let _ = AppNavigator.shared.connect(openWindow: openWindow, openSettings: openSettings)
+        let _ = AppNavigator.shared.connect(openWindow: openWindow)
         AppUpdateCommands(language: model.preferences.language)
+        CommandGroup(replacing: .appSettings) {
+            Button(t("Settings…")) { AppNavigator.shared.showSettings() }.keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(replacing: .newItem) {
             Button(t("Add Service") + "…") { AppNavigator.shared.addService() }.keyboardShortcut("n")
                 .disabled(model.switchingAccountID != nil)

@@ -1,7 +1,7 @@
 import SwiftUI
 import QuotaCore
 
-/// The overview and every connected source. Preferences live in the settings window.
+/// The overview, every connected source, and embedded settings in one unified window.
 struct MainWindowView: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject private var navigator = AppNavigator.shared
@@ -10,18 +10,28 @@ struct MainWindowView: View {
     var body: some View {
         let now = Date(), sources = model.sources(now: now)
         let shown: SourcePresentation? = if case .source(let id) = navigator.destination { sources.first { $0.id == id } } else { nil }
+        let inSettings = navigator.destination.isSettings
         NavigationSplitView {
             SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
                 .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320)
         } detail: {
             Group {
-                if let shown { SourceDetailView(model: model, source: shown, now: now).id(shown.id) }
-                else { OverviewView(model: model, sources: sources, now: now) }
+                if inSettings {
+                    SettingsView(model: model)
+                } else if let shown {
+                    SourceDetailView(model: model, source: shown, now: now).id(shown.id)
+                } else {
+                    OverviewView(model: model, sources: sources, now: now)
+                }
             }
-            .navigationTitle(shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview"))
-            .toolbar { ToolbarItem(placement: .primaryAction) { refresh(shown) } }
+            .navigationTitle(inSettings ? t("Settings") : (shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview")))
+            .toolbar {
+                if !inSettings {
+                    ToolbarItem(placement: .primaryAction) { refresh(shown) }
+                }
+            }
         }
-        .frame(minWidth: 820, minHeight: 560)
+        .frame(minWidth: 840, minHeight: 580)
         // Countdowns move on even while no new figures arrive.
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in tick += 1 }
         .sheet(isPresented: $navigator.addingService) { AddServiceView(model: model) }
@@ -43,12 +53,19 @@ struct MainWindowView: View {
 private struct SidebarView: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject var navigator: AppNavigator
+    @ObservedObject private var updater = AppUpdater.shared
     let groups: [SourceGroup]
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var busy: Bool { model.signingIn || model.switchingAccountID != nil }
+    private var listSelection: Binding<AppNavigator.Destination?> {
+        Binding(
+            get: { navigator.destination.isSettings ? nil : navigator.destination },
+            set: { if let next = $0 { navigator.destination = next } }
+        )
+    }
     var body: some View {
         // Clicking the empty part of the list must not leave the window without a page.
-        List(selection: Binding(get: { navigator.destination }, set: { if let next = $0 { navigator.destination = next } }) as Binding<AppNavigator.Destination?>) {
+        List(selection: listSelection) {
             Label(t("Overview"), systemImage: "square.grid.2x2").listItemTint(.monochrome).tag(AppNavigator.Destination.overview)
             if !groups.isEmpty {
                 Section {
@@ -66,13 +83,42 @@ private struct SidebarView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button { navigator.addService() } label: { Label(t("Add Service"), systemImage: "plus").contentShape(Rectangle()) }
+            VStack(spacing: 0) {
+                Divider().opacity(0.6)
+                HStack(spacing: 6) {
+                    Button { navigator.addService() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                            Text(t("Add Service"))
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .contentShape(Rectangle())
+                    }
                     .disabled(model.switchingAccountID != nil)
-                Spacer()
-                Button { navigator.showSettings() } label: { Image(systemName: "gearshape").foregroundStyle(.secondary).padding(4).contentShape(Rectangle()) }
+                    Spacer(minLength: 4)
+                    Button { navigator.showSettings(updater.hasAvailableUpdate ? .about : nil) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "gearshape")
+                            Text(t("Settings"))
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .foregroundStyle(navigator.destination.isSettings ? QuotaClockColors.accent : .secondary)
+                        .background(navigator.destination.isSettings ? QuotaClockColors.accentSelectedBackground : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(alignment: .topTrailing) {
+                            if updater.hasAvailableUpdate {
+                                Circle().fill(Color.red).frame(width: 6, height: 6).offset(x: 2, y: -2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
                     .help(t("Settings")).accessibilityLabel(t("Settings"))
-            }.buttonStyle(.plain).font(.system(size: 12)).padding(.horizontal, 18).padding(.vertical, 12)
+                }
+                .buttonStyle(.plain).font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 10)
+            }
         }
     }
     /// A row rather than the section's header, whose margins differ from those of the rows below.

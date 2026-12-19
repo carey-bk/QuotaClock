@@ -90,6 +90,15 @@ import SwiftUI
             let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             process.arguments = ["-x", "-o", "-l\(window.windowNumber)", file]
             try? process.run(); process.waitUntilExit()
+            if process.terminationStatus != 0, let root = window.contentView {
+                root.layoutSubtreeIfNeeded(); root.displayIfNeeded()
+                if let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+                    root.cacheDisplay(in: root.bounds, to: rep)
+                    if let data = rep.representation(using: .png, properties: [:]) {
+                        try? data.write(to: URL(fileURLWithPath: file))
+                    }
+                }
+            }
             print("\(file) \(Int(size.width))x\(Int(size.height))"); NSApp.terminate(nil)
         }
         NSApp.run()

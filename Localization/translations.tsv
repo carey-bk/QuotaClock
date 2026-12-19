@@ -706,3 +706,28 @@ Workspace, project or deployment ID|ワークスペース、プロジェクト�
 You have the latest version.|最新バージョンです。|최신 버전입니다.|Vous avez la dernière version.
 macOS is waiting for your approval.|macOS で許可が必要です。|macOS에서 승인이 필요합니다.|macOS attend votre accord.
 used up|使い切り|소진됨|épuisé
+Quota health|クォータ状況|할당량 상태|État des quotas
+Next reset|次のリセット|다음 초기화|Prochain reset
+Active Codex|使用中の Codex|현재 Codex|Codex actif
+7-day tokens|直近7日のトークン|최근 7일 토큰|Jetons (7 j)
+Balances|残高|잔액|Soldes
+All|すべて|전체|Tout
+Attention|要注意|주의 필요|À surveiller
+Subscriptions & quotas|サブスクリプションとクォータ|구독 및 할당량|Abonnements et quotas
+Codex accounts|Codex アカウント|Codex 계정|Comptes Codex
+Usage & balances|残高と従量課金|잔액 및 종량제|Soldes et facturation
+Upcoming resets|今後のリセット予定|초기화 예정|Prochains resets
+%d more alerts|他 %d 件の通知|알림 %d개 더보기|%d autres alertes
+Show less|折りたたむ|접기|Réduire
+Current|現在|현재|Actuel
+Confirm|確認|확인|Confirmer
+Best available: %@|おすすめの予備: %@|추천 계정: %@|Meilleur disponible : %@
+Updated %@|更新: %@|업데이트 %@|Mis à jour %@
+No upcoming resets in 7 days.|今後7日間のリセット予定はありません。|향후 7일간 초기화 예정이 없습니다.|Aucun reset prévu sous 7 jours.
+%d healthy|%d 件正常|%d개 정상|%d sains
+%d critical|%d 件緊急|%d개 긴급|%d critiques
+%d low|%d 件低下|%d개 부족|%d bas
+All clear|すべて正常|모두 정상|Tout va bien
+No reset scheduled|リセット予定なし|초기화 예정 없음|Aucun reset prévu
+No matching sources.|条件に一致するソースはありません。|일치하는 소스가 없습니다.|Aucune source correspondante.
+Show All|すべて表示|전체 보기|Tout afficher

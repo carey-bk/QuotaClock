@@ -250,6 +250,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
                 if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { self?.showWindow(.source(id)) }
                 model.switchCodexAccount(account)
             },
+            openMain: { [weak self] in self?.showWindow(.overview) },
             settings: { [weak self] in self?.showSettings() },
             quit: { NSApp.terminate(nil) })
     }

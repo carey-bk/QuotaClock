@@ -36,9 +36,18 @@ fi
 echo "$sign_out" | tail -1
 bumped=0
 trap - ERR
-backup="build.noindex/install-backups/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$backup"
+backup_root="build.noindex/install-backups"
+backup="$backup_root/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$backup"
 [[ -d "$app" ]] && ditto "$app" "$backup/QuotaClock.app"
 [[ -d "$saver" ]] && ditto "$saver" "$backup/QuotaClock.saver"
+# Retain only the 3 most recent timestamped backups; unregister older app bundles first.
+old_backups=("$backup_root"/*(N/On))
+if (( ${#old_backups[@]} > 3 )); then
+  for stale in "${old_backups[@]:3}"; do
+    [[ -d "$stale/QuotaClock.app" ]] && "$lsregister" -u "$PWD/$stale/QuotaClock.app" 2>/dev/null || true
+    rm -rf "$stale"
+  done
+fi
 osascript -e 'tell application id "com.quotaclock.app" to quit' 2>/dev/null || true
 for _ in {1..40}; do pgrep -x QuotaClock >/dev/null || break; sleep 0.25; done
 pgrep -x QuotaClock >/dev/null && { echo "QuotaClock is still running; nothing was replaced"; exit 1; }

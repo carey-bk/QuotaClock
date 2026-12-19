@@ -26,6 +26,7 @@ struct MenuPanelActions {
     var requestSwitch: (String) -> Void = { _ in }
     var cancelSwitch: () -> Void = {}
     var confirmSwitch: (String) -> Void = { _ in }
+    var openMain: () -> Void = {}
     var settings: () -> Void = {}
     var quit: () -> Void = {}
 }
@@ -215,16 +216,19 @@ struct MenuPanelView: View {
     // MARK: Toolbar
 
     private func toolbar(_ content: MenuPanelContent) -> some View {
-        HStack(spacing: 8) {
-            statusText(content).font(.system(size: 11)).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-                .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: MenuPanelMetrics.footerHeight)
-                .background(GlassCardBackground(radius: 12))
+        HStack(spacing: 6) {
+            Button(action: actions.openMain) {
+                statusText(content).font(.system(size: 10.5)).multilineTextAlignment(.leading).minimumScaleFactor(0.75)
+                    .padding(.horizontal, 9).frame(maxWidth: .infinity, alignment: .leading).frame(height: MenuPanelMetrics.footerHeight)
+                    .background(GlassCardBackground(radius: 12)).contentShape(Rectangle())
+            }.buttonStyle(.plain)
             if status.refreshing {
-                ProgressView().controlSize(.small).frame(width: 38, height: MenuPanelMetrics.footerHeight)
+                ProgressView().controlSize(.small).frame(width: 34, height: MenuPanelMetrics.footerHeight)
                     .background(GlassCardBackground(radius: 12)).accessibilityLabel(t("Refreshing…"))
             } else {
                 glassButton("Refresh", "arrow.clockwise", action: actions.refreshAll).disabled(status.switchingSourceID != nil)
             }
+            glassButton("Details", "square.grid.2x2", action: actions.openMain)
             glassButton("Settings", "gearshape", action: actions.settings)
                 .overlay(alignment: .topTrailing) { updateDot }
                 .accessibilityValue(status.hasAvailableUpdate ? t("Update available") : "")
@@ -239,7 +243,7 @@ struct MenuPanelView: View {
         if let feedback = status.feedback ?? stage { Text(t(feedback)).font(.system(size: 10)).lineLimit(2) }
         else if status.refreshing { Text(t("Refreshing…")).lineLimit(1) }
         else if let reason = status.retryReason, let retry = status.retryDate {
-            VStack(spacing: 1) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(t(reason)).lineLimit(1)
                 HStack(spacing: 3) { Text(t("Retry")); Text(retry, style: .relative) }.font(.system(size: 9))
             }
@@ -249,7 +253,7 @@ struct MenuPanelView: View {
     }
     private func glassButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 14, weight: .medium)).frame(width: 38, height: MenuPanelMetrics.footerHeight)
+            Image(systemName: icon).font(.system(size: 13.5, weight: .medium)).frame(width: 34, height: MenuPanelMetrics.footerHeight)
                 .background(GlassCardBackground(radius: 12)).contentShape(Rectangle())
         }.buttonStyle(.plain).help(t(title)).accessibilityLabel(t(title))
     }

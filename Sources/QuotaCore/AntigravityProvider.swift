@@ -12,10 +12,76 @@ public struct AntigravityProvider: ProductAdapter {
     /// Model quotas move in five-hour windows; polling faster only wakes the language server.
     public var minimumRefreshInterval: TimeInterval { 120 }
     private let transport: any ProviderEngineTransport
-    public init(transport: any ProviderEngineTransport = BundledProviderEngine()) { self.transport = transport }
+    private let cacheLocalTokens: Bool
+    public init(transport: any ProviderEngineTransport = BundledProviderEngine()) {
+        self.transport = transport
+        self.cacheLocalTokens = transport is BundledProviderEngine
+    }
 
     public func fetchProduct(at date: Date) async throws -> ProductQuota {
-        try Self.parse(await transport.usage(provider: Self.engineID), at: date)
+        var product = try Self.parse(await transport.usage(provider: Self.engineID), at: date)
+        if cacheLocalTokens {
+            product.usage = await AntigravityLocalTokenCache.shared.usage(at: date, transport: transport)
+        } else if let costData = try? await transport.cost(provider: Self.engineID, days: 14) {
+            product.usage = try? Self.parseCost(costData, at: date)
+        }
+        return product
+    }
+
+    /// Parses local token totals emitted by `QuotaClockProviderEngine cost --provider antigravity --format json`.
+    /// Daily history covers the last seven completed local calendar days through yesterday, matching Claude/Codex charts.
+    public static func parseCost(_ data: Data, at now: Date = .now, calendar: Calendar = .current) throws -> UsageStatistics? {
+        guard data.count <= 2_097_152,
+              let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], rows.count == 1,
+              let row = rows.first, row["provider"] as? String == engineID else {
+            throw ProviderFetchError.invalidResponse
+        }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        func int64(_ raw: Any?) -> Int64? {
+            guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.isFinite, n.doubleValue >= 0, n.doubleValue <= Double(Int64.max) else { return nil }
+            return n.int64Value
+        }
+
+        var dailyByKey: [String: Int64] = [:]
+        var peak: Int64 = 0
+        var sumDaily: Int64 = 0
+        if let dailyRows = row["daily"] as? [[String: Any]] {
+            for item in dailyRows {
+                guard let key = item["date"] as? String,
+                      let tokens = int64(item["totalTokens"]) else { continue }
+                dailyByKey[key, default: 0] += tokens
+                peak = max(peak, dailyByKey[key] ?? 0)
+                let (next, overflow) = sumDaily.addingReportingOverflow(tokens)
+                sumDaily = overflow ? Int64.max : next
+            }
+        }
+        let totals = row["totals"] as? [String: Any]
+        let total = int64(totals?["totalTokens"]) ?? int64(row["last30DaysTokens"]) ?? sumDaily
+        guard total > 0 || !dailyByKey.isEmpty else { return nil }
+
+        let today = gregorian.startOfDay(for: now)
+        let history: [UsageDay] = (1...7).reversed().compactMap { offset in
+            guard let rawDay = gregorian.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let day = gregorian.startOfDay(for: rawDay)
+            let parts = gregorian.dateComponents([.year, .month, .day], from: day)
+            guard let y = parts.year, let m = parts.month, let d = parts.day,
+                  let utcDay = utc.date(from: DateComponents(year: y, month: m, day: d)) else { return nil }
+            let key = String(format: "%04d-%02d-%02d", y, m, d)
+            return UsageDay(date: utcDay, tokens: dailyByKey[key] ?? 0)
+        }
+        let hasHistory = history.contains { $0.tokens > 0 }
+        let lastDay = history.last?.tokens
+        return UsageStatistics(
+            totalTokens: total,
+            peakDailyTokens: peak > 0 ? peak : nil,
+            lastDailyTokens: hasHistory ? lastDay : nil,
+            dailyHistory: hasHistory ? history : nil
+        )
     }
 
     public static func parse(_ data: Data, at date: Date) throws -> ProductQuota {
@@ -77,5 +143,30 @@ public struct AntigravityProvider: ProductAdapter {
         if lower.contains("pro") { return "Pro" }
         if lower.contains("free") || lower.contains("standard") { return "Free" }
         return value.count <= 24 ? value : nil
+    }
+}
+
+private actor AntigravityLocalTokenCache {
+    static let shared = AntigravityLocalTokenCache()
+    private var cached: UsageStatistics?
+    private var cachedAt: Date?
+    private let ttl: TimeInterval = 300
+
+    func usage(at date: Date, transport: any ProviderEngineTransport) async -> UsageStatistics? {
+        if let cachedAt, date.timeIntervalSince(cachedAt) >= 0, date.timeIntervalSince(cachedAt) < ttl,
+           Calendar.current.isDate(date, inSameDayAs: cachedAt) {
+            return cached
+        }
+        do {
+            if let data = try await transport.cost(provider: AntigravityProvider.engineID, days: 14) {
+                let parsed = try AntigravityProvider.parseCost(data, at: date)
+                cached = parsed
+                cachedAt = date
+                return parsed
+            }
+        } catch {
+            // Token stats are optional enrichment; keep last known value and never block quota reads.
+        }
+        return cached
     }
 }

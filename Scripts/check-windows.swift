@@ -7,9 +7,8 @@ import SwiftUI
     @StateObject private var model = Check.model
     var body: some Scene {
         Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model, flow: Check.flow) }
-            .defaultSize(width: 980, height: 700).windowResizability(.contentMinSize)
+            .defaultSize(width: 1020, height: 720).windowResizability(.contentMinSize)
             .commands { AppCommands(model: model) }
-        Settings { SettingsView(model: model) }
     }
     init() {
         // Stays in the background unless asked, so it never catches keys meant for another app.
@@ -94,16 +93,29 @@ import SwiftUI
         let output = URL(fileURLWithPath: option("--output") ?? "build.noindex/redesign/windows", isDirectory: true)
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let file = output.appendingPathComponent(name + (args.contains("--dark") ? "-dark" : "") + ".png").path
-        // The system now and then refuses a window that is still appearing, so a refused picture is tried again before it counts as a failure.
-        for _ in 0..<4 {
+        // The system now and then refuses a window that is still appearing, so a refused picture is tried again before falling back to in-process capture.
+        for _ in 0..<2 {
             let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             process.arguments = ["-x", "-o", "-l\(window.windowNumber)", file]
             do { try process.run() } catch { break }
             process.waitUntilExit()
             if process.terminationStatus == 0 { print(file, Int(window.frame.width), "x", Int(window.frame.height)); return }
-            await settle()
+            await settle(250)
+        }
+        if renderInProcess(window: window, to: file) {
+            print(file, Int(window.frame.width), "x", Int(window.frame.height), "(in-process)")
+            return
         }
         expect(false, "picture of \(name)")
+    }
+    private static func renderInProcess(window: NSWindow, to path: String) -> Bool {
+        guard let view = window.contentView?.superview ?? window.contentView else { return false }
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: path))) != nil
     }
     /// Covers the screen for about a second each time, then ends the preview the way a key and a click do.
     private static func checkSaver() async {
@@ -132,7 +144,7 @@ import SwiftUI
         navigator.showMain(.overview)
         expect(await until { front.map(isMain) == true }, "main window opens")
         if args.contains("--guide") { await capture("0-guide"); flow.finish(); await settle(900) }
-        if let tall, let front { front.setContentSize(NSSize(width: 980, height: tall)) }
+        if let tall, let front { front.setContentSize(NSSize(width: 1020, height: tall)) }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
             navigator.destination = .source(id); await capture("2-source-\(index)")
@@ -143,12 +155,12 @@ import SwiftUI
         expect(await until { front == nil }, "main window closes, the app goes on")
         for page in SettingsPage.allCases {
             navigator.showSettings(page)
-            expect(await until { front.map(isSettings) == true }, "settings open on \(page.rawValue)")
+            expect(await until { front.map(isMain) == true && navigator.destination == .settings(page) }, "settings open on \(page.rawValue)")
             await capture("4-settings-\(page.rawValue)")
         }
         if args.contains("--saver") { await checkSaver() }
         navigator.showMain(.overview)
-        expect(await until { front.map(isMain) == true }, "main window comes back in front of settings")
+        expect(await until { front.map(isMain) == true && navigator.destination == .overview }, "main window returns to overview from settings")
         front?.miniaturize(nil); _ = await until { NSApp.windows.contains { isMain($0) && $0.isMiniaturized } }
         navigator.showMain()
         expect(await until { front.map(isMain) == true }, "a minimised window returns")
