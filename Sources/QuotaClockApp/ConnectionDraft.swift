@@ -1,0 +1,183 @@
+import SwiftUI
+import QuotaCore
+
+/// What it takes to read one product: a key, a tool's login, or a choice between two local apps.
+/// Shared by the add-service dialog and a source's details.
+@MainActor final class ConnectionDraft: ObservableObject, Identifiable {
+    enum Kind { case key, engine(ProviderEngineDefinition), cli, claude, local }
+    let product: ProductDescriptor
+    let kind: Kind
+    @Published var key = ""
+    @Published var engine = ProviderEngineSettings()
+    @Published var profile: String
+    @Published var claudeSource: String
+    @Published private(set) var hasSavedKey = false
+    /// The stored engine settings. Nil while they could not be read, so they are never overwritten by accident.
+    @Published private(set) var savedEngine: ProviderEngineSettings?
+    nonisolated var id: String { product.id }
+    private var keychain: ProductKeychain { ProductKeychain(.init(providerID: product.providerID, productID: product.id)) }
+
+    init(_ product: ProductDescriptor) {
+        self.product = product
+        if let definition = ProviderEngineCatalog.all.first(where: { $0.productID == product.id }) { kind = .engine(definition) }
+        else if product.connection == "key" { kind = .key }
+        else if product.connection == "cli" { kind = .cli }
+        else if product.providerID == "claude-code" { kind = .claude }
+        else { kind = .local }
+        profile = UserDefaults.standard.string(forKey: "profile.\(product.id)") ?? "default"
+        claudeSource = UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
+    }
+    func load() {
+        if case .key = kind { hasSavedKey = keychain.read() != nil }
+        if case .engine(let definition) = kind, savedEngine == nil, let saved = try? ProviderEngineConfiguration.load(definition.id) { savedEngine = saved; engine = saved }
+    }
+    private var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Enough is filled in to try a connection.
+    var isComplete: Bool {
+        switch kind {
+        case .key: !trimmedKey.isEmpty || hasSavedKey
+        case .engine: savedEngine != nil
+        case .cli: !profile.trimmingCharacters(in: .whitespaces).isEmpty
+        case .claude, .local: true
+        }
+    }
+    /// Something differs from what is stored.
+    var isChanged: Bool {
+        switch kind {
+        case .key: !trimmedKey.isEmpty
+        case .engine: savedEngine != nil && savedEngine != engine
+        case .cli: profile != UserDefaults.standard.string(forKey: profileKey) ?? "default"
+        case .claude: claudeSource != UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
+        case .local: false
+        }
+    }
+    func save() throws {
+        guard isChanged else { return }
+        switch kind {
+        case .key: try keychain.save(trimmedKey); key = ""; hasSavedKey = true
+        case .engine(let definition): try ProviderEngineConfiguration.save(engine, provider: definition.id); savedEngine = engine
+        case .cli: UserDefaults.standard.set(profile.trimmingCharacters(in: .whitespaces), forKey: profileKey)
+        case .claude: UserDefaults.standard.set(claudeSource, forKey: "claude.loginSource")
+        case .local: break
+        }
+        objectWillChange.send()
+    }
+
+    // MARK: Trying a connection
+
+    private struct Stored { let key: String?, engine: ProviderEngineSettings?, profile: String?, claudeSource: String? }
+    private var stored: Stored?
+    private var profileKey: String { "profile.\(product.id)" }
+    var wasTried: Bool { stored != nil }
+    /// Notes what is stored before the first attempt, so that cancelling can put it back.
+    func remember() {
+        guard stored == nil else { return }
+        var key: String?
+        if case .key = kind { key = keychain.read() }
+        stored = Stored(key: key, engine: savedEngine, profile: UserDefaults.standard.string(forKey: profileKey), claudeSource: UserDefaults.standard.string(forKey: "claude.loginSource"))
+    }
+    /// Puts back what was stored before the first attempt. A key or cookie entered for it does not stay on this Mac.
+    func restore() throws {
+        guard let stored else { return }
+        switch kind {
+        case .key:
+            if keychain.read() != stored.key { if let old = stored.key { try keychain.save(old) } else { try keychain.delete() } }
+            key = ""; hasSavedKey = stored.key != nil
+        case .engine(let definition):
+            if let old = stored.engine, old != savedEngine { try ProviderEngineConfiguration.save(old, provider: definition.id); savedEngine = old }
+        case .cli: UserDefaults.standard.set(stored.profile, forKey: profileKey)
+        case .claude: UserDefaults.standard.set(stored.claudeSource, forKey: "claude.loginSource")
+        case .local: break
+        }
+        self.stored = nil
+    }
+}
+
+extension SnapshotController {
+    /// Saves the draft, switches its product on and reads it once. Returns why that failed, or nil once figures are in.
+    func connect(_ draft: ConnectionDraft) async -> String? {
+        guard !onboardingPreview, let coordinator else { return "Request failed" }
+        let product = draft.product, started = Date()
+        do {
+            let changed = draft.isChanged
+            try draft.save()
+            if changed, let next = await coordinator.invalidate(product.id) { show(next) }
+            var next = platform
+            next.enabledProducts.insert(product.id)
+            if !(next.connectionOrder ?? []).contains(product.providerID) { next.connectionOrder = (next.connectionOrder ?? []) + [product.providerID] }
+            savePlatform(next)
+            show(try await coordinator.configure(next))
+        } catch { return "Could not save the connection. Check the fields and try again." }
+        let controller = self
+        await coordinator.refresh(productID: product.id) { next in await MainActor.run { controller.show(next) } }
+        // The periodic refresh may have been first; then its answer counts.
+        while !Task.isCancelled, Date().timeIntervalSince(started) < 60 {
+            let health = await coordinator.current().providers.flatMap(\.activeProducts).first { $0.id == product.id }?.health
+            if let health, let attempt = health.lastAttempt, attempt >= started.addingTimeInterval(-1) {
+                return health.state == .healthy ? nil : health.reason ?? health.state.displayName
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        return Task.isCancelled ? nil : "Request timed out"
+    }
+    /// Takes back a connection that was only tried: the product is off again and its stored settings are as before.
+    func abandon(_ draft: ConnectionDraft) {
+        guard !onboardingPreview, draft.wasTried else { return }
+        setProduct(draft.product.id, enabled: false)
+        do { try draft.restore() } catch { self.error = "Could not save the connection. Check the fields and try again." }
+    }
+}
+
+/// The rows of a connection, inside a form section.
+struct ConnectionFields: View {
+    @ObservedObject var draft: ConnectionDraft
+    let text: WindowText
+    @State private var advanced = false
+    static func method(_ source: String, _ t: WindowText) -> String {
+        t(["auto": "Automatic", "api": "API Key", "web": "Browser sign-in", "cli": "Command-line sign-in", "oauth": "Account authorization", "statusline": "App on this Mac"][source] ?? source)
+    }
+    /// The long explanation, shown on request.
+    static func explanation(_ draft: ConnectionDraft, _ t: WindowText) -> String {
+        switch draft.kind {
+        case .key: t("Stored in macOS Keychain for this product only.")
+        case .engine: t("Read with the CodexBar data engine. Sign in to the service's own tool first, or enter its credentials. They stay in a private file on this Mac that only you can read, and never reach widgets or the screen saver.")
+        case .cli: t("Uses your official Bailian CLI login. Sign in with bl auth login --console in Terminal.")
+        case .claude: t("Choose the signed-in Claude app on this Mac. Desktop reads its encrypted login through macOS Keychain. Open the selected app to renew an expired session, then refresh. Accounts are never mixed.")
+        case .local: draft.product.providerID == "antigravity"
+            ? t("Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.") : t("Uses your local CLI session.")
+        }
+    }
+    var body: some View {
+        switch draft.kind {
+        case .key:
+            SecureField(text("API Key"), text: $draft.key, prompt: Text(text(draft.hasSavedKey ? "Saved. Enter a new one to replace it" : "Paste the key here")))
+        case .engine(let definition): engine(definition)
+        case .cli: TextField(text("CLI profile"), text: $draft.profile)
+        case .claude:
+            Picker(text("Login source"), selection: $draft.claudeSource) { Text("Claude Code CLI").tag("code"); Text("Claude Desktop").tag("desktop") }
+        case .local: EmptyView()
+        }
+    }
+    @ViewBuilder private func engine(_ definition: ProviderEngineDefinition) -> some View {
+        let method = draft.engine.source, sources = Set(definition.sources)
+        let usesKey = !sources.isDisjoint(with: ["api", "oauth"]) && ["auto", "api", "oauth"].contains(method), usesBrowser = sources.contains("web") && ["auto", "web"].contains(method)
+        if draft.savedEngine == nil { Text(text("The saved settings of this service cannot be read. They are left as they are.")).foregroundStyle(.secondary) }
+        else {
+            if definition.sources.count > 1 { Picker(text("Read through"), selection: $draft.engine.source) { ForEach(definition.sources, id: \.self) { Text(Self.method($0, text)).tag($0) } } }
+            if usesKey { secure("API Key", $draft.engine.apiKey) }
+            if usesBrowser { browser }
+            DisclosureGroup(text("Advanced: region, endpoint, workspace"), isExpanded: $advanced) {
+                if !usesKey { secure("API Key", $draft.engine.apiKey) }
+                if !usesBrowser { browser }
+                TextField(text("Region"), text: $draft.engine.region, prompt: Text(text("Optional")))
+                TextField(text("Endpoint or enterprise host"), text: $draft.engine.enterpriseHost, prompt: Text(text("Optional")))
+                TextField(text("Workspace, project or deployment ID"), text: $draft.engine.workspaceID, prompt: Text(text("Optional")))
+            }
+        }
+    }
+    private func secure(_ key: String, _ value: Binding<String>) -> some View { SecureField(text(key), text: value, prompt: Text(text("If the service needs one"))) }
+    @ViewBuilder private var browser: some View {
+        Toggle(text("Read this service's sign-in from your browser"), isOn: $draft.engine.automaticCookies)
+        if !draft.engine.automaticCookies { secure("Cookie header", $draft.engine.cookieHeader) }
+    }
+}

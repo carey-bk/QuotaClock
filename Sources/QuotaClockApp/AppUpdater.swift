@@ -11,6 +11,16 @@ import Sparkle
     static let shared = AppUpdater()
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var availableVersion: String?
+    enum Outcome: Equatable { case found(String), current, failed }
+    /// The result of the last check in this session.
+    @Published private(set) var outcome: Outcome?
+    var lastCheck: Date? {
+        #if ONBOARDING_PREVIEW
+        nil
+        #else
+        controller.updater.lastUpdateCheckDate
+        #endif
+    }
     var hasAvailableUpdate: Bool { availableVersion != nil }
     private static let availableVersionKey = "updater.availableVersion"
     @Published var automaticallyChecks = true {
@@ -29,7 +39,6 @@ import Sparkle
     private var noUpdate = false
     private var foundVersion: String?
     private var pendingManualAlert: (NSAlert, Bool)?
-    @Published private(set) var updateStatus: String?
     private var observations: Set<AnyCancellable> = []
     #endif
 
@@ -90,59 +99,12 @@ import Sparkle
     }
 }
 
-struct AppUpdateSettings: View {
-    @ObservedObject private var updater = AppUpdater.shared
-    let language: AppLanguage
-    var includeScreenSaver = true
-    private func t(_ key: String) -> String { AppText.value(key, language) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button(t("Check for Updates…")) { updater.checkForUpdates() }
-                .disabled(!updater.canCheckForUpdates)
-            #if !ONBOARDING_PREVIEW
-            if let status = updater.updateStatus { Text(status).font(.caption).foregroundStyle(.secondary) }
-            #endif
-            Toggle(t("Automatically check for updates"), isOn: $updater.automaticallyChecks)
-            Text(t("Checks once a day. Downloads begin only after you confirm."))
-                .font(.caption).foregroundStyle(.secondary)
-            if includeScreenSaver {
-            Divider()
-            Button(t("Install or Update Screen Saver…")) { updater.installScreenSaver() }
-                .disabled(updater.bundledScreenSaver == nil)
-            Text(t("App updates include the widget. Update the screen saver separately using this button."))
-                .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct AppUpdateBanner: View {
-    @ObservedObject private var updater = AppUpdater.shared
-    var body: some View {
-        if let version = updater.availableVersion {
-            HStack(spacing: 12) {
-                Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("发现新版本 \(version)").font(.headline)
-                    Text("查看更新内容后，可选择下载并安装。").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("查看更新") { updater.showAvailableUpdate() }.buttonStyle(.borderedProminent)
-            }.padding(14).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-        }
-    }
-}
-
 struct AppUpdateCommands: Commands {
     @ObservedObject private var updater = AppUpdater.shared
     let language: AppLanguage
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("关于 QuotaClock") {
-                NSApplication.shared.orderFrontStandardAboutPanel(options: [
-                    .applicationVersion: AppVersion.display(), .version: ""
-                ])
-            }
+            Button(AppText.value("About QuotaClock", language)) { AppNavigator.shared.showSettings(.about) }
         }
         CommandGroup(after: .appInfo) {
             Button(AppText.value("Check for Updates…", language)) { updater.checkForUpdates() }
@@ -162,32 +124,33 @@ extension AppUpdater: SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverD
         foundVersion = AppVersion(item.displayVersionString)?.display
         availableVersion = foundVersion
         UserDefaults.standard.set(availableVersion, forKey: Self.availableVersionKey)
-        updateStatus = foundVersion.map { "发现新版本 \($0)" }
+        outcome = foundVersion.map { .found($0) }
     }
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
         noUpdate = true
         availableVersion = nil
         UserDefaults.standard.removeObject(forKey: Self.availableVersionKey)
-        updateStatus = "当前已是最新版本 · \(AppVersion.display())"
+        outcome = .current
     }
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         guard manualCheck else { return }
         manualCheck = false
-        let alert = NSAlert()
+        let alert = NSAlert(), t = WindowText(language: AmbientPreferences.read().language)
         if let version = foundVersion {
-            alert.messageText = "发现新版本 \(version)"
-            alert.informativeText = "查看更新内容后，可选择下载并安装。"
-            alert.addButton(withTitle: "查看更新")
-            alert.addButton(withTitle: "稍后")
+            alert.messageText = t("Version %@ is available", version)
+            alert.informativeText = t("Read what is new, then choose whether to download and install it.")
+            alert.addButton(withTitle: t("View Update…"))
+            alert.addButton(withTitle: t("Later"))
         } else if error != nil, !noUpdate {
-            alert.messageText = "检查更新失败"
-            alert.informativeText = "请检查网络连接后重试。"
-            alert.addButton(withTitle: "好")
+            outcome = .failed
+            alert.messageText = t("Could not check for updates")
+            alert.informativeText = t("See whether you are online, then try again.")
+            alert.addButton(withTitle: t("OK"))
         } else {
-            alert.messageText = "当前已是最新版本 · \(AppVersion.display())"
-            alert.addButton(withTitle: "好")
+            alert.messageText = t("You have the latest version.")
+            alert.informativeText = AppVersion.display()
+            alert.addButton(withTitle: t("OK"))
         }
-        updateStatus = alert.messageText
         // Sparkle calls this delegate before it releases its active session.
         // A nested modal run loop here can otherwise start a second check too early.
         pendingManualAlert = (alert, foundVersion != nil)

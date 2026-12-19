@@ -77,6 +77,12 @@ public actor ProviderRefreshCoordinator {
     public func history(_ productID: String) -> QuotaHistory {
         history?.history(productID, scope: historyScope(productID)) ?? QuotaHistory()
     }
+    /// How often the product is really read: the chosen interval, or the service's own limit when that is longer.
+    public func refreshInterval(_ productID: String) -> (seconds: TimeInterval, limitedByService: Bool)? {
+        guard let adapter = adapters[productID] else { return nil }
+        let chosen = preferences.refreshPreference.interval
+        return (max(chosen, adapter.minimumRefreshInterval), adapter.minimumRefreshInterval > chosen)
+    }
     /// For removed accounts, APIs and keys.
     public func removeHistory(_ productID: String) { history?.remove(productID) }
     public func lastPublicationFailed() -> Bool { publicationFailed }

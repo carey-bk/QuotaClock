@@ -1,0 +1,23 @@
+#!/bin/zsh
+# Usage: check-windows.sh [--dark] [--language english] [--activate] [--guide] [--empty | --trouble] [--height points] [--only prefix] [--saver] [--output folder] [--stay]
+# Opens the app's real main window and settings on a copy of this Mac's figures, checks how they open and takes a picture of each page.
+# --saver also opens the full-screen saver preview, which covers the screen for two seconds.
+# It stays in the background; --activate also brings it forward, which takes the keyboard for a few seconds.
+set -euo pipefail
+cd "${0:A:h:h}"
+work="${WORK:-$PWD/build.noindex/redesign}"
+BUILD_ONLY=1 zsh Scripts/render-redesign.sh
+bundle="$work/Windows.app/Contents"
+mkdir -p "$bundle/MacOS" "$bundle/Resources"
+if [[ ! -e "$bundle/Resources/Assets.car" || -n "$(find Assets/QuotaClock.xcassets -newer "$bundle/Resources/Assets.car" -print -quit)" ]]; then
+  xcrun actool Assets/QuotaClock.xcassets --compile "$bundle/Resources" --platform macosx --minimum-deployment-target 14.0 \
+    --accent-color AccentColor --output-partial-info-plist "$work/accent.plist" > /dev/null
+fi
+cat > "$bundle/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.quotaclock.check-windows</string><key>CFBundleName</key><string>QuotaClock Check</string><key>CFBundleExecutable</key><string>Windows</string><key>CFBundlePackageType</key><string>APPL</string><key>NSPrincipalClass</key><string>NSApplication</string><key>NSAccentColorName</key><string>AccentColor</string></dict></plist>
+PLIST
+if [[ ! -e "$bundle/MacOS/Windows" || -n "$(find Sources/QuotaClockApp Sources/Shared Scripts/check-windows.swift "$work/module/libQuotaCore.dylib" -newer "$bundle/MacOS/Windows" -print -quit)" ]]; then
+  xcrun swiftc -suppress-warnings -D ONBOARDING_PREVIEW -parse-as-library -I "$work/module" -L "$work/module" -lQuotaCore -Xlinker -rpath -Xlinker "$work/module" \
+    Sources/QuotaClockApp/*.swift Sources/Shared/*.swift Scripts/check-windows.swift -o "$bundle/MacOS/Windows"
+fi
+"$bundle/MacOS/Windows" "$@"

@@ -1,13 +1,6 @@
 import SwiftUI
 
-/// Use the native small pill without shrinking the surrounding label typography.
-struct CompactSwitchStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).controlSize(.mini)
-    }
-}
-
-/// Settings rows keep a full-width label and align every switch to the trailing edge.
+/// The guide's rows keep a full-width label and align every switch to the trailing edge.
 struct SettingsSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 16) {

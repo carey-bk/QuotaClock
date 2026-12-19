@@ -1,0 +1,158 @@
+import AppKit
+import SwiftUI
+@testable import QuotaCore
+
+/// The app's own window scenes, fed with a copy of this Mac's exported figures. Nothing is refreshed, saved or signed in.
+@main struct CheckWindows: App {
+    @StateObject private var model = Check.model
+    var body: some Scene {
+        Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model, flow: Check.flow) }
+            .defaultSize(width: 980, height: 700).windowResizability(.contentMinSize)
+            .commands { AppCommands(model: model) }
+        Settings { SettingsView(model: model) }
+    }
+    init() {
+        // Stays in the background unless asked, so it never catches keys meant for another app.
+        NSApplication.shared.setActivationPolicy(Check.args.contains("--activate") ? .regular : .accessory)
+        NSApplication.shared.appearance = NSAppearance(named: Check.args.contains("--dark") ? .darkAqua : .aqua)
+        Task { @MainActor in await Check.run() }
+    }
+}
+
+@MainActor enum Check {
+    static let args = CommandLine.arguments
+    static func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
+    static let flow: OnboardingController = {
+        let flow = OnboardingController(persists: false)
+        if !args.contains("--guide") { flow.finish() }
+        return flow
+    }()
+    static let model: SnapshotController = {
+        let model = SnapshotController(onboardingPreview: true)
+        model.preferences.language = option("--language").flatMap(AppLanguage.init(rawValue:)) ?? .chinese
+        model.preferences.appearance = args.contains("--dark") ? .dark : .light
+        guard !args.contains("--empty") else { return model }
+        do {
+            let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock")
+            let accounts = (try? JSONDecoder().decode([ProviderAccount].self, from: Data(contentsOf: support.appendingPathComponent("Accounts/accounts.json")))) ?? []
+            var snapshot = try SnapshotStore(url: SnapshotLocations.saverExport()).read()
+            model.platform = snapshot.platformPreferences ?? PlatformPreferences()
+            model.accounts = accounts
+            model.currentCodexIdentity = accounts.first { account in snapshot.providers.first { $0.id == account.sourceID }?.account?.isCurrent == true }?.identityKey
+            for index in snapshot.providers.indices {
+                let id = snapshot.providers[index].id
+                snapshot.providers[index].accountLabel = id == "claude-code" ? AccountLabel.claude(desktop: true) : AccountLabel.masked(accounts.first { $0.sourceID == id }?.email)
+            }
+            if args.contains("--trouble") { trouble(&snapshot) }
+            model.snapshot = snapshot
+            // Histories are read from a copy, so the check can never write into the real ones.
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-check-windows-\(ProcessInfo.processInfo.processIdentifier)")
+            try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: support.appendingPathComponent("History"), to: copy.appendingPathComponent("History"))
+            model.coordinator = ProviderRefreshCoordinator(adapters: [], publisher: SnapshotPublisher(shared: SnapshotStore(url: copy.appendingPathComponent("a.json")), display: SnapshotStore(url: copy.appendingPathComponent("b.json"))),
+                existing: snapshot, preferences: model.platform, history: QuotaHistoryStore(directory: copy.appendingPathComponent("History")), historyScope: { $0 == "claude-code.subscription" ? "desktop" : nil })
+        } catch { print("No figures: \(error.localizedDescription)") }
+        return model
+    }()
+    /// A login that ended, figures that went stale and quotas that are nearly gone.
+    private static func trouble(_ snapshot: inout QuotaSnapshot) {
+        for (index, state) in [ProviderHealthState.authenticationRequired, .stale, .rateLimited].enumerated() where snapshot.providers.indices.contains(index) {
+            let reason = ["Authentication required", "Request timed out", "Rate limited"][index]
+            snapshot.providers[index].health = ProviderHealth(state: state, lastAttempt: .now, lastSuccess: .now.addingTimeInterval(-7_200), reason: reason, usingLastKnownGood: true)
+        }
+        for index in snapshot.providers.indices.dropFirst(3) {
+            for limit in snapshot.providers[index].limits.indices { snapshot.providers[index].limits[limit].remainingPercentage = index % 2 == 0 ? 4 : 22 }
+        }
+    }
+
+    private static func settle(_ milliseconds: Int = 700) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+    /// Polls instead of waiting a fixed time.
+    private static func until(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<60 { if condition() { return true }; await settle(50) }
+        return condition()
+    }
+    private static func isMain(_ window: NSWindow) -> Bool { window.identifier?.rawValue.hasPrefix(AppNavigator.mainWindow) == true }
+    private static func isSettings(_ window: NSWindow) -> Bool { window.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }
+    /// macOS decides whether a program started from a terminal may come forward, so order is checked among the app's own windows.
+    private static var front: NSWindow? { NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet } }
+    /// Draws every window as the active one, so pictures show the selection and button colours whatever app is in front.
+    static func drawAsActive() {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        for name in ["hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance", "_hasActiveAppearanceIgnoringKeyFocus"] {
+            let selector = NSSelectorFromString(name)
+            guard let method = class_getInstanceMethod(NSWindow.self, selector) else { continue }
+            class_replaceMethod(NSWindow.self, selector, imp_implementationWithBlock(yes), method_getTypeEncoding(method))
+        }
+    }
+    private static func capture(_ name: String) async {
+        guard option("--only").map({ name.hasPrefix($0) }) ?? true else { return }
+        await settle()
+        guard let window = front else { print("No window for \(name)"); return }
+        await picture(of: window.attachedSheet ?? window, name)
+    }
+    private static func picture(of window: NSWindow, _ name: String) async {
+        let output = URL(fileURLWithPath: option("--output") ?? "build.noindex/redesign/windows", isDirectory: true)
+        try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let file = output.appendingPathComponent(name + (args.contains("--dark") ? "-dark" : "") + ".png").path
+        // The system now and then refuses a window that is still appearing, so a refused picture is tried again before it counts as a failure.
+        for _ in 0..<4 {
+            let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-x", "-o", "-l\(window.windowNumber)", file]
+            do { try process.run() } catch { break }
+            process.waitUntilExit()
+            if process.terminationStatus == 0 { print(file, Int(window.frame.width), "x", Int(window.frame.height)); return }
+            await settle()
+        }
+        expect(false, "picture of \(name)")
+    }
+    /// Covers the screen for about a second each time, then ends the preview the way a key and a click do.
+    private static func checkSaver() async {
+        func preview() -> NSWindow? { NSApp.windows.first { $0.level == .screenSaver && $0.isVisible } }
+        for (name, type) in [("key", NSEvent.EventType.keyDown), ("click", .leftMouseDown)] {
+            SaverPreview.show(model)
+            guard await until({ preview() != nil }), let window = preview() else { expect(false, "full-screen saver preview opens"); return }
+            expect(NSScreen.screens.contains { $0.frame == window.frame }, "saver preview fills a whole screen")
+            await settle(500)
+            if type == .keyDown { await picture(of: window, "5-saver") }
+            let event = type == .keyDown
+                ? NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)
+                : NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            if let event { window.sendEvent(event) }
+            expect(await until { preview() == nil }, "a \(name) ends the saver preview")
+            preview()?.orderOut(nil)
+        }
+    }
+    private static func expect(_ condition: Bool, _ message: String) { print(condition ? "ok   \(message)" : "FAIL \(message)"); if !condition { failures += 1 } }
+    private static var failures = 0
+
+    static func run() async {
+        let navigator = AppNavigator.shared, tall = option("--height").flatMap(Double.init)
+        drawAsActive(); navigator.comesForward = args.contains("--activate")
+        _ = await until { front != nil }
+        navigator.showMain(.overview)
+        expect(await until { front.map(isMain) == true }, "main window opens")
+        if args.contains("--guide") { await capture("0-guide"); flow.finish(); await settle(900) }
+        if let tall, let front { front.setContentSize(NSSize(width: 980, height: tall)) }
+        await capture("1-overview")
+        for (index, id) in model.connectedSources.enumerated() {
+            navigator.destination = .source(id); await capture("2-source-\(index)")
+        }
+        navigator.addService(); expect(await until { front?.attachedSheet != nil }, "adding a service opens the dialog"); await capture("3-add")
+        navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        front?.close()
+        expect(await until { front == nil }, "main window closes, the app goes on")
+        for page in SettingsPage.allCases {
+            navigator.showSettings(page)
+            expect(await until { front.map(isSettings) == true }, "settings open on \(page.rawValue)")
+            await capture("4-settings-\(page.rawValue)")
+        }
+        if args.contains("--saver") { await checkSaver() }
+        navigator.showMain(.overview)
+        expect(await until { front.map(isMain) == true }, "main window comes back in front of settings")
+        front?.miniaturize(nil); _ = await until { NSApp.windows.contains { isMain($0) && $0.isMiniaturized } }
+        navigator.showMain()
+        expect(await until { front.map(isMain) == true }, "a minimised window returns")
+        print(failures == 0 ? "PASS" : "\(failures) failure(s)")
+        if !args.contains("--stay") { exit(failures == 0 ? 0 : 1) }
+    }
+}

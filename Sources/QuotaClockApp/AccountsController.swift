@@ -50,7 +50,7 @@ extension SnapshotController {
         let connected = connectedSources
         return heroProviderIDs.flatMap { family -> [(id: String, title: String)] in
             let saved = accounts.filter { $0.providerID == family && connected.contains($0.sourceID) }
-            guard saved.count > 1 else { return [(family, providerBaseName(family))] }
+            guard saved.count > 1 else { return [(family, providerName(saved.first?.sourceID ?? family))] }
             let follow = String(format: AppText.value("%@ (signed-in account)", preferences.language), providerBaseName(family))
             return [(family, follow)] + saved.map { ($0.sourceID, $0.title) }
         }
@@ -69,18 +69,6 @@ extension SnapshotController {
         menuNavigation = .init()
     }
     var displayConfiguration: ProviderDisplayConfiguration { platform.providerDisplay ?? .init() }
-    func cancelAddingProvider(_ id: String) {
-        if id == "codex", let task = signInTask {
-            cancelCodexSignIn()
-            Task {
-                await task.value
-                // A login already committed to storage wins this race; never remove it.
-                providerSetup.cancelAdding(id)
-            }
-        } else if !signingIn {
-            providerSetup.cancelAdding(id)
-        }
-    }
     func observeCurrentCodexAccount() async {
         guard platform.codexMultiAccount, coordinator != nil, switchingAccountID == nil else { return }
         let identity = await codexAccounts.currentIdentity()
@@ -127,8 +115,7 @@ extension SnapshotController {
         await reloadAccounts()
         guard accounts.contains(where: { $0.id == account.id }) else { throw AccountError.storage }
         var setup = providerSetup
-        let order = setup.connected(providerID: account.providerID, sourceID: account.sourceID,
-                                    isNew: isNew, order: connectedSources)
+        let order = setup.connected(account.sourceID, isNew: isNew, order: connectedSources)
         var next = platform
         next.enabledProducts.insert(account.productID)
         next.reorderConnections(order, available: connectedSources)
@@ -154,12 +141,12 @@ extension SnapshotController {
     func signInCodex(signature: String, replacing account: ProviderAccount? = nil, switchAfterSignIn: Bool = false) {
         guard !onboardingPreview else { return }
         guard !signingIn, switchingAccountID == nil else { return }
-        signingIn = true; accountFeedback = nil; signInPrompt = nil
+        signingIn = true; signingInSourceID = account?.sourceID; accountFeedback = nil; signInPrompt = nil
         providerSetup.beginConnection()
         let isNew = account == nil
         let requestID = UUID(); signInRequestID = requestID
         signInTask = Task {
-            defer { signingIn = false; signInPrompt = nil; signInTask = nil; signInRequestID = nil }
+            defer { signingIn = false; signingInSourceID = nil; signInPrompt = nil; signInTask = nil; signInRequestID = nil }
             do {
                 let account = try await codexAccounts.signIn(signature: ProviderAccount.normalizedSignature(signature), replacing: account?.id) { prompt in
                     Task { @MainActor in
@@ -233,9 +220,8 @@ extension SnapshotController {
         guard !onboardingPreview, !signingIn, switchingAccountID == nil,
               account.identityKey != currentCodexIdentity else { return }
         guard account.switchOption(currentIdentity: currentCodexIdentity).canSwitch else {
-            providerSetup.expandedID = account.sourceID
             signInCodex(signature: account.signature, replacing: account, switchAfterSignIn: true)
-            openSettings?()
+            AppNavigator.shared.showMain(.source(account.sourceID))
             return
         }
         switchingAccountID = account.id

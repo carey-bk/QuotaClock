@@ -93,21 +93,18 @@ struct GlobalShortcutRecorder: View {
     @State private var monitor: Any?
     private func t(_ key: String) -> String { AppText.value(key, language) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(t("Open panel with"))
-                Spacer()
-                Button(monitor != nil ? t("Press a shortcut…") : hotKey.shortcut?.label ?? t("Record Shortcut")) {
-                    monitor == nil ? start() : stop()
-                }.accessibilityLabel(t("Open panel with")).accessibilityValue(hotKey.shortcut?.label ?? "")
-                if hotKey.shortcut != nil, monitor == nil {
-                    Button { hotKey.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).help(t("Remove")).accessibilityLabel(t("Remove"))
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Button(monitor != nil ? t("Press a shortcut…") : hotKey.shortcut?.label ?? t("Record Shortcut")) { monitor == nil ? start() : stop() }
+                        .accessibilityLabel(t("Open panel with")).accessibilityValue(hotKey.shortcut?.label ?? "")
+                    if hotKey.shortcut != nil, monitor == nil {
+                        Button { hotKey.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain).help(t("Remove")).accessibilityLabel(t("Remove"))
+                    }
                 }
-            }
-            if let problem = hotKey.problem { Text(t(problem)).font(.caption).foregroundStyle(.orange) }
-            Text(t("In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.")).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            } label: { InfoLabel(title: t("Open panel with"), info: t("In the panel: arrow keys select and open rows, ⌘R refreshes, Esc closes.")) }
+            if let problem = hotKey.problem { Text(t(problem)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }.disabled(preview).onDisappear(perform: stop)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
     }

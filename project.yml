@@ -12,7 +12,7 @@ settings:
     DEVELOPMENT_TEAM: 666N9BJMD7
     ENABLE_HARDENED_RUNTIME: YES
     CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
-    CURRENT_PROJECT_VERSION: 118
+    CURRENT_PROJECT_VERSION: 120
     MARKETING_VERSION: 1.3.2
     SDKROOT: macosx
 packages:
@@ -38,6 +38,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.quotaclock.app
         CODE_SIGN_ENTITLEMENTS: Config/App.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconSilver
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
       path: Config/App-Info.plist
       properties:

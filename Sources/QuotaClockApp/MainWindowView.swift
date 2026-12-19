@@ -1,0 +1,134 @@
+import SwiftUI
+import QuotaCore
+
+/// The overview and every connected source. Preferences live in the settings window.
+struct MainWindowView: View {
+    @ObservedObject var model: SnapshotController
+    @ObservedObject private var navigator = AppNavigator.shared
+    @State private var tick = 0
+    private var t: WindowText { WindowText(language: model.preferences.language) }
+    var body: some View {
+        let now = Date(), sources = model.sources(now: now)
+        let shown: SourcePresentation? = if case .source(let id) = navigator.destination { sources.first { $0.id == id } } else { nil }
+        NavigationSplitView {
+            SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
+                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+        } detail: {
+            Group {
+                if let shown { SourceDetailView(model: model, source: shown, now: now).id(shown.id) }
+                else { OverviewView(model: model, sources: sources, now: now) }
+            }
+            .navigationTitle(shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview"))
+            .toolbar { ToolbarItem(placement: .primaryAction) { refresh(shown) } }
+        }
+        .frame(minWidth: 820, minHeight: 560)
+        // Countdowns move on even while no new figures arrive.
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in tick += 1 }
+        .sheet(isPresented: $navigator.addingService) { AddServiceView(model: model) }
+        .onAppear {
+            // A sign-in begun in the welcome guide goes on in the dialog.
+            if model.signingIn, model.signingInSourceID == nil { navigator.addingService = true }
+        }
+    }
+    private func refresh(_ source: SourcePresentation?) -> some View {
+        let busy = source == nil ? model.refreshing : model.refreshing && (model.refreshingSourceID ?? source?.id) == source?.id
+        return Button {
+            if let source { model.refresh(source.id) } else { Task { await model.refreshAll() } }
+        } label: {
+            if busy { ProgressView().controlSize(.small) } else { Label(t("Refresh"), systemImage: "arrow.clockwise") }
+        }.disabled(model.refreshing || model.switchingAccountID != nil).help(t(source == nil ? "Refresh All" : "Refresh"))
+    }
+}
+
+private struct SidebarView: View {
+    @ObservedObject var model: SnapshotController
+    @ObservedObject var navigator: AppNavigator
+    let groups: [SourceGroup]
+    private var t: WindowText { WindowText(language: model.preferences.language) }
+    private var busy: Bool { model.signingIn || model.switchingAccountID != nil }
+    var body: some View {
+        // Clicking the empty part of the list must not leave the window without a page.
+        List(selection: Binding(get: { navigator.destination }, set: { if let next = $0 { navigator.destination = next } }) as Binding<AppNavigator.Destination?>) {
+            Label(t("Overview"), systemImage: "square.grid.2x2").listItemTint(.monochrome).tag(AppNavigator.Destination.overview)
+            if !groups.isEmpty {
+                Section(t("Sources")) {
+                    ForEach(SourceRow.rows(groups), id: \.self) { row in
+                        switch row {
+                        case .heading(let id): heading(groups.first { $0.id == id })
+                        case .source(let id):
+                            if let group = groups.first(where: { $0.sources.contains { $0.id == id } }), let source = group.sources.first(where: { $0.id == id }) {
+                                self.source(source, in: group).tag(AppNavigator.Destination.source(id))
+                            }
+                        }
+                    }.onMove { move($0, to: $1) }.moveDisabled(busy)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Button { navigator.addService() } label: { Label(t("Add Service"), systemImage: "plus").contentShape(Rectangle()) }
+                    .disabled(model.switchingAccountID != nil)
+                Spacer()
+                Button { navigator.showSettings() } label: { Image(systemName: "gearshape").foregroundStyle(.secondary).padding(4).contentShape(Rectangle()) }
+                    .help(t("Settings")).accessibilityLabel(t("Settings"))
+            }.buttonStyle(.plain).font(.system(size: 12)).padding(.horizontal, 18).padding(.vertical, 12)
+        }
+    }
+    private func move(_ offsets: IndexSet, to destination: Int) {
+        model.reorderConnections(SourceRow.order(groups, moving: offsets, to: destination))
+    }
+    /// The same moves without dragging: one step past the neighbouring service or account.
+    private func step(_ id: String, by offset: Int) {
+        guard let group = groups.firstIndex(where: { $0.sources.contains { $0.id == id } }) else { return }
+        var next = groups
+        if groups[group].sources.count > 1, let place = groups[group].sources.firstIndex(where: { $0.id == id }), groups[group].sources.indices.contains(place + offset) {
+            next[group].sources.swapAt(place, place + offset)
+        } else if groups.indices.contains(group + offset) { next.swapAt(group, group + offset) }
+        model.reorderConnections(next.flatMap(\.sources).map(\.id))
+    }
+    @ViewBuilder private func heading(_ group: SourceGroup?) -> some View {
+        if let group {
+            HStack(spacing: 8) { ServiceMark(familyID: group.id).frame(width: 16); Text(group.title).font(.system(size: 14, design: .serif)) }
+                .selectionDisabled().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        }
+    }
+    private func source(_ source: SourcePresentation, in group: SourceGroup) -> some View {
+        HStack(spacing: 8) {
+            SourceLeading(source: source, grouped: group.sources.count > 1)
+            SourceTitle(source: source, grouped: group.sources.count > 1)
+            Spacer(minLength: 4)
+            SidebarFigure(source: source, paused: !model.enabled(source.id), text: t)
+        }
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button(t("Refresh")) { model.refresh(source.id) }.disabled(model.refreshing || !model.enabled(source.id))
+            Button(t("Feature")) { model.featureSource(source.id) }.disabled(model.snapshot?.hero?.id == source.id)
+            Divider()
+            Button(t("Move Up")) { step(source.id, by: -1) }.disabled(busy)
+            Button(t("Move Down")) { step(source.id, by: 1) }.disabled(busy)
+        }
+    }
+}
+
+/// The lowest remaining percentage or the balance; a symbol while there is nothing to read.
+private struct SidebarFigure: View {
+    let source: SourcePresentation
+    let paused: Bool
+    let text: WindowText
+    @Environment(\.colorScheme) private var scheme
+    /// Increased only on a selected row that is filled with the accent colour, not on the grey one of an inactive window.
+    @Environment(\.backgroundProminence) private var prominence
+    private func ink(_ color: Color?) -> Color { prominence == .increased ? .white : color ?? .secondary }
+    var body: some View {
+        if paused { symbol("pause.circle", "Paused", nil) }
+        else if case .signInRequired = source.status { symbol("person.crop.circle.badge.exclamationmark", "Sign In Required", QuotaTone.caution.color(scheme)) }
+        else {
+            let lowest = source.windows.min { $0.remaining < $1.remaining }
+            Text(lowest.map { QuotaFormat.percentage($0.remaining) } ?? source.headline ?? "—").font(.system(size: 12, design: .serif)).monospacedDigit()
+                .foregroundStyle(ink(lowest?.tone.color(scheme))).opacity(source.isStale ? 0.6 : 1)
+        }
+    }
+    private func symbol(_ name: String, _ label: String, _ color: Color?) -> some View {
+        Image(systemName: name).foregroundStyle(ink(color)).help(text(label)).accessibilityLabel(text(label))
+    }
+}

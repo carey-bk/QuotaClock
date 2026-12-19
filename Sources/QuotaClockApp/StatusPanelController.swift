@@ -137,6 +137,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         }
         let switching = model?.switchingAccountID != nil
         add("Open QuotaClock", #selector(openWindow))
+        add("Settings…", #selector(openSettings))
         add("Refresh", #selector(refreshAll), enabled: model?.refreshing == false && !switching)
         add("Check for Updates…", #selector(checkForUpdates), enabled: AppUpdater.shared.canCheckForUpdates)
         menu.addItem(.separator())
@@ -144,14 +145,17 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         return menu
     }
     @objc private func openWindow() { showWindow() }
+    @objc private func openSettings() { showSettings() }
     @objc private func refreshAll() { if let model { Task { await model.refreshAll() } } }
     @objc private func checkForUpdates() { NSApp.activate(ignoringOtherApps: true); AppUpdater.shared.checkForUpdates() }
     @objc private func quit() { NSApp.terminate(nil) }
-    private func showWindow(section: String? = nil) {
+    private func showWindow(_ destination: AppNavigator.Destination? = nil) {
         close()
-        NSApp.activate(ignoringOtherApps: true)
-        model?.openSettings?()
-        if let section { NotificationCenter.default.post(name: .init(section), object: nil) }
+        AppNavigator.shared.showMain(destination)
+    }
+    private func showSettings() {
+        close()
+        AppNavigator.shared.showSettings(AppUpdater.shared.hasAvailableUpdate ? .about : nil)
     }
 
     // MARK: Panel
@@ -177,10 +181,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
             toggle: { model.menuNavigation.toggle($0) },
             refreshAll: { Task { await model.refreshAll() } },
             refresh: { model.refresh($0) },
-            details: { [weak self] id in
-                model.providerSetup.expandedID = id
-                self?.showWindow(section: "QuotaClockShowProviderSettings")
-            },
+            details: { [weak self] id in self?.showWindow(.source(id)) },
             feature: { model.featureSource($0) },
             requestSwitch: { model.menuNavigation.confirm($0) },
             cancelSwitch: { model.menuNavigation.cancelConfirmation() },
@@ -190,13 +191,11 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
                 #if ONBOARDING_PREVIEW
                 if let previewSwitchAccount = self?.previewSwitchAccount { previewSwitchAccount(account.id); return }
                 #endif
-                // Signing in again continues in the settings window.
-                if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { self?.showWindow() }
+                // Signing in again continues in the main window.
+                if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { self?.showWindow(.source(id)) }
                 model.switchCodexAccount(account)
             },
-            settings: { [weak self] in
-                self?.showWindow(section: AppUpdater.shared.hasAvailableUpdate ? "QuotaClockShowGeneralSettings" : nil)
-            },
+            settings: { [weak self] in self?.showSettings() },
             quit: { NSApp.terminate(nil) })
     }
     private var contentHeight: Double {
@@ -238,7 +237,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         if modifiers == .command {
             switch event.charactersIgnoringModifiers {
             case "r": Task { await model.refreshAll() }
-            case ",": showWindow()
+            case ",": showSettings()
             default: return false
             }
             return true

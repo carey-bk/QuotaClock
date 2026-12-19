@@ -299,7 +299,7 @@ struct OnboardingView: View {
             Picker(t("Screen saver cards"), selection: displayPreference(\.saverLimit)) {
                 ForEach(2...3, id: \.self) { Text(String($0)).tag($0) }
             }
-            ScreenSaverSetupView(language: language, preview: model.onboardingPreview, compact: true)
+            ScreenSaverSetupView(language: language, preview: model.onboardingPreview)
         }.font(.system(size: 14)).padding(24).background(panel)
     }
     private var summary: some View {

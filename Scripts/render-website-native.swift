@@ -128,13 +128,15 @@ final class ArtworkWindow: NSWindow {
             var scene = requestedScene - 1
             director.advance = {
                 scene += 1
-                let settings = [("general","General"),("services","AI Services"),("menubar","Menu Bar"),("saver","Screen Saver")]
+                let pages: [(String, SettingsPage?)] = [("general",.general),("services",nil),("menubar",.menuBar),("saver",.surfaces)]
                 if scene < 4 {
-                    let (key, section) = settings[scene]
-                    model.previewSettingsSection = section
+                    let (key, page) = pages[scene]
                     window.styleMask = [.titled, .closable, .fullSizeContentView]
                     window.title = "QuotaClock — \(key)"
-                    host(SettingsView(model: model).id(key), width: 740, height: 680)
+                    if let page {
+                        AppNavigator.shared.settingsPage = page
+                        host(SettingsView(model: model).id(key), width: 620, height: 780)
+                    } else { host(MainWindowView(model: model), width: 980, height: 700) }
                 } else if scene < 7 {
                     let current = scene == 4 ? 0 : 1, success = scene == 6
                     window.styleMask = [.borderless]

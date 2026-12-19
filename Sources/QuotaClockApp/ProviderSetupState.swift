@@ -1,49 +1,22 @@
 import Foundation
+import QuotaCore
 
-/// Shared with the login controller so a browser round trip can replace the
-/// draft even when the settings view has been recreated in the meantime.
+/// Shared with the login controller, so a browser round trip can finish after the view that began it is gone.
 struct ProviderSetupState {
-    var expandedID: String?
-    private(set) var pendingID: String?
+    /// The source whose connection just succeeded.
     private(set) var completedSourceID: String?
-
-    mutating func beginAdding(_ providerID: String, connected: [String]) {
-        pendingID = connected.contains(providerID) ? nil : providerID
-        expandedID = providerID
-        completedSourceID = nil
-    }
 
     mutating func beginConnection() { completedSourceID = nil }
 
-    mutating func cancelAdding(_ providerID: String) {
-        guard pendingID == providerID else { return }
-        pendingID = nil
-        if expandedID == providerID { expandedID = nil }
-    }
-
-    func rows(connected: [String]) -> [String] {
-        guard let pendingID, !connected.contains(pendingID) else { return connected }
-        return [pendingID] + connected
-    }
-
-    func canReorder(connected: [String], busy: Bool) -> Bool {
-        !busy && rows(connected: connected) == connected
-    }
-
-    /// New accounts take the draft's first position. Renewing credentials keeps
-    /// the existing order. Only the matching draft is consumed on success.
-    mutating func connected(providerID: String, sourceID: String, isNew: Bool, order: [String]) -> [String] {
-        if isNew && pendingID == providerID {
-            pendingID = nil
-            expandedID = sourceID
-        }
+    /// The new display order. An added account joins the end of its service's accounts; a new service comes last.
+    /// Renewing a login keeps the order.
+    mutating func connected(_ sourceID: String, isNew: Bool, order: [String]) -> [String] {
         completedSourceID = sourceID
-        return isNew ? [sourceID] + order.filter { $0 != sourceID } : order
-    }
-
-    mutating func addedAPI(_ sourceID: String) {
-        pendingID = nil
-        expandedID = sourceID
-        completedSourceID = nil
+        guard isNew else { return order }
+        var next = order.filter { $0 != sourceID }
+        let service = DisplaySourceID.provider(of: sourceID)
+        let place = next.lastIndex { DisplaySourceID.provider(of: $0) == service }.map { $0 + 1 } ?? next.count
+        next.insert(sourceID, at: place)
+        return next
     }
 }

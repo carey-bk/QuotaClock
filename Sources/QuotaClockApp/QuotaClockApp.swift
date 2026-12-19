@@ -27,6 +27,8 @@ import Network
     @Published var accountFeedback: String?
     @Published var providerSetup = ProviderSetupState()
     @Published var signingIn = false
+    /// The saved account that is being signed in again, or nil while a new one is added.
+    @Published var signingInSourceID: String?
     @Published var switchingAccountID: UUID?
     @Published var accountSwitchStage: String?
     @Published var accountSwitchFeedback: String? {
@@ -70,12 +72,7 @@ import Network
     @Published var preferences: AmbientPreferences
     let onboardingPreview: Bool
     var previewReduceMotion = false
-    #if ONBOARDING_PREVIEW
-    var previewSettingsSection: String?
-    var previewShowDiagnostics = false
-    #endif
     var coordinator: ProviderRefreshCoordinator?
-    var openSettings: (() -> Void)?
     private var statusPanel: StatusPanelController?
     private let pathMonitor = NWPathMonitor()
     private var wasNetworkAvailable: Bool?
@@ -216,17 +213,6 @@ import Network
             await coordinator.refresh(productID: id) { next in await MainActor.run { controller.show(next) } }
         }
     }
-    func saveKey(_ key: String, product: ProductDescriptor) {
-        guard !onboardingPreview else { return }
-        do {
-            try ProductKeychain(.init(providerID: product.providerID, productID: product.id)).save(key)
-            status = "API key saved in Keychain."
-            Task {
-                if let next = await coordinator?.invalidate(product.id) { show(next) }
-                refreshProduct(product.id)
-            }
-        } catch { self.error = "Could not save API key" }
-    }
     func removeKey(_ product: ProductDescriptor) {
         guard !onboardingPreview else { return }
         do {
@@ -238,27 +224,6 @@ import Network
                 refreshProduct(product.id)
             }
         } catch { self.error = "Could not remove API key" }
-    }
-    func setClaudeLoginSource(_ source: String) {
-        guard !onboardingPreview, ["code", "desktop"].contains(source) else { return }
-        UserDefaults.standard.set(source, forKey: "claude.loginSource")
-        Task {
-            if let next = await coordinator?.invalidate("claude-code.subscription") { show(next) }
-            refreshProduct("claude-code.subscription")
-        }
-    }
-    func setCLIProfile(_ profile: String, productID: String) {
-        guard !onboardingPreview else { return }
-        UserDefaults.standard.set(profile, forKey: "profile.\(productID)")
-        Task {
-            if let next = await coordinator?.invalidate(productID) { show(next) }
-        }
-    }
-    func providerEngineSettingsChanged(_ productID: String) {
-        Task {
-            if let next = await coordinator?.invalidate(productID) { snapshot = next }
-            refreshProduct(productID)
-        }
     }
     private func publisher() throws -> SnapshotPublisher {
         try SnapshotPublisher(shared: SnapshotStore(url: SnapshotLocations.shared()), display: SnapshotStore(url: SnapshotLocations.saverExport()))
@@ -387,22 +352,23 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(PlatformPreferences.load().showDockIcon ? .regular : .accessory)
     }
+    /// The menu bar item, refresh and alerts go on without a window.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { AppNavigator.shared.showMain() }
+        return !hasVisibleWindows
+    }
 }
 
 @main struct QuotaClockApp: App {
     @NSApplicationDelegateAdaptor(QuotaClockAppDelegate.self) private var appDelegate
     @StateObject private var model = SnapshotController()
     var body: some Scene {
-        Window("QuotaClock — Settings", id: "settings") { QuotaClockRootView(model: model) }
-            .windowStyle(.hiddenTitleBar)
-            .defaultSize(width: 820, height: 600)
+        Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model) }
+            .defaultSize(width: 980, height: 700)
             .windowResizability(.contentMinSize)
-            .commands { AppUpdateCommands(language: model.preferences.language) }
-        Window("Menu Bar Preview", id: "menu-preview") { FullMenuBarPreview(model: model) }
-            .defaultSize(width: 780, height: 650).windowResizability(.contentSize)
-        Window("Screen Saver Preview", id: "preview") { AmbientPreviewView(model: model).id(model.preferences.appearance) }
-            .defaultSize(width: 900, height: 650)
-
+            .commands { AppCommands(model: model) }
+        Settings { SettingsView(model: model) }
     }
 }
 

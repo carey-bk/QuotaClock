@@ -6,7 +6,7 @@ Dark|ダーク|다크|Sombre
 Light|ライト|라이트|Clair
 Behavior|動作|동작|Comportement
 Menu Bar|メニューバー|메뉴 막대|Barre des menus
-Show QuotaClock in Menu Bar|メニューバーに QuotaClock を表示|메뉴 막대에 QuotaClock 표시|Afficher QuotaClock dans la barre des menus
+Show QuotaClock in Menu Bar|メニューバーに表示|메뉴 막대에 표시|Afficher dans la barre des menus
 Refreshes every minute while QuotaClock is running.|QuotaClock の起動中は毎分更新します。|QuotaClock 실행 중에는 1분마다 새로고침합니다.|Actualisation chaque minute lorsque QuotaClock est ouvert.
 Use App Language for Surfaces|表示にアプリの言語を使用|표시 화면에 앱 언어 사용|Utiliser la langue de l’app pour les affichages
 Products|製品とアカウント|제품 및 계정|Produits et comptes
@@ -55,7 +55,7 @@ Providers|サービス|서비스 제공업체|Fournisseurs
 Refresh|更新|새로고침|Actualiser
 Refresh All|すべて更新|모두 새로고침|Tout actualiser
 Choose which services appear across QuotaClock.|QuotaClock に表示するサービスを選択します。|QuotaClock에 표시할 서비스를 선택하세요.|Choisissez les services à afficher dans QuotaClock.
-Connection|接続状態|연결 상태|Connexion
+Connection|接続|연결|Connexion
 No quota data yet|利用枠データはまだありません|아직 한도 데이터가 없습니다|Aucune donnée de quota
 LOCAL|ローカル|로컬|LOCAL
 API KEY|API キー|API 키|CLÉ API
@@ -393,12 +393,12 @@ Sign in to Codex|Codex にログイン|Codex 로그인|Se connecter à Codex
 Add another Codex account|別の Codex アカウントを追加|다른 Codex 계정 추가|Ajouter un compte Codex
 Choose light, dark, or follow your Mac automatically.|ライト、ダーク、または Mac の設定に合わせます。|라이트, 다크 또는 Mac 설정에 맞추세요.|Choisissez le mode clair, sombre ou suivez votre Mac.
 You can change this anytime in Settings.|設定でいつでも変更できます。|설정에서 언제든지 변경할 수 있습니다.|Vous pouvez modifier ce choix dans les réglages.
-App logo|アプリアイコン|앱 아이콘|Icône de l’application
+App logo|アプリアイコン|앱 아이콘|Icône de l’app
 Classic|クラシック|클래식|Classique
 Illuminated|発光|발광|Lumineuse
 Hero provider|Hero プロバイダー|Hero 제공업체|Fournisseur Hero
 Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order.|Auto Hero は選択したプロバイダーを先頭に表示します。ログイン中のアカウント、または選んだ 1 つのアカウントです。オフの場合は設定した順序で表示します。|Auto Hero는 선택한 제공업체를 먼저 표시합니다. 로그인된 계정 또는 직접 고른 계정 하나입니다. 끄면 지정한 제공업체 순서를 따릅니다.|Auto Hero affiche d’abord le fournisseur choisi : son compte connecté ou le compte que vous désignez. Sinon, les affichages suivent votre ordre.
-Gauge icon|メーターアイコン|계기판 아이콘|Icône de jauge
+Gauge icon|メーター|계기판|Jauge
 Icon color|アイコンの色|아이콘 색상|Couleur de l’icône
 Monochrome|モノクロ|흑백|Monochrome
 Color|カラー|컬러|Couleur
@@ -490,8 +490,7 @@ Update available|アップデートがあります|업데이트 사용 가능|Mi
 Sign In and Switch…|ログインして切り替え…|로그인 후 전환…|Se connecter et changer…
 Sign in to authorize a new session before switching. Quota access does not verify the Codex app login.|切り替える前にログインして新しいセッションを認証してください。使用量の取得は Codex アプリのログインを保証しません。|전환 전에 로그인하여 새 세션을 승인하세요. 할당량 조회가 Codex 앱 로그인을 보장하지는 않습니다.|Connectez-vous pour autoriser une nouvelle session avant de changer de compte. La lecture du quota ne confirme pas la connexion dans Codex.
 Codex login saved and app reopened. Verify the signed-in account in Codex.|Codex のログインを保存し、アプリを再起動しました。Codex でログイン中のアカウントを確認してください。|Codex 로그인을 저장하고 앱을 다시 열었습니다. Codex에서 로그인 계정을 확인하세요.|Connexion Codex enregistrée et application rouverte. Vérifiez le compte connecté dans Codex.
-Show QuotaClock in Dock|Dock に QuotaClock を表示|Dock에 QuotaClock 표시|Afficher QuotaClock dans le Dock
-
+Show QuotaClock in Dock|Dock にアイコンを表示|Dock에 아이콘 표시|Afficher l’icône dans le Dock
 Layout|レイアウト|레이아웃|Disposition
 Retry|再試行|재시도|Réessayer
 Last updated %@|最終更新 %@|마지막 업데이트 %@|Dernière mise à jour %@
@@ -515,7 +514,7 @@ Each window alerts once per cycle, while QuotaClock is running.|各枠につき1
 %@ is running low|%@ の残りがわずかです|%@ 한도가 부족합니다|%@ : quota faible
 %1$@ · %2$@ remaining|%1$@ · 残り %2$@|%1$@ · %2$@ 남음|%1$@ · %2$@ restants
 %@ may run out early|%@ は早めに使い切る可能性があります|%@ 한도가 일찍 소진될 수 있습니다|%@ : épuisement anticipé possible
-At this pace, %1$@ runs out around %2$@.|このペースでは %1$@ は %2$@ ごろになくなります。|이 속도라면 %1$@ 한도가 %2$@쯤 소진됩니다.|À ce rythme, %1$@ sera épuisé vers %2$@.
+%1$@ · at this pace runs out around %2$@|%1$@ · このペースだと %2$@ 頃に尽きます|%1$@ · 이 속도라면 %2$@쯤 소진됩니다|%1$@ · à ce rythme, épuisé vers %2$@
 %@ limit reset|%@ の上限がリセットされました|%@ 한도가 초기화되었습니다|%@ : quota réinitialisé
 %@ balance is low|%@ の残高がわずかです|%@ 잔액이 부족합니다|%@ : solde faible
 %@ left.|残り %@ です。|%@ 남았습니다.|Il reste %@.
@@ -539,3 +538,171 @@ Use at least two modifier keys, such as ⌃⌥, or a function key.|⌃⌥ のよ
 NEXT EXPIRY|次の期限|다음 만료|EXPIRE LE
 RESETS|リセット|초기화|RÉINIT.
 %@ (signed-in account)|%@（ログイン中のアカウント）|%@ (로그인된 계정)|%@ (compte connecté)
+%@ (service limit)|%@（サービス側の制限）|%@ (서비스 제한)|%@ (limite du service)
+%d accounts connected|%d アカウントを接続済み|계정 %d개 연결됨|%d comptes connectés
+%d widgets|%d 個|%d개|%d
+24 hours|24 時間|24시간|24 h
+30 days|30 日|30일|30 jours
+7 days|7 日|7일|7 jours
+5-hour quota|5 時間枠|5시간 한도|Quota 5 h
+5-hour reset|5 時間枠のリセット|5시간 초기화|Réinit. 5 h
+Weekly quota|週間枠|주간 한도|Quota hebdo
+Weekly reset|週間枠のリセット|주간 초기화|Réinit. hebdo
+API key of the coding plan|Coding Plan の API キー|Coding Plan의 API 키|Clé API du Coding Plan
+About %@ left at reset|リセット時に約 %@ 残る見込み|초기화 시 약 %@ 남음|Environ %@ restants à la réinit.
+About QuotaClock|QuotaClock について|QuotaClock에 관하여|À propos de QuotaClock
+Account|アカウント|계정|Compte
+Account authorization|アカウント認可|계정 인증|Autorisation du compte
+Activity|使用量|사용량|Activité
+Add Anyway|このまま追加|그래도 추가|Ajouter quand même
+Add Service|サービスを追加|서비스 추가|Ajouter un service
+Add a service to see its quota here, in the menu bar and in widgets.|サービスを追加すると、ここ、メニューバー、ウィジェットに利用枠が表示されます。|서비스를 추가하면 여기와 메뉴 막대, 위젯에서 한도를 볼 수 있습니다.|Ajoutez un service pour voir son quota ici, dans la barre des menus et dans les widgets.
+Add a widget|ウィジェットを追加|위젯 추가|Ajouter un widget
+Add another|もう 1 つ追加|하나 더 추가|En ajouter un
+Added to this Mac|この Mac に追加済み|이 Mac에 추가됨|Ajoutés à ce Mac
+Advanced: region, endpoint, workspace|詳細：リージョン、エンドポイント、ワークスペース|고급: 지역, 엔드포인트, 작업공간|Avancé : région, point d’accès, espace de travail
+Alerts|通知|알림|Alertes
+Alerts for this source|このソースの通知を受け取る|이 소스의 알림 받기|Alertes pour cette source
+All alerts are off. Choose them in Settings…|通知はすべてオフです。設定で選択…|모든 알림이 꺼져 있습니다. 설정에서 선택…|Toutes les alertes sont désactivées. Choisir dans les réglages…
+All quotas look fine.|すべての利用枠に余裕があります。|모든 한도가 충분합니다.|Tous les quotas sont suffisants.
+All time|累計|누적|Total cumulé
+Antigravity on this Mac|この Mac の Antigravity|이 Mac의 Antigravity|Antigravity sur ce Mac
+App on this Mac|この Mac のアプリ|이 Mac의 앱|App sur ce Mac
+At the current pace|現在のペースでの見込み|현재 속도 기준|Au rythme actuel
+%1$@ · at this pace runs out around %2$@, %3$@ before it resets|%1$@ · このペースだと %2$@ 頃に尽きます（リセットの %3$@ 前）|%1$@ · 이 속도라면 %2$@쯤 소진됩니다(초기화 %3$@ 전)|%1$@ · à ce rythme, épuisé vers %2$@, %3$@ avant la réinitialisation
+Balance is low|残高が少ない|잔액 부족|Solde bas
+Based on the average pace since the last reset. You are told once, with the time it would run out.|前回のリセット以降の平均ペースから計算します。尽きる時刻の目安とともに 1 回だけ通知します。|마지막 초기화 이후의 평균 속도로 계산합니다. 소진 예상 시각과 함께 한 번만 알립니다.|Calculé d’après le rythme moyen depuis la dernière réinitialisation. Une seule alerte, avec l’heure d’épuisement prévue.
+Below|しきい値|기준값 미만|En dessous de
+Browser sign-in|ブラウザログイン|브라우저 로그인|Connexion navigateur
+Card size|カードの大きさ|카드 크기|Taille de la carte
+Check Now|今すぐ確認|지금 확인|Vérifier
+Claude is read no more often than every 5 minutes. Each source's page shows its real interval.|Claude の読み取りは最短でも 5 分ごとです。実際の間隔は各ソースのページに表示されます。|Claude는 최소 5분 간격으로 읽습니다. 실제 간격은 각 소스 페이지에 표시됩니다.|Claude est lu au plus toutes les 5 minutes. La page de chaque source indique son intervalle réel.
+Clear|消去|지우기|Effacer
+Codex app or a browser sign-in|Codex アプリまたはブラウザログイン|Codex 앱 또는 브라우저 로그인|App Codex ou connexion navigateur
+Codex on this Mac|この Mac の Codex|이 Mac의 Codex|Codex sur ce Mac
+Codex quotas|Codex の利用枠|Codex 한도|Quotas Codex
+Command-line sign-in|コマンドラインログイン|명령줄 로그인|Connexion en ligne de commande
+Connect|接続|연결|Connecter
+Connected|接続済み|연결됨|Connecté
+Control-click the desktop, choose Edit Widgets, then search for QuotaClock and drag a size to the desktop or Notification Center.|デスクトップを Control キーを押しながらクリックし、「ウィジェットを編集」を選んで QuotaClock を検索し、好きなサイズをデスクトップか通知センターにドラッグします。|데스크탑을 Control-클릭하고 ‘위젯 편집’을 선택한 뒤 QuotaClock을 검색해 원하는 크기를 데스크탑이나 알림 센터로 드래그하세요.|Cliquez sur le bureau en maintenant Contrôle, choisissez « Modifier les widgets », cherchez QuotaClock, puis faites glisser une taille sur le bureau ou dans le centre de notifications.
+Could not check for updates|アップデートを確認できませんでした|업데이트를 확인할 수 없음|Impossible de rechercher les mises à jour
+Could not check. See whether you are online.|確認できませんでした。ネットワーク接続を確認してください。|확인하지 못했습니다. 인터넷 연결을 확인하세요.|Échec de la vérification. Vérifiez votre connexion.
+Could not save the connection. Check the fields and try again.|接続を保存できませんでした。入力内容を確認してもう一度お試しください。|연결을 저장할 수 없습니다. 입력 내용을 확인한 뒤 다시 시도하세요.|Impossible d’enregistrer la connexion. Vérifiez les champs et réessayez.
+Each quota alerts once per cycle and kind, while QuotaClock is running.|通知は利用枠ごと、種類ごとに 1 周期 1 回です。QuotaClock の起動中のみ届きます。|한도마다 같은 종류의 알림은 주기당 한 번만 보냅니다. QuotaClock 실행 중에만 알립니다.|Chaque quota alerte une fois par cycle et par type, tant que QuotaClock est ouvert.
+Endpoint or enterprise host|エンドポイントまたは企業ホスト|엔드포인트 또는 기업 호스트|Point d’accès ou hôte d’entreprise
+Extra usage|追加使用|추가 사용|Usage supplémentaire
+Featured|メインに設定済み|현재 메인 카드|Mise en avant
+Featured service's logo|メインカードのロゴ|메인 카드 로고|Logo de la carte principale
+Follow the sidebar order|サイドバーの順に従う|사이드바 순서 따르기|Suivre l’ordre de la barre latérale
+Full-Screen Preview|全画面プレビュー|전체 화면 미리보기|Aperçu plein écran
+Granted|付与|지급|Offert
+Icon|アイコン|아이콘|Icône
+If the service needs one|サービスが必要とする場合のみ|서비스에 필요한 경우|Si le service en demande
+Its settings stay on this Mac, so you can add it again at any time.|設定はこの Mac に残るので、いつでも追加し直せます。|설정은 이 Mac에 남아 있어 언제든지 다시 추가할 수 있습니다.|Ses réglages restent sur ce Mac : vous pourrez l’ajouter de nouveau à tout moment.
+Just now|たった今|방금|À l’instant
+Last checked: %@|前回の確認：%@|마지막 확인: %@|Dernière vérification : %@
+Last day|直近 1 日|최근 하루|Dernier jour
+Later|あとで|나중에|Plus tard
+Limit %@|上限 %@|한도 %@|Limite %@
+Login|ログイン|로그인|Connexion
+Menu bar panel|メニューバーのパネル|메뉴 막대 패널|Panneau de la barre des menus
+Menu bar, widgets and screen saver|メニューバー、ウィジェット、スクリーンセーバ|메뉴 막대, 위젯, 화면 보호기|Barre des menus, widgets et économiseur
+More services|その他のサービス|더 많은 서비스|Autres services
+Moves everything by a few points every few minutes, so nothing stays on the same pixels.|数分ごとに表示全体を少しずらし、同じ画素に表示し続けないようにします。|몇 분마다 화면을 조금씩 옮겨 같은 픽셀에 계속 표시되지 않게 합니다.|Décale l’affichage de quelques points toutes les quelques minutes, pour ne jamais rester sur les mêmes pixels.
+Name and connection|名前と接続|이름 및 연결|Nom et connexion
+Needs attention|要確認|확인 필요|À surveiller
+No services yet|サービスがまだありません|아직 서비스가 없음|Aucun service
+Not checked yet|未確認|아직 확인하지 않음|Pas encore vérifié
+Not installed|未インストール|설치되지 않음|Non installé
+Not selected in macOS|macOS で選択されていません|macOS에서 선택되지 않음|Non sélectionné dans macOS
+Nothing found. A service with a Responses-compatible API can be added as a custom API.|見つかりませんでした。Responses 互換 API のサービスはカスタム API として追加できます。|찾을 수 없습니다. Responses 호환 API를 제공하는 서비스는 사용자 지정 API로 추가할 수 있습니다.|Aucun résultat. Un service compatible avec l’API Responses peut être ajouté comme API personnalisée.
+Number of cards|カードの枚数|카드 수|Nombre de cartes
+OK|OK|확인|OK
+Open Again…|もう一度開く…|다시 열기…|Rouvrir…
+Open…|開く…|열기…|Ouvrir…
+Optional|任意|선택 사항|Facultatif
+Other|その他|기타|Autres
+Overview|概要|개요|Vue d’ensemble
+Panel|パネル|패널|Panneau
+Paste the key here|ここにキーを貼り付け|여기에 키 붙여넣기|Collez la clé ici
+Paused|一時停止中|일시 정지됨|En pause
+Paused. Turn on “Read this source” below to continue.|一時停止中です。下の「このソースを読み取る」をオンにすると再開します。|일시 정지되었습니다. 아래의 ‘이 소스 읽기’를 켜면 다시 시작합니다.|En pause. Activez « Lire cette source » ci-dessous pour reprendre.
+Peak day|1 日の最高|일일 최고|Jour record
+Popular|よく使われるサービス|자주 쓰는 서비스|Les plus courants
+Portrait shows the featured card and the one after it.|縦向きではメインカードと次の 1 枚だけを表示します。|세로 화면에서는 메인 카드와 다음 카드 하나만 표시합니다.|En portrait, seules la carte principale et la suivante sont affichées.
+Position under the icon|アイコンに対する位置|아이콘 기준 위치|Position sous l’icône
+Product|プロダクト|제품|Produit
+Provider response changed|サービスの応答形式が変わりました|서비스 응답 형식이 변경됨|La réponse du service a changé
+Provider unavailable|サービスを利用できません|서비스를 사용할 수 없음|Service indisponible
+Quota|利用枠|한도|Quota
+Quota is low|残りの利用枠が少ない|한도 부족|Quota bas
+QuotaClock may not send notifications yet.|QuotaClock の通知はまだ許可されていません。|QuotaClock의 알림이 아직 허용되지 않았습니다.|QuotaClock n’est pas encore autorisé à envoyer des notifications.
+Quotas of other services|その他のサービスの利用枠|다른 서비스의 한도|Quotas des autres services
+Range|期間|기간|Période
+Read this service's sign-in from your browser|ブラウザにあるこのサービスのログイン情報を読み取る|브라우저에서 이 서비스의 로그인 정보 읽기|Lire la connexion à ce service dans votre navigateur
+Read this source|このソースを読み取る|이 소스 읽기|Lire cette source
+Read through|読み取り方法|읽기 방식|Mode de lecture
+Read what is new, then choose whether to download and install it.|更新内容を確認してから、ダウンロードしてインストールするか選べます。|새로운 내용을 확인한 다음 다운로드하고 설치할지 선택하세요.|Consultez les nouveautés, puis choisissez de télécharger et d’installer ou non.
+Read with the CodexBar data engine. Sign in to the service's own tool first, or enter its credentials. They stay in a private file on this Mac that only you can read, and never reach widgets or the screen saver.|CodexBar データエンジンで読み取ります。先にサービス公式ツールにログインするか、認証情報を入力してください。認証情報はこの Mac の本人だけが読めるファイルに保存され、ウィジェットやスクリーンセーバには渡されません。|CodexBar 데이터 엔진으로 읽습니다. 먼저 서비스의 자체 도구에 로그인하거나 인증 정보를 입력하세요. 인증 정보는 본인만 읽을 수 있는 이 Mac의 파일에 저장되며 위젯이나 화면 보호기로 전달되지 않습니다.|Lecture par le moteur de données CodexBar. Connectez-vous d’abord à l’outil du service ou saisissez ses identifiants. Ils restent dans un fichier privé de ce Mac, lisible par vous seul, et ne parviennent jamais aux widgets ni à l’économiseur.
+Recorded since %@|%@ から記録|%@부터 기록|Relevés depuis le %@
+Recording starts with the next reading.|次回の読み取りから記録を始めます。|다음 읽기부터 기록을 시작합니다.|Les relevés commencent à la prochaine lecture.
+Refresh every|更新間隔|새로 고침 간격|Actualisation toutes les
+Refreshed|最終更新|마지막 업데이트|Actualisé
+Region|リージョン|지역|Région
+Remove Account…|アカウントを削除…|계정 제거…|Retirer le compte…
+Remove Key|キーを削除|키 제거|Supprimer la clé
+Remove Service…|サービスを削除…|서비스 제거…|Retirer le service…
+Request failed|リクエストに失敗しました|요청 실패|Échec de la requête
+Request timed out|リクエストがタイムアウトしました|요청 시간 초과|Délai de la requête dépassé
+Required|必須|필수|Obligatoire
+Reset credit expires|リセットクレジットの期限|초기화 이용권 만료|Expiration d’un crédit de réinit.
+Reset credits|リセットクレジット|초기화 이용권|Crédits de réinit.
+Resets in %@|%@後にリセット|%@ 후 초기화|Réinit. dans %@
+Results for “%@”|「%@」の検索結果|‘%@’ 검색 결과|Résultats pour « %@ »
+Runs out around %@|%@ 頃に尽きる見込み|%@쯤 소진|Épuisé vers %@
+Save and Validate|保存して検証|저장 및 검증|Enregistrer et vérifier
+Saved in QuotaClock|QuotaClock に保存|QuotaClock에 저장됨|Enregistré dans QuotaClock
+Saved key|保存済みのキー|저장된 키|Clé enregistrée
+Saved. Enter a new one to replace it|保存済み。新しいキーを入力すると置き換わります|저장됨. 새 키를 입력하면 교체됩니다|Enregistrée. Saisissez-en une autre pour la remplacer
+Screen saver file|スクリーンセーバのファイル|화면 보호기 파일|Fichier de l’économiseur
+Search %d services|%d サービスを検索|서비스 %d개 검색|Rechercher parmi %d services
+See whether you are online, then try again.|ネットワーク接続を確認して、もう一度お試しください。|인터넷 연결을 확인한 뒤 다시 시도하세요.|Vérifiez votre connexion, puis réessayez.
+Set separately|個別に設定|개별 설정|Régler séparément
+Settings…|設定…|설정…|Réglages…
+Setup guide|設定ガイド|설정 안내|Guide d’installation
+Show|表示|보기|Afficher
+Show How|方法を見る|방법 보기|Voir comment
+Show in|表示先|표시 위치|Afficher dans
+Sign in again to keep reading this quota.|利用枠を読み取るには、もう一度ログインしてください。|한도를 계속 읽으려면 다시 로그인하세요.|Reconnectez-vous pour continuer à lire ce quota.
+Signed in|ログイン中|로그인됨|Connecté
+Signed in on this Mac|この Mac でログイン済み|이 Mac에서 로그인됨|Connectés sur ce Mac
+Soonest expires %@|最短の期限 %@|가장 빠른 만료 %@|Premier expire le %@
+Sources|ソース|소스|Sources
+Sources in the panel|パネルに表示するソース|패널에 표시할 소스|Sources du panneau
+Sources on the screen saver|スクリーンセーバに表示するソース|화면 보호기에 표시할 소스|Sources de l’économiseur
+Sources that may alert|通知するソース|알림을 보낼 소스|Sources qui peuvent alerter
+Stop reading %@?|%@ の読み取りをやめますか？|%@ 읽기를 중단할까요?|Arrêter de lire %@ ?
+Style|スタイル|스타일|Style
+The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.|メインカードはパネル、ウィジェット、スクリーンセーバの先頭に表示されます。サービスを選ぶとログイン中のアカウントに追従し、アカウントを選ぶと固定されます。|메인 카드는 패널, 위젯, 화면 보호기에서 맨 앞에 표시됩니다. 서비스를 선택하면 로그인된 계정을 따르고, 계정을 선택하면 그 계정으로 고정됩니다.|La carte principale vient en premier dans le panneau, les widgets et l’économiseur. Choisissez un service pour suivre son compte connecté, ou un compte pour le garder en place.
+The nickname tells your accounts apart, for example Work or Personal.|ニックネームはアカウントの区別に使います（例：Work、Personal）。|닉네임은 계정을 구분하는 데 쓰입니다. 예: Work, Personal.|Le surnom distingue vos comptes, par exemple Work ou Personal.
+The saved settings of this service cannot be read. They are left as they are.|このサービスの保存済み設定を読み取れないため、変更せずに残しています。|이 서비스의 저장된 설정을 읽을 수 없어 그대로 둡니다.|Les réglages enregistrés de ce service sont illisibles. Ils sont laissés tels quels.
+The state of every source and of the widgets, without account names, keys or quota figures. Useful when reporting a problem.|各ソースとウィジェットの状態です。アカウント名、キー、利用枠の数値は含みません。問題の報告に役立ちます。|각 소스와 위젯의 상태입니다. 계정 이름, 키, 한도 수치는 포함하지 않습니다. 문제를 알릴 때 유용합니다.|L’état de chaque source et des widgets, sans nom de compte, clé ni chiffre de quota. Utile pour signaler un problème.
+Theme|テーマ|테마|Thème
+These figures are from %@.|%@ 時点の値を表示しています。|%@ 기준 수치입니다.|Ces chiffres datent de %@.
+This removes its saved login and its quota history. Codex remains signed in.|保存されたログイン情報と利用枠の履歴を削除します。Codex はログインしたままです。|저장된 로그인 정보와 한도 기록이 삭제됩니다. Codex 로그인은 유지됩니다.|Supprime la connexion enregistrée et l’historique du quota. Codex reste connecté.
+This window|今回|이번 주기|Période en cours
+Tokens, last 7 days|直近 7 日のトークン|최근 7일 토큰|Tokens, 7 derniers jours
+Topped up|チャージ|충전|Rechargé
+Total|合計|합계|Total
+Trend|推移|추이|Évolution
+Version %@ is available|バージョン %@ が利用できます|버전 %@ 사용 가능|La version %@ est disponible
+View Update…|アップデートを表示…|업데이트 보기…|Voir la mise à jour…
+Welcome guide|ようこそガイド|시작 가이드|Guide de bienvenue
+When a quota resets|利用枠がリセットされたとき|한도가 초기화될 때|À la réinitialisation
+When something runs out|残りが少なくなったとき|곧 소진될 때|Avant épuisement
+Widgets and Screen Saver|ウィジェットとスクリーンセーバ|위젯 및 화면 보호기|Widgets et économiseur
+Will run out before it resets|リセット前に尽きる見込み|초기화 전에 소진될 때|Sera épuisé avant la réinitialisation
+Workspace, project or deployment ID|ワークスペース、プロジェクト、またはデプロイメント ID|작업공간, 프로젝트 또는 배포 ID|ID d’espace de travail, de projet ou de déploiement
+You have the latest version.|最新バージョンです。|최신 버전입니다.|Vous avez la dernière version.
+macOS is waiting for your approval.|macOS で許可が必要です。|macOS에서 승인이 필요합니다.|macOS attend votre accord.
+used up|使い切り|소진됨|épuisé

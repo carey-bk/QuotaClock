@@ -29,12 +29,23 @@ import QuotaCore
         alertDetector = UserDefaults.standard.data(forKey: "quota.alertState.v1")
             .flatMap { try? JSONDecoder().decode(QuotaAlertDetector.self, from: $0) } ?? QuotaAlertDetector()
         super.init()
+        #if !ONBOARDING_PREVIEW // Previews run without an app bundle, which the notification center requires.
         UNUserNotificationCenter.current().delegate = self
+        #endif
+    }
+    func binding(source id: String) -> Binding<Bool> {
+        Binding(get: { !self.alerts.mutedSources.contains(id) }, set: { allowed in
+            self.updateAlerts { if allowed { $0.mutedSources.remove(id) } else { $0.mutedSources.insert(id) } }
+        })
     }
     func refreshPermission() async {
+        #if ONBOARDING_PREVIEW
+        authorized = true
+        #else
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         authorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
         permissionDenied = settings.authorizationStatus == .denied
+        #endif
     }
     func setEnabled(_ value: Bool) {
         generation += 1
@@ -73,12 +84,13 @@ import QuotaCore
         let events = detector.consume(snapshot)
         if let data = try? JSONEncoder().encode(detector) { defaults.set(data, forKey: stateKey) }
         let epoch = generation
-        for event in events {
+        for event in events where !alerts.mutedSources.contains(event.accountID) {
             let name = snapshot.providers.first { $0.id == event.accountID }?.account?.signature ?? "Codex"
             let content = UNMutableNotificationContent()
             content.title = AppText.value(event.weekly ? "Codex weekly limit reset" : "Codex 5-hour limit reset", language)
             content.body = String(format: AppText.value("%@ · A new quota window has started.", language), name)
             content.sound = .default
+            content.threadIdentifier = event.accountID; content.userInfo = ["sourceID": event.accountID]
             Task {
                 await refreshPermission()
                 guard enabled, generation == epoch, authorized else { return }
@@ -108,6 +120,11 @@ import QuotaCore
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         await MainActor.run { self.anyEnabled ? [.banner, .sound] : [] }
     }
+    /// Clicking a notification shows the source it is about.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let source = response.notification.request.content.userInfo["sourceID"] as? String
+        await MainActor.run { AppNavigator.shared.showMain(source.map { .source($0) }) }
+    }
 }
 
 struct QuotaAlertCopy {
@@ -130,7 +147,7 @@ struct QuotaAlertCopy {
             body = left + (event.date.map { " · " + t("RESET") + " " + time($0) } ?? "")
         case .runsOutEarly:
             title = String(format: t("%@ may run out early"), name)
-            body = String(format: t("At this pace, %1$@ runs out around %2$@."), window, event.date.map(time) ?? "—")
+            body = String(format: t("%1$@ · at this pace runs out around %2$@"), window, event.date.map(time) ?? "—")
         case .reset:
             title = String(format: t("%@ limit reset"), name)
             body = String(format: t("%@ · A new quota window has started."), window)

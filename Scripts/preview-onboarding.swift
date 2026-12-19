@@ -15,8 +15,6 @@ import QuotaCore
         let model = SnapshotController(onboardingPreview: true)
         model.preferences.language = AppLanguage(rawValue: argument("--language", fallback: "english")) ?? .english
         model.previewReduceMotion = args.contains("--reduce-motion")
-        model.previewSettingsSection = argument("--settings-section", fallback: "AI Services")
-        model.previewShowDiagnostics = args.contains("--diagnostics")
         model.refreshing = args.contains("--refreshing")
         model.signingIn = args.contains("--connecting")
         let step = OnboardingStep(rawValue: Int(argument("--step", fallback: "0")) ?? 0) ?? .welcome
@@ -83,12 +81,8 @@ import QuotaCore
             model.snapshot = QuotaSnapshot(generatedAt: .now, providers: providers)
             model.snapshot?.platformPreferences = model.platform
         }
-        let host = NSHostingView(rootView: args.contains("--full-menu") ? AnyView(FullMenuBarPreview(model: model)) : AnyView(QuotaClockRootView(model: model, flow: flow)))
-        if args.contains("--full-menu") {
-            let layout = MenuPanelLayout(content: MenuPanelContent(snapshot: model.snapshot), detailed: model.platform.menuBarHeroLarge, available: 900)
-            let height = max(280, layout.height + 10)
-            window.setContentSize(NSSize(width: 780, height: height + 44))
-        }
+        // The main window, settings and the panel have their own checks: check-windows.sh and check-menu-panel.sh.
+        let host = NSHostingView(rootView: QuotaClockRootView(model: model, flow: flow))
         window.contentView = host
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
