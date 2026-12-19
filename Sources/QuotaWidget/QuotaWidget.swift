@@ -21,7 +21,7 @@ struct WidgetMeterChoice: AppEntity {
     var title: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
     static func identifier(provider: String, product: String, meter: String) -> String {
-        String(decoding: try! JSONEncoder().encode([provider, product, meter]), as: UTF8.self)
+        (try? JSONEncoder().encode([provider, product, meter])).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
     var components: [String]? {
         guard let values = try? JSONDecoder().decode([String].self, from: Data(id.utf8)), values.count == 3 else { return nil }
@@ -150,27 +150,29 @@ struct QuotaWidgetIntent: WidgetConfigurationIntent {
 }
 struct QuotaEntry: TimelineEntry {
     let date: Date
-    let snapshot: QuotaSnapshot?
-    let configuration: QuotaWidgetIntent
+    /// Store only the single resolved provider for this widget to keep timeline archives minimal.
+    let provider: ProviderQuota?
 }
 struct QuotaTimelineProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> QuotaEntry { QuotaEntry(date: .now, snapshot: nil, configuration: QuotaWidgetIntent()) }
+    func placeholder(in context: Context) -> QuotaEntry { QuotaEntry(date: .now, provider: nil) }
     func snapshot(for configuration: QuotaWidgetIntent, in context: Context) async -> QuotaEntry { read(configuration) }
     func timeline(for configuration: QuotaWidgetIntent, in context: Context) async -> Timeline<QuotaEntry> {
         Timeline(entries: [read(configuration)], policy: .after(Date().addingTimeInterval(900)))
     }
     private func read(_ configuration: QuotaWidgetIntent) -> QuotaEntry {
         let logger = Logger(subsystem: "com.quotaclock", category: "widget")
-        let snapshot: QuotaSnapshot?
+        let provider: ProviderQuota?
         do {
             let value = try SnapshotStore(url: SnapshotLocations.shared()).read()
-            snapshot = value
+            provider = WidgetAccountSelection.provider(in: value, providerID: configuration.family?.id, accountID: configuration.account?.id,
+                legacySourceID: configuration.source?.id, legacyMetric: configuration.metric.map { $0.components ?? [] },
+                legacyProviderID: configuration.provider?.providerID)
             logger.notice("Read revision=\(value.revision.uuidString, privacy: .public)")
         } catch {
-            snapshot = nil
-            logger.error("Could not read shared snapshot: \(error.localizedDescription, privacy: .public)")
+            provider = nil
+            logger.error("Could not read shared snapshot: \(error.localizedDescription, privacy: .private)")
         }
-        return QuotaEntry(date: .now, snapshot: snapshot, configuration: configuration)
+        return QuotaEntry(date: .now, provider: provider)
     }
 }
 struct QuotaWidgetView: View {
@@ -180,14 +182,8 @@ struct QuotaWidgetView: View {
     private var language: AppLanguage {
         AppLanguage(rawValue: UserDefaults(suiteName: SnapshotLocations.appGroup)?.string(forKey: "ui.widgetLanguage") ?? "english") ?? .english
     }
-    private var provider: ProviderQuota? {
-        guard let snapshot = entry.snapshot else { return nil }
-        return WidgetAccountSelection.provider(in: snapshot, providerID: entry.configuration.family?.id, accountID: entry.configuration.account?.id,
-            legacySourceID: entry.configuration.source?.id, legacyMetric: entry.configuration.metric.map { $0.components ?? [] },
-            legacyProviderID: entry.configuration.provider?.providerID)
-    }
     var body: some View {
-        WidgetCardContent(provider: provider, family: family, language: language, renderingMode: renderingMode)
+        WidgetCardContent(provider: entry.provider, family: family, language: language, renderingMode: renderingMode)
             .containerBackground(for: .widget) {
                 if renderingMode == .fullColor { WidgetCardBackground() }
                 else { Color.clear }

@@ -34,11 +34,15 @@ signature = subprocess.check_output([str(signer), '--account', 'com.quotaclock.a
 # Parse only the documented XML attributes from Sparkle's output.
 enclosure = ET.fromstring('<enclosure xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" '+signature+'/>')
 namespace = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
-assert enclosure.get('{'+namespace+'}edSignature'), 'Missing Sparkle signature'
-assert int(enclosure.get('length')) == archive.stat().st_size
+ed_signature = enclosure.get('{'+namespace+'}edSignature')
+if not ed_signature:
+    raise SystemExit('Missing Sparkle signature')
+if int(enclosure.get('length') or -1) != archive.stat().st_size:
+    raise SystemExit('Archive byte length does not match Sparkle signature output')
 public_key = subprocess.check_output([str(signer.parent/'generate_keys'), '--account', 'com.quotaclock.app', '-p'], text=True).strip()
-assert public_key == info['SUPublicEDKey'], 'Signing key does not match the shipped app'
-subprocess.run([str(signer), '--account', 'com.quotaclock.app', '--verify', str(archive), enclosure.get('{'+namespace+'}edSignature')], check=True)
+if public_key != info['SUPublicEDKey']:
+    raise SystemExit('Signing key does not match the shipped app')
+subprocess.run([str(signer), '--account', 'com.quotaclock.app', '--verify', str(archive), ed_signature], check=True)
 ET.register_namespace('sparkle', namespace)
 rss = ET.Element('rss', {'version':'2.0'})
 channel = ET.SubElement(rss, 'channel')

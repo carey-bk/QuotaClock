@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, redesign-2.0]
+
+permissions:
+  contents: read
+
+jobs:
+  swift-tests:
+    name: QuotaCore Tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Run Swift tests
+        run: swift test
+      - name: Check bundled engine licenses stay in sync with upstream
+        run: python3 Scripts/update-provider-engine-licenses.py --check
+
+  website:
+    name: Website Build & Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Check website JavaScript syntax
+        run: |
+          node --check site/app.js
+          node --check site/i18n.js
+      - name: Build and validate website
+        run: |
+          python3 Scripts/build-site.py --output _site_ci
+          python3 Scripts/check-site.py --directory _site_ci

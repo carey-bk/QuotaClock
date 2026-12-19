@@ -85,7 +85,7 @@ struct CodexSwitchTransaction {
             return String(raw[range])
         }
     }
-    private func regularData(_ url: URL, limit: Int) throws -> Data? {
+    static func readRegularFile(_ url: URL, limit: Int) throws -> Data? {
         var status = stat()
         if lstat(url.path, &status) != 0 {
             if errno == ENOENT { return nil }
@@ -103,6 +103,9 @@ struct CodexSwitchTransaction {
         let data = try handle.readToEnd() ?? Data()
         guard data.count <= limit else { throw CodexSwitchError.unsafePath }
         return data
+    }
+    private func regularData(_ url: URL, limit: Int) throws -> Data? {
+        try Self.readRegularFile(url, limit: limit)
     }
     private func readAuth() throws -> Data? { try regularData(authURL, limit: 131_072) }
     private func replaceAuth(_ data: Data?, expected: Data?) throws {
@@ -153,7 +156,13 @@ struct CodexSwitchTransaction {
             try apply(journal.nextVault, accounts: journal.after)
         } else if current?.identityKey == previous?.identityKey {
             try apply(journal.previousVault, accounts: journal.before)
-        } else { throw CodexSwitchError.recoveryRequired }
+        } else {
+            // The user signed out or switched to a third account externally while a switch
+            // was interrupted. Preserve both saved backups in Keychain (treating the target
+            // as handed off so its refresh lineage is never double-claimed) and clear the lock
+            // instead of deadlocking multi-account management permanently.
+            try apply(journal.nextVault, accounts: journal.after)
+        }
         try clear()
     }
     func commit(to id: UUID, accounts: [ProviderAccount], expectedCurrentIdentity: String?) throws -> [ProviderAccount] {

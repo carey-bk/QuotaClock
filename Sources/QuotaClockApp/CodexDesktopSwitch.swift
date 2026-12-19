@@ -96,8 +96,9 @@ enum CodexDesktopSwitchError: Error, LocalizedError {
 
         if let daemon = managed.first(where: { $0.role == .server }) {
             progress("Stopping Codex service…")
-            daemonToRestart = URL(fileURLWithPath: daemon.process.executable)
-            do { try await runtime.runDaemon(daemonToRestart!, "stop", home) }
+            let daemonURL = URL(fileURLWithPath: daemon.process.executable)
+            daemonToRestart = daemonURL
+            do { try await runtime.runDaemon(daemonURL, "stop", home) }
             catch { throw CodexDesktopSwitchError.daemonStopFailed }
         }
         // `daemon stop` deliberately leaves the package updater running. It is
@@ -175,7 +176,14 @@ enum CodexDesktopSwitchError: Error, LocalizedError {
             let pid: Int32; let processIdentity: Identity
         }
         return [(ManagedRole.server, "daemon.pid"), (.updater, "daemon-updater.pid")].compactMap { role, name in
-            guard let data = try? Data(contentsOf: home.appendingPathComponent("app-server-daemon/" + name)), data.count < 16_384,
+            let pidURL = home.appendingPathComponent("app-server-daemon/" + name)
+            var st = stat()
+            guard lstat(pidURL.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1,
+                  st.st_uid == getuid(), st.st_size <= 16_384 else { return nil }
+            let fd = open(pidURL.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { return nil }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            guard let data = try? handle.readToEnd(), data.count < 16_384,
                   let record = try? JSONDecoder().decode(Record.self, from: data),
                   let process = all.first(where: { $0.id == record.pid }),
                   process.startSeconds == record.processIdentity.startSeconds,
@@ -195,25 +203,39 @@ enum CodexDesktopSwitchError: Error, LocalizedError {
     static func runDaemon(_ executable: URL, command: String, home: URL) async throws {
         let process = Process()
         process.executableURL = executable; process.arguments = ["app-server", "daemon", command]
-        var environment = ProcessInfo.processInfo.environment
+        let inherited = ProcessInfo.processInfo.environment
+        let allowed = ["HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                       "http_proxy", "https_proxy", "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"]
+        var environment = inherited.filter { allowed.contains($0.key) }
         environment["CODEX_HOME"] = home.path
         process.environment = environment
         process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { throw CodexDesktopSwitchError.daemonStopFailed }
-        let deadline = Date().addingTimeInterval(15)
-        while process.isRunning {
-            if Date() >= deadline || Task.isCancelled {
-                process.terminate()
-                // Only our short-lived lifecycle command; do not leave it capable
-                // of completing a delayed stop after we've restored Desktop.
-                let until = Date().addingTimeInterval(1)
-                while process.isRunning && Date() < until { try? await Task.sleep(nanoseconds: 50_000_000) }
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                throw CodexDesktopSwitchError.quitTimedOut
-            }
-            try await Task.sleep(nanoseconds: 100_000_000)
+        let terminate: @Sendable () -> Void = {
+            if process.isRunning { process.terminate() }
+            let until = Date().addingTimeInterval(1)
+            while process.isRunning && Date() < until { Thread.sleep(forTimeInterval: 0.02) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
         }
-        guard process.terminationStatus == 0 else { throw CodexDesktopSwitchError.daemonStopFailed }
+        try await withTaskCancellationHandler {
+            let deadline = Date().addingTimeInterval(15)
+            while process.isRunning {
+                if Date() >= deadline || Task.isCancelled {
+                    terminate()
+                    throw Task.isCancelled ? CancellationError() : CodexDesktopSwitchError.quitTimedOut
+                }
+                do { try await Task.sleep(nanoseconds: 100_000_000) }
+                catch {
+                    terminate()
+                    throw CancellationError()
+                }
+            }
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw CodexDesktopSwitchError.daemonStopFailed }
+        } onCancel: {
+            if process.isRunning { process.terminate() }
+        }
     }
 
     static func processes() throws -> [RunningProcess] {
@@ -223,25 +245,27 @@ enum CodexDesktopSwitchError: Error, LocalizedError {
         let bytes = Int32(ids.count * MemoryLayout<Int32>.stride)
         let received = proc_listallpids(&ids, bytes)
         guard received > 0, received < ids.count else { throw CodexDesktopSwitchError.processInspection }
+        let currentUID = getuid()
         var result: [RunningProcess] = []
         for id in ids.prefix(Int(received)) where id > 0 {
             var info = proc_bsdinfo()
             guard proc_pidinfo(id, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { continue }
-            guard info.pbi_status != UInt32(SZOMB) else { continue }
+            guard info.pbi_status != UInt32(SZOMB), info.pbi_uid == currentUID else { continue }
             // PROC_PIDPATHINFO_MAXSIZE is a C macro (4 * MAXPATHLEN) that Swift
             // does not import from proc_info.h.
             var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
             let read = proc_pidpath(id, &path, UInt32(path.count))
             if read <= 0 {
-                guard info.pbi_uid == getuid(), kill(id, 0) == 0 else { continue }
+                guard kill(id, 0) == 0 else { continue }
                 // A running executable can have been unlinked by an app update.
-                // Kernel name remains available; retain ancestry and still detect Codex.
+                // Kernel name remains available; retain ancestry and start time to prevent PID-reuse mismatches.
                 let nameCapacity = MemoryLayout.size(ofValue: info.pbi_name)
                 let name = withUnsafePointer(to: &info.pbi_name) {
                     $0.withMemoryRebound(to: CChar.self, capacity: nameCapacity) { String(cString: $0) }
                 }
                 guard !name.isEmpty else { throw CodexDesktopSwitchError.processInspection }
-                result.append(RunningProcess(id: id, parent: Int32(info.pbi_ppid), executable: name))
+                result.append(RunningProcess(id: id, parent: Int32(info.pbi_ppid), executable: name,
+                                             startSeconds: info.pbi_start_tvsec, startMicroseconds: info.pbi_start_tvusec))
                 continue
             }
             result.append(RunningProcess(id: id, parent: Int32(info.pbi_ppid), executable: String(cString: path), startSeconds: info.pbi_start_tvsec, startMicroseconds: info.pbi_start_tvusec))

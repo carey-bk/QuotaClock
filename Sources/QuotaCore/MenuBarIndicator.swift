@@ -14,7 +14,7 @@ public struct MenuBarIndicator: Equatable, Sendable {
             (visible?.hero ?? visible?.providers.first { $0.displayPreference?.heroEligible ?? true })
         providerID = provider?.baseProviderID
         providerName = provider?.sourceTitle ?? "QuotaClock"
-        isStale = provider?.health?.usingLastKnownGood == true || provider?.health?.state == .stale
+        isStale = provider?.isQuotaStale(at: now) ?? false
         guard let meter = provider?.primaryMeter else { text = "—"; fraction = nil; tone = .unknown; return }
         if meter.kind == .percentageQuota {
             let value = NSDecimalNumber(decimal: meter.value).doubleValue

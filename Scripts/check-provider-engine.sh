@@ -14,7 +14,8 @@ import json,re,sys
 from pathlib import Path
 rows=json.loads(Path(sys.argv[1]).read_text())
 ids=re.findall(r'\.init\(id: "([^"]+)"',Path('Sources/QuotaCore/ProviderEngineCatalog.swift').read_text())
-assert len(rows)==len(ids)
-assert {r['provider'] for r in rows}==set(ids)
+if len(rows) != len(ids) or {r['provider'] for r in rows} != set(ids):
+    raise SystemExit(f'Provider mismatch: engine={len(rows)} catalog={len(ids)}')
 print(f'Bundled engine: both architectures; {len(ids)} provider IDs match; isolated no-network registry probe passed.')
 PY
+python3 Scripts/update-provider-engine-licenses.py --check

@@ -28,12 +28,21 @@ public struct GenericAPIConfiguration: Codable, Equatable, Identifiable, Sendabl
         guard !name.isEmpty, name.count <= 60, !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
               model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"#, options: .regularExpression) != nil,
               baseURL.utf8.count <= 2048, apiProtocol.supported,
-              var parts = URLComponents(string: baseURL), parts.scheme == "https", parts.host?.isEmpty == false,
+              var parts = URLComponents(string: baseURL), parts.scheme == "https",
+              let rawHost = parts.host, !rawHost.isEmpty,
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else {
             throw ResponsesUsageError.configuration
         }
+        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        guard !host.hasPrefix("169.254."), !host.hasPrefix("fe80:") else {
+            throw ResponsesUsageError.configuration
+        }
+        let segments = parts.path.split(separator: "/")
+        guard !segments.contains("."), !segments.contains("..") else {
+            throw ResponsesUsageError.configuration
+        }
         let path = parts.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        parts.path = "/" + (path.split(separator: "/").last == "responses" ? path : (path.isEmpty ? "responses" : path + "/responses"))
+        parts.path = "/" + (segments.last == "responses" ? path : (path.isEmpty ? "responses" : path + "/responses"))
         guard let url = parts.url else { throw ResponsesUsageError.configuration }
         return url
     }

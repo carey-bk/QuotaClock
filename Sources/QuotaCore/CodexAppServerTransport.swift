@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 public struct CodexAccountData: Sendable {
     public let rateLimits: Data
@@ -30,7 +31,16 @@ public struct CodexAppServerTransport: Sendable {
     }
     static func resolveExecutable(applications: [URL], home: URL) -> String? {
         executableCandidates(applications: applications, home: home)
-            .first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+            .first(where: { isSafeExecutable(atPath: $0) })
+    }
+    private static func isSafeExecutable(atPath path: String) -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return false }
+        var st = stat()
+        guard stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return false }
+        // Reject world-writable binaries; for user-owned standalone installs also reject group-writable.
+        if st.st_mode & 0o002 != 0 { return false }
+        if st.st_uid != 0 && st.st_uid != getuid() { return false }
+        return true
     }
     public func readRateLimits() async throws -> Data { try await readAccountData().rateLimits }
     public func readAccountData() async throws -> CodexAccountData {
@@ -58,9 +68,14 @@ public struct CodexAppServerTransport: Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = accountArguments(isolated: false)
+        let inherited = ProcessInfo.processInfo.environment
+        let allowed = ["HOME", "CODEX_HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                       "http_proxy", "https_proxy", "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"]
+        process.environment = inherited.filter { allowed.contains($0.key) }
         let input = Pipe(), output = Pipe()
         process.standardInput = input; process.standardOutput = output
-        process.standardError = Pipe() // Never retain diagnostic output, which may mention account state.
+        process.standardError = FileHandle.nullDevice // Never retain or deadlock on diagnostic output.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do { try process.run() } catch { throw ProviderFetchError.unavailable }
         guard cancellation.register(process) else { throw CancellationError() }
         let timeout = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
@@ -69,18 +84,23 @@ public struct CodexAppServerTransport: Sendable {
         timeout.resume()
         defer {
             timeout.cancel()
+            try? input.fileHandleForWriting.close()
             if process.isRunning { process.terminate() }
-            input.fileHandleForWriting.closeFile()
-            output.fileHandleForReading.closeFile()
+            let until = Date().addingTimeInterval(1)
+            while process.isRunning && Date() < until { Thread.sleep(forTimeInterval: 0.01) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+            try? output.fileHandleForReading.close()
         }
         let requests: [[String: Any]] = [
-            ["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "QuotaClock", "title": "QuotaClock", "version": "0.1.0"], "capabilities": [:]]],
+            ["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "QuotaClock", "title": "QuotaClock", "version": "0.10.0"], "capabilities": [:]]],
             ["method": "initialized", "params": [:]],
             ["id": 2, "method": "account/rateLimits/read"]
         ]
         func send(_ request: [String: Any]) throws {
             let data = try JSONSerialization.data(withJSONObject: request)
-            input.fileHandleForWriting.write(data + Data([0x0A]))
+            do { try input.fileHandleForWriting.write(contentsOf: data + Data([0x0A])) }
+            catch { throw ProviderFetchError.unavailable }
         }
         for request in requests { try send(request) }
         var rateLimits: Data?

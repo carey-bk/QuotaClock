@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import CommonCrypto
+import Darwin
 
 /// Read-only Desktop OAuth support. Never refresh or rewrite another app's credentials.
 public enum ClaudeDesktopCredentials {
@@ -9,6 +10,7 @@ public enum ClaudeDesktopCredentials {
               encrypted.prefix(3) == Data("v10".utf8), !password.isEmpty else { return nil }
         let salt = Array("saltysalt".utf8)
         var key = [UInt8](repeating: 0, count: 16)
+        defer { _ = memset_s(&key, key.count, 0, key.count) }
         let derived = password.withUnsafeBytes { bytes in
             CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), bytes.baseAddress!.assumingMemoryBound(to: CChar.self), password.count,
                                 salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1003, &key, 16)
@@ -16,6 +18,7 @@ public enum ClaudeDesktopCredentials {
         guard derived == kCCSuccess else { return nil }
         let input = Array(encrypted.dropFirst(3)), iv = [UInt8](repeating: 32, count: 16)
         var output = [UInt8](repeating: 0, count: input.count + 16), count = 0
+        defer { _ = memset_s(&output, output.count, 0, output.count) }
         let status = CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
                              key, 16, iv, input, input.count, &output, output.count, &count)
         guard status == kCCSuccess else { return nil }
@@ -47,9 +50,9 @@ public enum ClaudeDesktopCredentials {
     }
 
     static func account() -> (token: String, plan: String?)? {
+        guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/config.json")
-        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_048_576,
-              let data = try? Data(contentsOf: url),
+        guard let data = try? CodexSwitchTransaction.readRegularFile(url, limit: 1_048_576),
               let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let accountID = config["lastKnownAccountUuid"] as? String,
               let encoded = config["oauth:tokenCacheV2"] as? String,
@@ -63,7 +66,7 @@ public enum ClaudeDesktopCredentials {
               let clear = decrypt(encrypted, password: password),
               let account = decode(in: clear, accountID: accountID) else { return nil }
         // Discard results if Desktop switched identity while Keychain access was pending.
-        guard let fresh = try? Data(contentsOf: url), fresh == data else { return nil }
+        guard let fresh = try? CodexSwitchTransaction.readRegularFile(url, limit: 1_048_576), fresh == data else { return nil }
         return account
     }
 }

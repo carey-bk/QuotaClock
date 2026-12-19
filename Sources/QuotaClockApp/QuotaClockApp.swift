@@ -80,10 +80,13 @@ import Network
     private var recoveryTask: Task<Void, Never>?
     private var periodicTask: Task<Void, Never>?
     private var accountObservationTask: Task<Void, Never>?
+    private var widgetReloadTask: Task<Void, Never>?
+    private var lastWidgetFingerprint: [ProviderQuota]?
     private let logger = Logger(subsystem: "com.quotaclock", category: "publisher")
     init(onboardingPreview: Bool = false) {
         self.onboardingPreview = onboardingPreview
-        platform = onboardingPreview ? PlatformPreferences() : PlatformPreferences.load()
+        let loaded = onboardingPreview ? PlatformPreferences.LoadResult(preferences: PlatformPreferences(), recoveredFromCorruption: false) : PlatformPreferences.loadChecked()
+        platform = loaded.preferences
         preferences = onboardingPreview ? AmbientPreferences() : AmbientPreferences.read()
         if onboardingPreview { return } // No storage, Keychain, networking, timers or status item in previews.
         applyAppearance()
@@ -93,7 +96,11 @@ import Network
             try? preferences.write()
         }
         UserDefaults(suiteName: SnapshotLocations.appGroup)?.set(preferences.effectiveWidgetLanguage.rawValue, forKey: "ui.widgetLanguage")
-        try? platform.save()
+        if loaded.recoveredFromCorruption {
+            self.error = "Could not read saved display settings. Existing data was backed up."
+        } else {
+            try? platform.save()
+        }
         do { customAPIs = try apiRegistry.read() }
         catch { self.error = "Could not load custom API settings. Existing data was preserved." }
         load()
@@ -117,7 +124,10 @@ import Network
                 try? await Task.sleep(for: .seconds(5))
                 if Task.isCancelled { break }
                 if let self {
-                    if let coordinator = self.coordinator, await coordinator.hasAutomaticRefreshDue() { await self.refreshAll(manual: false) }
+                    if let coordinator = self.coordinator {
+                        if let stale = try? await coordinator.markStale() { self.show(stale) }
+                        if await coordinator.hasAutomaticRefreshDue() { await self.refreshAll(manual: false) }
+                    }
                 } else { break }
             }
         }
@@ -131,6 +141,7 @@ import Network
     }
     deinit {
         periodicTask?.cancel(); accountObservationTask?.cancel(); recoveryTask?.cancel()
+        feedbackDismissTask?.cancel(); accountReloadTask?.cancel(); signInTask?.cancel(); widgetReloadTask?.cancel()
         pathMonitor.cancel()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
     }
@@ -202,8 +213,21 @@ import Network
                 next.connectionOrder = (next.connectionOrder ?? []) + [definition.providerID]
             }
         } else { next.enabledProducts.remove(id) }
-        savePlatform(next)
-        if enabled { refreshProduct(id) }
+        guard next != platform else { return }
+        if onboardingPreview { platform = next; applyLogo(); return }
+        do {
+            try next.save(); platform = next; applyLogo()
+            let policy: NSApplication.ActivationPolicy = next.showDockIcon ? .regular : .accessory
+            if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+        } catch { self.error = "Could not save display settings"; return }
+        Task { [weak self] in
+            guard let self, let coordinator = self.coordinator else { return }
+            do { self.show(try await coordinator.configure(next)) }
+            catch { self.error = "Could not publish display settings"; return }
+            if enabled, self.switchingAccountID == nil {
+                await coordinator.refresh(productID: id) { updated in await MainActor.run { self.show(updated) } }
+            }
+        }
     }
     func refreshProduct(_ id: String) {
         guard switchingAccountID == nil else { return }
@@ -256,10 +280,22 @@ import Network
         } catch { self.error = "Storage unavailable: \(error.localizedDescription)" }
     }
     func show(_ next: QuotaSnapshot) {
+        if let current = snapshot, next.generatedAt < current.generatedAt { return }
         if !onboardingPreview { QuotaNotifications.shared.consume(next, language: preferences.language) }
         snapshot = next
-        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotLocations.widgetKind)
+        scheduleWidgetReload(for: next)
         logger.notice("Published revision=\(next.revision.uuidString, privacy: .public) providers=\(next.providers.count)")
+    }
+    private func scheduleWidgetReload(for next: QuotaSnapshot) {
+        guard !onboardingPreview else { return }
+        let widgetProviders = next.forSurface(.widget).providers
+        guard widgetProviders != lastWidgetFingerprint else { return }
+        lastWidgetFingerprint = widgetProviders
+        widgetReloadTask?.cancel()
+        widgetReloadTask = Task {
+            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+            WidgetCenter.shared.reloadTimelines(ofKind: SnapshotLocations.widgetKind)
+        }
     }
     func refreshAll(manual: Bool = true) async {
         guard let coordinator, !refreshing, switchingAccountID == nil else { return }
@@ -293,13 +329,30 @@ import Network
         let definitions = productDefinitions.filter { $0.providerID == id && $0.supported }
         if value, let first = definitions.first { next.enabledProducts.insert(first.id) }
         else { for product in definitions { next.enabledProducts.remove(product.id) } }
-        savePlatform(next)
-        if value { refresh(id) }
+        guard next != platform else { return }
+        if onboardingPreview { platform = next; applyLogo(); return }
+        do {
+            try next.save(); platform = next; applyLogo()
+            let policy: NSApplication.ActivationPolicy = next.showDockIcon ? .regular : .accessory
+            if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+        } catch { self.error = "Could not save display settings"; return }
+        Task { [weak self] in
+            guard let self, let coordinator = self.coordinator else { return }
+            do { self.show(try await coordinator.configure(next)) }
+            catch { self.error = "Could not publish display settings"; return }
+            if value { self.refresh(id) }
+        }
     }
     func repairExport() {
         guard !onboardingPreview else { return }
-        do { try publisher().repairDisplay(); status = "Display replica repaired." }
-        catch { self.error = error.localizedDescription }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                if let coordinator = self.coordinator { try await coordinator.repairDisplay() }
+                else { try self.publisher().repairDisplay() }
+                self.status = "Display replica repaired."
+            } catch { self.error = error.localizedDescription }
+        }
     }
     func copyDiagnostics() {
         let lines = ["QuotaClock diagnostics", "version: \(AppVersion.display())", "build: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")", "revision: \(snapshot?.revision.uuidString ?? "none")"] +
@@ -322,13 +375,21 @@ import Network
                 process.standardOutput = output; process.standardError = FileHandle.nullDevice
                 do {
                     try process.run()
+                    try? output.fileHandleForWriting.close()
                     let deadline = Date().addingTimeInterval(3)
+                    let readTask = Task.detached { output.fileHandleForReading.readDataToEndOfFile() }
                     while process.isRunning && Date() < deadline {
                         try await Task.sleep(nanoseconds: 50_000_000)
                     }
-                    if process.isRunning { process.terminate(); return nil }
+                    if process.isRunning {
+                        process.terminate()
+                        process.waitUntilExit()
+                        readTask.cancel()
+                        return nil
+                    }
+                    process.waitUntilExit()
                     guard process.terminationStatus == 0 else { return nil }
-                    let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    let text = String(decoding: await readTask.value, as: UTF8.self)
                     return text.contains("com.quotaclock.app.providerwidget")
                 } catch { return nil }
             }.value

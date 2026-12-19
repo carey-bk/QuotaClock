@@ -15,21 +15,24 @@ extension SnapshotController {
             }
             let usage = try await ResponsesUsageTransport().validate(config, credential: key.trimmingCharacters(in: .whitespacesAndNewlines))
             try keychain.save(key)
-            do {
-                try await usageStore.append(ObservedUsageRecord(timestamp: .now, providerID: config.providerID,
-                    productID: config.productID, model: config.model, usage: usage))
-                try apiRegistry.write(customAPIs + [config])
-            } catch {
-                try? keychain.delete(); try? await usageStore.remove(productID: config.productID)
-                throw ResponsesUsageError.storage
-            }
-            customAPIs.append(config)
-            await coordinator?.register(GenericAPIProduct(configuration: config, store: usageStore))
+            let previousAPIs = customAPIs
             var next = platform
             next.enabledProducts.insert(config.productID)
             next.connectionOrder = (next.connectionOrder ?? []) + [config.providerID]
             next.menuOrder.append(config.providerID); next.saverOrder.append(config.providerID)
-            try next.save(); platform = next
+            do {
+                try await usageStore.append(ObservedUsageRecord(timestamp: .now, providerID: config.providerID,
+                    productID: config.productID, model: config.model, usage: usage))
+                try apiRegistry.write(previousAPIs + [config])
+                try next.save()
+            } catch {
+                try? apiRegistry.write(previousAPIs)
+                try? keychain.delete(); try? await usageStore.remove(productID: config.productID)
+                throw ResponsesUsageError.storage
+            }
+            customAPIs.append(config)
+            platform = next
+            await coordinator?.register(GenericAPIProduct(configuration: config, store: usageStore))
             if let coordinator {
                 do { show(try await coordinator.configure(next)) }
                 catch { self.error = "Could not publish display settings" }

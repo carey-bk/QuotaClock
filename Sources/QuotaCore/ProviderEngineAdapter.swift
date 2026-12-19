@@ -102,11 +102,43 @@ public struct ProviderEngineAdapter: ProductAdapter {
 private actor ProviderEngineGate {
     static let shared = ProviderEngineGate()
     private var running = 0
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     func acquire() async throws {
-        while running >= 2 { try await Task.sleep(nanoseconds: 100_000_000) }
-        try Task.checkCancellation(); running += 1
+        try Task.checkCancellation()
+        if running < 2 {
+            running += 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else if running < 2 {
+                    running += 1
+                    continuation.resume()
+                } else {
+                    waiters.append((id, continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
     }
-    func release() { running -= 1 }
+    private func cancelWaiter(_ id: UUID) {
+        if let index = waiters.firstIndex(where: { $0.id == id }) {
+            let waiter = waiters.remove(at: index)
+            waiter.continuation.resume(throwing: CancellationError())
+        }
+    }
+    func release() {
+        while !waiters.isEmpty {
+            let waiter = waiters.removeFirst()
+            waiter.continuation.resume()
+            return
+        }
+        running = max(0, running - 1)
+    }
 }
 
 public struct BundledProviderEngine: ProviderEngineTransport {
@@ -115,10 +147,18 @@ public struct BundledProviderEngine: ProviderEngineTransport {
         guard ProviderEngineCatalog.all.contains(where: { $0.id == provider }) else { throw ProviderFetchError.invalidResponse }
         try await ProviderEngineGate.shared.acquire()
         do {
-            let config = try ProviderEngineConfiguration.ensure(provider)
             let cancellation = ProcessCancellation()
             let result = try await withTaskCancellationHandler(operation: {
-                try await Task.detached(priority: .utility) { try Self.run(provider: provider, config: config, cancellation: cancellation) }.value
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .utility).async {
+                        do {
+                            let data = try ProviderEngineConfiguration.withRuntimeConfig(provider) { config in
+                                try Self.run(provider: provider, config: config, cancellation: cancellation)
+                            }
+                            continuation.resume(returning: data)
+                        } catch { continuation.resume(throwing: error) }
+                    }
+                }
             }, onCancel: { cancellation.cancel() })
             await ProviderEngineGate.shared.release()
             return result
@@ -157,7 +197,19 @@ public struct BundledProviderEngine: ProviderEngineTransport {
                 data.append(contentsOf: bytes.prefix(count))
             } else if count == 0 { break }
             else if errno == EAGAIN || errno == EWOULDBLOCK {
-                if !process.isRunning { break }
+                if !process.isRunning {
+                    // Drain any remaining bytes buffered in the pipe until EOF.
+                    var drained = 0
+                    while drained < 2_097_152 {
+                        let tail = Darwin.read(fd, &bytes, bytes.count)
+                        if tail > 0 {
+                            guard data.count + tail <= 2_097_152 else { oversized = true; break }
+                            data.append(contentsOf: bytes.prefix(tail))
+                            drained += tail
+                        } else { break }
+                    }
+                    break
+                }
                 Thread.sleep(forTimeInterval: 0.01)
             } else if errno != EINTR { oversized = true; break }
         }

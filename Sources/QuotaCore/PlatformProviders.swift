@@ -16,7 +16,10 @@ enum MeterJSON {
     static func date(_ value: Any?, milliseconds: Bool = false) throws -> Date? {
         guard let value, !(value is NSNull) else { return nil }
         if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite, n.doubleValue > 0 {
-            return Date(timeIntervalSince1970: n.doubleValue / (milliseconds ? 1000 : 1))
+            let seconds = n.doubleValue / (milliseconds ? 1000 : 1)
+            // Guard against corrupted/millisecond-as-second timestamps overflowing Int conversion later.
+            guard seconds > 0, seconds <= 4_102_444_800 else { throw ProviderFetchError.invalidResponse }
+            return Date(timeIntervalSince1970: seconds)
         }
         if let s = value as? String {
             let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -34,7 +37,7 @@ enum MeterJSON {
 struct ProductHTTPTransport: Sendable {
     var client: any ProviderHTTPClient
     func get(_ url: String, key: String?, bearer: Bool = true) async throws -> Data {
-        guard let key, !key.isEmpty else { throw ProviderFetchError.authenticationRequired }
+        guard let key, !key.isEmpty, !key.contains("\r"), !key.contains("\n") else { throw ProviderFetchError.authenticationRequired }
         var request = URLRequest(url: URL(string: url)!)
         request.timeoutInterval = 15
         request.setValue(bearer ? "Bearer \(key)" : key, forHTTPHeaderField: "Authorization")

@@ -8,12 +8,21 @@ public enum SnapshotLocations {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { throw SnapshotError.groupUnavailable }
         return container.appendingPathComponent("Library/Application Support/QuotaClock/snapshot.json")
     }
-    /// Public POSIX account lookup avoids the saver host's sandbox-remapped NSHomeDirectory.
+    /// Thread-safe POSIX account lookup avoids the saver host's sandbox-remapped NSHomeDirectory.
     /// This is an explicitly exported display file, NOT another app's private container.
-    public static func saverExport() throws -> URL {
-        guard let account = getpwuid(getuid()), let home = account.pointee.pw_dir else { throw SnapshotError.invalidData }
+    private static let resolvedHomeDirectory: URL? = {
+        let uid = getuid()
+        let bufSize = max(16_384, Int(sysconf(_SC_GETPW_R_SIZE_MAX)))
+        var buffer = [CChar](repeating: 0, count: bufSize)
+        var pwd = passwd()
+        var result: UnsafeMutablePointer<passwd>?
+        guard getpwuid_r(uid, &pwd, &buffer, bufSize, &result) == 0,
+              result != nil, let home = pwd.pw_dir else { return nil }
         return URL(fileURLWithPath: String(cString: home), isDirectory: true)
-            .appendingPathComponent("Library/Application Support/QuotaClock/Display/snapshot.json")
+    }()
+    public static func saverExport() throws -> URL {
+        guard let home = resolvedHomeDirectory else { throw SnapshotError.invalidData }
+        return home.appendingPathComponent("Library/Application Support/QuotaClock/Display/snapshot.json")
     }
     public static func saverPreferences() throws -> URL {
         try saverExport().deletingLastPathComponent().appendingPathComponent("preferences.json")

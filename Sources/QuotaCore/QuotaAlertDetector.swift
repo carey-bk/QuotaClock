@@ -64,8 +64,10 @@ public struct QuotaAlertDetector: Codable, Sendable {
             let muted = settings.mutedSources.contains(provider.id)
             var found: [Event] = []
             for limit in provider.limits { found += observe(limit, of: provider, updated: updated, settings: settings, now: now) }
-            if provider.limits.isEmpty, let balance = provider.primaryBalance {
-                found += observe(balance, of: provider, updated: updated, settings: settings)
+            if let balances = provider.balances {
+                for balance in balances {
+                    found += observe(balance, of: provider, updated: updated, settings: settings)
+                }
             }
             if !muted { events += found.filter { settings.enables($0.kind) } }
         }
@@ -82,20 +84,24 @@ public struct QuotaAlertDetector: Codable, Sendable {
         }
         var raised = old?.raised ?? [], events: [Event] = []
         // Services may restate an expired window once more; wait for evidence of a new one.
+        // Also recognize early resets (e.g. Reset Credit or slight clock skew) when resetAt advances
+        // and remaining quota jumps upward.
         let expired = old?.resetAt.map { updated >= $0 } ?? false
         let advanced = limit.resetAt.map { next in next > updated && next.timeIntervalSince(old?.resetAt ?? next) >= 600 } ?? false
-        let renewed = expired && (advanced || (limit.resetAt == nil && value > (old?.value ?? 100)))
+        let earlyReset = !expired && advanced && value > (old?.value ?? 100)
+        let renewed = earlyReset || (expired && (advanced || (limit.resetAt == nil && value > (old?.value ?? 100))))
         if renewed {
             raised = []
             // An untouched window that rolls over is not news, and neither is a reset long past
             // that only surfaces because the app was closed.
             let grace = max(3_600, (QuotaPace.window(for: limit) ?? 0) * 0.2)
-            if let old, old.value < 100, updated.timeIntervalSince(old.resetAt ?? updated) <= grace, provider.baseProviderID != "codex" { events.append(event(.reset, limit.resetAt)) }
+            let withinGrace = earlyReset || updated.timeIntervalSince(old?.resetAt ?? updated) <= grace
+            if let old, old.value < 100, withinGrace, provider.baseProviderID != "codex" { events.append(event(.reset, limit.resetAt)) }
         } else if value >= settings.lowThreshold + Self.rearmMargin { raised.remove(.low) }
 
         if value < settings.lowThreshold, raised.insert(.low).inserted { events.append(event(.low, limit.resetAt)) }
         let window = QuotaPace.window(for: limit)
-        if case .runsOut(let date) = QuotaPace.project(remaining: value, resetAt: limit.resetAt, window: window, at: now),
+        if case .runsOut(let date) = QuotaPace.project(remaining: value, resetAt: limit.resetAt, window: window, at: updated),
            let reset = limit.resetAt, let window, value <= 80, reset.timeIntervalSince(date) >= window * 0.1 {
             // Running low already says as much.
             if raised.insert(.runsOutEarly).inserted, value >= settings.lowThreshold || !settings.low { events.append(event(.runsOutEarly, date)) }

@@ -15,17 +15,18 @@ final class ReleaseVersionComparison: NSObject, SUVersionComparison {
         versions = [:]
         for item in items { versions[item.versionString] = AppVersion(item.displayVersionString) }
         if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-           let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+           let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           versions[build] == nil {
             versions[build] = AppVersion(version)
         }
     }
     func best(in appcast: SUAppcast) -> SUAppcastItem? {
         guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let local = AppVersion(current) else { return SUAppcastItem.empty() }
-        return appcast.items.filter { item in
-            guard let version = AppVersion(item.displayVersionString) else { return false }
-            return version > local
-        }.max { AppVersion($0.displayVersionString)! < AppVersion($1.displayVersionString)! } ?? SUAppcastItem.empty()
+        return appcast.items.compactMap { item -> (SUAppcastItem, AppVersion)? in
+            guard let version = AppVersion(item.displayVersionString), version > local else { return nil }
+            return (item, version)
+        }.max { $0.1 < $1.1 }?.0 ?? SUAppcastItem.empty()
     }
     func compareVersion(_ a: String, toVersion b: String) -> ComparisonResult {
         lock.lock(); defer { lock.unlock() }

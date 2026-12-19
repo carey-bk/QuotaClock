@@ -6,7 +6,8 @@ public struct DeepSeekKeychain: Sendable {
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "com.quotaclock.deepseek.api-key",
-         kSecAttrAccount as String: "default"]
+         kSecAttrAccount as String: "default",
+         kSecAttrSynchronizable as String: false]
     }
     public func read() -> String? {
         guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
@@ -21,9 +22,12 @@ public struct DeepSeekKeychain: Sendable {
     public func save(_ key: String) throws {
         guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { throw ProviderFetchError.unavailable }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw ProviderFetchError.authenticationRequired }
+        guard !trimmed.isEmpty, !trimmed.contains("\r"), !trimmed.contains("\n") else { throw ProviderFetchError.authenticationRequired }
         let data = Data(trimmed.utf8)
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let status = SecItemUpdate(query as CFDictionary, [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ] as CFDictionary)
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw ProviderFetchError.unavailable }
         var item = query
@@ -61,10 +65,29 @@ public enum DeepSeekBalanceParser {
 public protocol ProviderHTTPClient: Sendable {
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
 }
+private final class EphemeralNoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
 public struct LiveProviderHTTPClient: ProviderHTTPClient {
     public init() {}
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await URLSession.shared.data(for: request)
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: config, delegate: EphemeralNoRedirectDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(for: request)
+        var data = Data()
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count > 2_097_152 { throw ProviderFetchError.invalidResponse }
+        }
+        return (data, response)
     }
 }
 public struct DeepSeekProviderAdapter: ProviderAdapter {
@@ -75,7 +98,7 @@ public struct DeepSeekProviderAdapter: ProviderAdapter {
         self.credential = credential; self.client = client
     }
     public func fetchQuota(at date: Date) async throws -> ProviderQuota {
-        guard let key = credential(), !key.isEmpty else { throw ProviderFetchError.authenticationRequired }
+        guard let key = credential(), !key.isEmpty, !key.contains("\r"), !key.contains("\n") else { throw ProviderFetchError.authenticationRequired }
         var request = URLRequest(url: URL(string: "https://api.deepseek.com/user/balance")!)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 15
@@ -83,12 +106,15 @@ public struct DeepSeekProviderAdapter: ProviderAdapter {
             let (data, response) = try await client.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw ProviderFetchError.unavailable }
             switch http.statusCode {
-            case 200: return try DeepSeekBalanceParser.parse(data, at: date)
+            case 200:
+                guard data.count <= 1_048_576 else { throw ProviderFetchError.invalidResponse }
+                return try DeepSeekBalanceParser.parse(data, at: date)
             case 401, 403: throw ProviderFetchError.authenticationRequired
             case 429: throw ProviderFetchError.rateLimited
             default: throw ProviderFetchError.unavailable
             }
         } catch let error as URLError {
+            if error.code == .cancelled { throw CancellationError() }
             throw error.code == .timedOut ? ProviderFetchError.timeout : ProviderFetchError.unavailable
         }
     }

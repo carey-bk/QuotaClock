@@ -106,15 +106,35 @@ public struct PlatformPreferences: Codable, Equatable, Sendable {
         menuOrder = ids; saverOrder = ids
     }
     public func preference(_ id: String) -> ProviderDisplayPreference { display[id] ?? .init() }
-    public static func load(defaults: UserDefaults = .standard) -> Self {
-        if let data = defaults.data(forKey: "platform.preferences.v2"), let value = try? JSONDecoder().decode(Self.self, from: data) { return value }
-        guard ["codex", "claude-code", "deepseek"].contains(where: { defaults.object(forKey: "provider.\($0).enabled") != nil }) else { return Self() }
+    public struct LoadResult: Sendable {
+        public let preferences: PlatformPreferences
+        public let recoveredFromCorruption: Bool
+        public init(preferences: PlatformPreferences, recoveredFromCorruption: Bool) {
+            self.preferences = preferences
+            self.recoveredFromCorruption = recoveredFromCorruption
+        }
+    }
+    public static func loadChecked(defaults: UserDefaults = .standard) -> LoadResult {
+        if let data = defaults.data(forKey: "platform.preferences.v2") {
+            if let value = try? JSONDecoder().decode(Self.self, from: data) {
+                return LoadResult(preferences: value, recoveredFromCorruption: false)
+            }
+            // Preserve unreadable preference data instead of silently overwriting it on startup.
+            defaults.set(data, forKey: "platform.preferences.v2.corrupt")
+            return LoadResult(preferences: Self(), recoveredFromCorruption: true)
+        }
+        guard ["codex", "claude-code", "deepseek"].contains(where: { defaults.object(forKey: "provider.\($0).enabled") != nil }) else {
+            return LoadResult(preferences: Self(), recoveredFromCorruption: false)
+        }
         var migrated = Self()
         migrated.codexMultiAccount = false // migrate the legacy current-session connection once
         for id in ["codex", "claude-code", "deepseek"] where defaults.object(forKey: "provider.\(id).enabled") as? Bool ?? true {
             migrated.enabledProducts.insert(ProviderCatalog.legacyProductID(id))
         }
-        return migrated
+        return LoadResult(preferences: migrated, recoveredFromCorruption: false)
+    }
+    public static func load(defaults: UserDefaults = .standard) -> Self {
+        loadChecked(defaults: defaults).preferences
     }
     public func save(defaults: UserDefaults = .standard) throws {
         defaults.set(try JSONEncoder().encode(self), forKey: "platform.preferences.v2")
@@ -145,9 +165,9 @@ public extension ProviderQuota {
         // The legacy percentage slot must not take precedence over a selected non-percentage meter.
         if primary?.kind != .percentageQuota { result.limits = [] }
         result.balances = product.balances
-        if let primary, primary.kind == .balance {
-            let balance = product.balances?.first { $0.currency == primary.currency }
-                ?? BalanceAmount(currency: primary.currency!, total: primary.value)
+        if let primary, primary.kind == .balance, let currency = primary.currency {
+            let balance = product.balances?.first { $0.currency == currency }
+                ?? BalanceAmount(currency: currency, total: primary.value)
             result.balances = [balance]
         }
         result.planName = product.planName; result.health = product.health

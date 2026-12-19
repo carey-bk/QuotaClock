@@ -227,7 +227,7 @@ struct OnboardingView: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    Image("ProviderOpenAI").resizable().scaledToFit().frame(width: 30, height: 30)
+                    Image("ProviderOpenAI").renderingMode(.template).resizable().scaledToFit().frame(width: 30, height: 30).foregroundStyle(.primary)
                     Text("Codex").font(.system(size: 22, weight: .semibold))
                     Spacer()
                     Text(t(model.signingIn ? "Connecting…" : model.accountFeedback == nil ? "Not started" : "Connection needs attention"))

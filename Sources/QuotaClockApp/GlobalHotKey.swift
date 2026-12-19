@@ -25,7 +25,9 @@ import QuotaCore
         let previous = shortcut
         shortcut = next
         guard register() else {
-            shortcut = previous; problem = "Another app already uses this shortcut. Choose another."
+            shortcut = previous
+            if isActive { _ = register() }
+            problem = "Another app already uses this shortcut. Choose another."
             return
         }
         problem = nil
@@ -39,7 +41,9 @@ import QuotaCore
     }
     private func apply() {
         guard isActive, shortcut != nil else { unregister(); return }
-        problem = register() ? nil : "Another app already uses this shortcut. Choose another."
+        if !register() {
+            problem = "Another app already uses this shortcut. Choose another."
+        }
     }
     private func register() -> Bool {
         unregister()
@@ -91,13 +95,15 @@ struct GlobalShortcutRecorder: View {
     let language: AppLanguage
     var preview = false
     @State private var monitor: Any?
+    @State private var wasActiveBeforeRecording = false
     private func t(_ key: String) -> String { AppText.value(key, language) }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent {
                 HStack(spacing: 8) {
                     Button(monitor != nil ? t("Press a shortcut…") : hotKey.shortcut?.label ?? t("Record Shortcut")) { monitor == nil ? start() : stop() }
-                        .accessibilityLabel(t("Open panel with")).accessibilityValue(hotKey.shortcut?.label ?? "")
+                        .accessibilityLabel(t("Open panel with"))
+                        .accessibilityValue(monitor != nil ? t("Press a shortcut…") : hotKey.shortcut?.label ?? "")
                     if hotKey.shortcut != nil, monitor == nil {
                         Button { hotKey.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                             .buttonStyle(.plain).help(t("Remove")).accessibilityLabel(t("Remove"))
@@ -110,8 +116,10 @@ struct GlobalShortcutRecorder: View {
     }
     private func start() {
         // The current combination must reach the recorder instead of opening the panel.
+        wasActiveBeforeRecording = hotKey.isActive
         hotKey.isActive = false
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in
+            if event.type == .leftMouseDown { stop(); return event }
             if event.keyCode == 53 { stop(); return nil }
             if let shortcut = GlobalShortcut(event) { hotKey.record(shortcut); stop() } else { hotKey.reject() }
             return nil
@@ -120,6 +128,6 @@ struct GlobalShortcutRecorder: View {
     private func stop() {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor); self.monitor = nil
-        hotKey.isActive = true
+        if wasActiveBeforeRecording { hotKey.isActive = true }
     }
 }

@@ -37,7 +37,7 @@ private enum JSONField {
     }
     static func date(_ value: Any?) throws -> Date? {
         guard let value, !(value is NSNull) else { return nil }
-        if let seconds = number(value), seconds > 0 { return Date(timeIntervalSince1970: seconds) }
+        if let seconds = number(value), seconds > 0, seconds <= 4_102_444_800 { return Date(timeIntervalSince1970: seconds) }
         if let string = value as? String {
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -366,6 +366,7 @@ public enum ClaudeCredentialSource {
     }
     public static func accessToken() -> String? { account()?.token }
     static func account() -> (token: String, plan: String?)? {
+        guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
         func decode(_ data: Data) -> (token: String, plan: String?)? {
             accessToken(in: data).map { ($0, plan(in: data)) }
         }
@@ -379,7 +380,7 @@ public enum ClaudeCredentialSource {
         // Do not bypass a denied Keychain read with a possibly unrelated file account.
         guard status == errSecItemNotFound else { return nil }
         let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
-        guard let data = try? Data(contentsOf: path) else { return nil }
+        guard let data = try? CodexSwitchTransaction.readRegularFile(path, limit: 1_048_576) else { return nil }
         return decode(data)
     }
 }

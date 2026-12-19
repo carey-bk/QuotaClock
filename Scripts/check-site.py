@@ -95,7 +95,8 @@ for prefix,(code,tag) in languages.items():
         if code!='en':
             leftovers={word for text in page.visible for word in re.findall(r'(?<![\w.@/-])[a-z]{3,}(?![\w-])',text) if word not in allowed_english}
             if leftovers:errors.append(f'{name}: untranslated text {sorted(leftovers)[:12]}')
-    index=pages[prefix+'index.html']
+    index=pages.get(prefix+'index.html')
+    if not index: continue
     for key in ('description','og:title','og:description','og:image','og:image:alt','twitter:card'):
         if not index.meta.get(key):errors.append(f'{prefix}index.html: missing {key}')
     try:

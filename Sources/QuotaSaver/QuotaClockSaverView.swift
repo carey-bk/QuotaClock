@@ -6,11 +6,20 @@ import OSLog
 
 @objc(QuotaClockSaverView)
 final class QuotaClockSaverView: ScreenSaverView {
+    private struct FileStamp: Equatable {
+        let modified: Date?
+        let size: Int?
+        static func read(_ url: URL) -> Self? {
+            guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { return nil }
+            return Self(modified: values.contentModificationDate, size: values.fileSize)
+        }
+    }
     private var snapshot: QuotaSnapshot?
     private var preferences = AmbientPreferences.read()
     private var lastRead = Date.distantPast
+    private var lastSnapshotStamp: FileStamp?
+    private var lastPrefsStamp: FileStamp?
     private var lastMinute = -1
-    private var lastPage = -1
     private var lastDrift = -1
     private var host: NSHostingView<AmbientDisplay>?
     private let logger = Logger(subsystem: "com.quotaclock", category: "saver")
@@ -38,27 +47,43 @@ final class QuotaClockSaverView: ScreenSaverView {
         refresh(force: true)
     }
     override func startAnimation() { super.startAnimation(); refresh(force: true) }
+    override func stopAnimation() {
+        super.stopAnimation()
+        lastSnapshotStamp = nil
+        lastPrefsStamp = nil
+    }
     override func animateOneFrame() { refresh(force: false) }
     private func refresh(force: Bool) {
         let now = Date()
         var changed = force
         if force || now.timeIntervalSince(lastRead) >= 2 {
             lastRead = now
-            if let next = try? SnapshotStore(url: SnapshotLocations.saverExport()).read(), snapshot?.revision != next.revision {
-                snapshot = next
-                logger.notice("Export read revision=\(next.revision.uuidString, privacy: .public)")
-                changed = true
+            if let snapshotURL = try? SnapshotLocations.saverExport() {
+                let stamp = FileStamp.read(snapshotURL)
+                if force || stamp != lastSnapshotStamp {
+                    lastSnapshotStamp = stamp
+                    if let next = try? SnapshotStore(url: snapshotURL).read(), snapshot?.revision != next.revision {
+                        snapshot = next
+                        logger.notice("Export read revision=\(next.revision.uuidString, privacy: .public)")
+                        changed = true
+                    }
+                }
             }
-            let nextPrefs = AmbientPreferences.read()
-            if nextPrefs != preferences { preferences = nextPrefs; changed = true }
+            if let prefsURL = try? SnapshotLocations.saverPreferences() {
+                let stamp = FileStamp.read(prefsURL)
+                if force || stamp != lastPrefsStamp {
+                    lastPrefsStamp = stamp
+                    let nextPrefs = AmbientPreferences.read()
+                    if nextPrefs != preferences { preferences = nextPrefs; changed = true }
+                }
+            }
         }
         let minute = Int(now.timeIntervalSince1970 / 60)
-        let page = Int(now.timeIntervalSince1970 / Double(max(15, min(30, preferences.pageDuration))))
         let drift = Int(now.timeIntervalSince1970 / 240)
-        if minute != lastMinute || page != lastPage || drift != lastDrift { changed = true }
+        if minute != lastMinute || drift != lastDrift { changed = true }
         guard changed else { return }
-        lastMinute = minute; lastPage = page; lastDrift = drift
+        lastMinute = minute; lastDrift = drift
         host?.rootView = AmbientDisplay(snapshot: snapshot, preferences: preferences, now: now,
-            page: page, preview: isPreview, accelerated: false)
+            page: 0, preview: isPreview, accelerated: false)
     }
 }

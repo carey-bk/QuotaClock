@@ -6,8 +6,10 @@ public enum DeepSeekLocalUsage {
     public static func meters(data: Data, at date: Date, calendar: Calendar = .current) throws -> [Meter] {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["version"] as? Int == 1, let days = root["days"] as? [String: Any] else { throw ProviderFetchError.invalidResponse }
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        let day = String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
+        let day = String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
         guard let providers = days[day] as? [String: Any],
               let models = providers["deepseek-official"] as? [String: [String: Any]], !models.isEmpty else { return [] }
         var tokens: Decimal = 0, spend: Decimal = 0
@@ -31,7 +33,7 @@ public enum DeepSeekLocalUsage {
             } else { priced = false }
         }
         guard tokens <= Decimal(Int64.max) else { throw ProviderFetchError.invalidResponse }
-        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))!
+        let end = gregorian.date(byAdding: .day, value: 1, to: gregorian.startOfDay(for: date)) ?? date.addingTimeInterval(86_400)
         var result = [Meter(id: "local.today.tokens", displayName: "Usage Today · DSH", kind: .usage,
             value: tokens, unit: "tokens", resetAt: end, primaryEligible: false, updatedAt: date, reliability: .communityVerified)]
         if priced { result.append(Meter(id: "local.today.cny", displayName: "Estimated CNY · DSH", kind: .spend,

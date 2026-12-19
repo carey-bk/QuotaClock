@@ -940,9 +940,9 @@
     "zh-TW": "所有版本 ↗"
   },
   {
-    "en": "Source available. No open-source license is granted at this time.",
-    "zh-CN": "源代码公开可查；目前未授予开源许可。",
-    "zh-TW": "原始碼公開可查；目前未授予開源授權。"
+    "en": "Open-source under the MIT License.",
+    "zh-CN": "基于 MIT 协议开源。",
+    "zh-TW": "採用 MIT 授權條款開源。"
   },
   {
     "en": "Questions, answered.",

@@ -17,9 +17,15 @@ public struct QuotaHistoryPoint: Codable, Equatable, Sendable {
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(Int(at.timeIntervalSince1970.rounded()), forKey: .at)
+        func safeSeconds(_ date: Date) -> Int64 {
+            let raw = date.timeIntervalSince1970
+            guard raw.isFinite else { return 0 }
+            let clamped = min(max(raw.rounded(), -62_135_596_800), 253_402_300_799)
+            return Int64(clamped)
+        }
+        try c.encode(safeSeconds(at), forKey: .at)
         try c.encode((value * 100).rounded() / 100, forKey: .value)
-        try c.encodeIfPresent(resetAt.map { Int($0.timeIntervalSince1970.rounded()) }, forKey: .resetAt)
+        try c.encodeIfPresent(resetAt.map(safeSeconds), forKey: .resetAt)
     }
 }
 
@@ -55,15 +61,25 @@ public struct QuotaHistory: Codable, Equatable, Sendable {
     /// Returns whether anything was recorded.
     public mutating func record(_ product: ProductQuota, at now: Date) -> Bool {
         var changed = false
-        for meter in product.meters where [.percentageQuota, .balance, .credits].contains(meter.kind) {
+        let cutoff = now.addingTimeInterval(60)
+        for meter in product.meters where [.percentageQuota, .absoluteQuota, .balance, .credits].contains(meter.kind) {
             let point = QuotaHistoryPoint(at: now, value: NSDecimalNumber(decimal: meter.value).doubleValue, resetAt: meter.resetAt)
             guard point.value.isFinite else { continue }
-            // A clock that was briefly set ahead must not block every later sample.
-            var points = (series[meter.id] ?? []).filter { $0.at <= now.addingTimeInterval(60) }
+            var points = series[meter.id] ?? []
+            // Fast path for monotonic timestamps; trim only when clock moved backwards.
+            if let last = points.last, last.at > cutoff {
+                points = points.filter { $0.at <= cutoff }
+            }
             guard Self.isWorthRecording(point, after: points.last, percentage: meter.kind == .percentageQuota) else { continue }
             points.append(point)
             series[meter.id] = Self.compacted(points, now: now)
             changed = true
+        }
+        if changed {
+            let oldest = now.addingTimeInterval(-Self.retention)
+            for key in series.keys {
+                if let last = series[key]?.last, last.at < oldest { series.removeValue(forKey: key) }
+            }
         }
         return changed
     }
@@ -81,15 +97,41 @@ public struct QuotaHistory: Codable, Equatable, Sendable {
     static func compacted(_ points: [QuotaHistoryPoint], now: Date) -> [QuotaHistoryPoint] {
         let rawStart = now.addingTimeInterval(-rawRetention), oldest = now.addingTimeInterval(-retention)
         guard let first = points.first, first.at < rawStart else { return points }
+        // Binary search the first sample inside rawRetention so already-compacted hourly prefixes
+        // are not repeatedly rebuilt on every append.
+        var low = 0, high = points.count
+        while low < high {
+            let mid = (low + high) / 2
+            if points[mid].at < rawStart { low = mid + 1 } else { high = mid }
+        }
+        let split = low // points[0..<split] are older than rawStart
+        var startIndex = 0
+        if first.at < oldest {
+            var lo = 0, hi = split
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if points[mid].at < oldest { lo = mid + 1 } else { hi = mid }
+            }
+            startIndex = lo
+        }
+        // Check if the tail of the old region needs hourly merging (new samples just crossed rawStart).
+        var needsMerge = startIndex > 0
+        if !needsMerge, split >= 2 {
+            let lastOldHour = Int(points[split - 1].at.timeIntervalSince1970 / 3600)
+            let prevOldHour = Int(points[split - 2].at.timeIntervalSince1970 / 3600)
+            if lastOldHour == prevOldHour { needsMerge = true }
+        }
+        if !needsMerge { return points }
         var result: [QuotaHistoryPoint] = []
+        result.reserveCapacity(points.count - startIndex)
         var lastHour: Int?
-        for point in points where point.at >= oldest {
-            guard point.at < rawStart else { result.append(point); continue }
+        for index in startIndex..<split {
+            let point = points[index]
             let hour = Int(point.at.timeIntervalSince1970 / 3600)
-            // The last reading of each hour stands for it.
             if hour == lastHour { result[result.count - 1] = point } else { result.append(point) }
             lastHour = hour
         }
+        if split < points.count { result.append(contentsOf: points[split...]) }
         return result
     }
 
@@ -131,8 +173,17 @@ public struct QuotaHistoryStore: Sendable {
         var value = QuotaHistory()
         let url = directory.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: url.path) {
-            do { value = try JSONDecoder().decode(QuotaHistory.self, from: Data(contentsOf: url)) }
-            catch { refreshLog.error("\(name, privacy: .public) history unreadable, starting over: \(String(describing: error), privacy: .public)") }
+            do {
+                let attrs = try url.resourceValues(forKeys: [.fileSizeKey])
+                guard (attrs.fileSize ?? 0) <= 16_777_216 else { throw SnapshotError.invalidData }
+                let decoded = try JSONDecoder().decode(QuotaHistory.self, from: Data(contentsOf: url))
+                guard decoded.version == 1 else { throw SnapshotError.unsupportedVersion(decoded.version) }
+                value = decoded
+            } catch {
+                let backup = directory.appendingPathComponent("\(name).corrupt.\(Int(Date().timeIntervalSince1970))")
+                try? FileManager.default.moveItem(at: url, to: backup)
+                refreshLog.error("\(name, privacy: .public) history unreadable, backed up and starting over")
+            }
         }
         cache[name] = value
         return value

@@ -13,7 +13,9 @@ public actor ProviderRefreshCoordinator {
     private var failures: [String: Int] = [:]
     private var retryAfter: [String: Date] = [:]
     private var inFlight: Set<String> = []
+    private var inFlightTasks: [String: Task<Void, Never>] = [:]
     private var generation: [String: Int] = [:]
+    private var publishSequence: UInt64 = 0
     private var connectivityFailures: Set<String> = []
     private var lastRecovery: Date?
     private var publicationFailed = false
@@ -70,10 +72,15 @@ public actor ProviderRefreshCoordinator {
     }
     public func unregister(_ id: String) {
         generation[id, default: 0] += 1
+        inFlightTasks.removeValue(forKey: id)?.cancel()
+        inFlight.remove(id)
         adapters[id] = nil; products[id] = nil; retryAfter[id] = nil
         connectivityFailures.remove(id)
+        refreshAfterCredentialChange.remove(id)
     }
     public func current() -> QuotaSnapshot { snapshot }
+    public func latestSequence() -> UInt64 { publishSequence }
+    public func repairDisplay() throws { try publisher.repairDisplay(); publicationFailed = false }
     public func history(_ productID: String) -> QuotaHistory {
         history?.history(productID, scope: historyScope(productID)) ?? QuotaHistory()
     }
@@ -92,13 +99,27 @@ public actor ProviderRefreshCoordinator {
         return try configure(next)
     }
     public func configure(_ next: PlatformPreferences) throws -> QuotaSnapshot {
+        let previous = preferences
+        var cancelledIDs: [String] = []
         for id in preferences.enabledProducts.union(next.enabledProducts)
             where preferences.isProductEnabled(id) != next.isProductEnabled(id) {
             generation[id, default: 0] += 1
             retryAfter[id] = nil; failures[id] = 0
+            if !next.isProductEnabled(id) { cancelledIDs.append(id) }
         }
         preferences = next
-        return try publish(at: .now)
+        do {
+            let published = try publish(at: .now)
+            for id in cancelledIDs {
+                inFlightTasks.removeValue(forKey: id)?.cancel()
+                inFlight.remove(id)
+            }
+            return published
+        } catch {
+            preferences = previous
+            publicationFailed = true
+            throw error
+        }
     }
     public func setHero(_ selection: HeroSelection) throws -> QuotaSnapshot {
         snapshot.heroSelection = selection
@@ -138,7 +159,10 @@ public actor ProviderRefreshCoordinator {
     /// Credential replacement invalidates any response produced using the previous identity.
     public func invalidate(_ productID: String) -> QuotaSnapshot? {
         generation[productID, default: 0] += 1
+        inFlightTasks.removeValue(forKey: productID)?.cancel()
+        inFlight.remove(productID)
         retryAfter[productID] = nil
+        refreshAfterCredentialChange.insert(productID)
         // A different credential/profile must not inherit another account's healthy values.
         products[productID] = nil
         do { return try publish(at: .now) }
@@ -153,7 +177,7 @@ public actor ProviderRefreshCoordinator {
                 refreshAfterCredentialChange.remove(id)
                 inFlight.insert(id)
                 let version = generation[id, default: 0], scope = historyScope(id)
-                group.addTask {
+                let task = Task<(String, Int, String?, Result<ProductQuota, Error>, Date), Never> {
                     let now = Date()
                     do {
                         let product = try await adapter.fetchProduct(at: now).validated()
@@ -161,11 +185,23 @@ public actor ProviderRefreshCoordinator {
                         return (id, version, scope, .success(product), now)
                     } catch { return (id, version, scope, .failure(error), now) }
                 }
+                inFlightTasks[id] = Task { _ = await task.value }
+                group.addTask {
+                    await withTaskCancellationHandler {
+                        await task.value
+                    } onCancel: {
+                        task.cancel()
+                    }
+                }
             }
             for await (id, version, scope, result, attempt) in group {
-                inFlight.remove(id)
+                if generation[id, default: 0] == version {
+                    inFlight.remove(id)
+                    inFlightTasks.removeValue(forKey: id)
+                }
                 guard preferences.isProductEnabled(id), generation[id, default: 0] == version else { continue }
                 if case .failure(let error) = result, error is CancellationError { continue }
+                let previousProduct = products[id]
                 reconcile(id: id, result: result, attemptedAt: attempt)
                 // A login switched while the request was in flight leaves its owner unknown.
                 if case .success = result, let product = products[id], scope == historyScope(id) {
@@ -173,6 +209,8 @@ public actor ProviderRefreshCoordinator {
                 }
                 do { await onUpdate(try publish(at: .now)) }
                 catch {
+                    // Roll back the offending product update so one invalid provider never poisons future publishes.
+                    products[id] = previousProduct
                     publicationFailed = true
                     if let canonical = try? publisher.shared.read() { snapshot = canonical; await onUpdate(canonical) }
                 }
@@ -206,10 +244,11 @@ public actor ProviderRefreshCoordinator {
             let state = (error as? ProviderFetchError)?.healthState ?? .error
             let count = min(6, failures[id, default: 0] + 1); failures[id] = count
             retryAfter[id] = completedAt.addingTimeInterval(state == .authenticationRequired ? 15 * 60 : min(3600, 300 * pow(2, Double(count - 1))))
-            let descriptor = adapters[id]!.descriptor
+            guard let adapter = adapters[id] else { return }
+            let descriptor = adapter.descriptor
             var product = products[id] ?? ProductQuota(id: id, providerID: descriptor.providerID,
                 displayName: descriptor.displayName, meters: [], at: .distantPast)
-            if let accountAdapter = adapters[id] as? CodexAccountAdapter { product.account = accountAdapter.presentation; product.accountLabel = accountAdapter.accountLabel }
+            if let accountAdapter = adapter as? CodexAccountAdapter { product.account = accountAdapter.presentation; product.accountLabel = accountAdapter.accountLabel }
             let success = product.health?.lastSuccess
             // A throttled poll on still-fresh data is not news: keep showing it as current
             // and let the normal freshness threshold decide when it goes stale.
@@ -265,7 +304,7 @@ public actor ProviderRefreshCoordinator {
         }
         var next = QuotaSnapshot(generatedAt: date, providers: providers)
         next.heroSelection = snapshot.heroSelection.followingCodexLogin; next.platformPreferences = preferences
-        try publisher.publish(next); snapshot = next; publicationFailed = false
+        try publisher.publish(next); snapshot = next; publicationFailed = false; publishSequence &+= 1
         return next
     }
     public func markStale(now: Date = .now) throws -> QuotaSnapshot? {

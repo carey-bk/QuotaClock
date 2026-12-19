@@ -73,11 +73,33 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
             NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification).sink { [weak self] _ in self?.menuTracking = true },
             NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification).sink { [weak self] _ in self?.menuTracking = false }
         ]
+        #if !ONBOARDING_PREVIEW
+        menuObservations.append(
+            NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification).sink { [weak self] note in
+                guard let self, let panel = self.panel, note.object as AnyObject? === panel, !self.menuTracking else { return }
+                self.close()
+            }
+        )
+        #endif
         GlobalHotKey.shared.action = { [weak self] in self?.toggle() }
         GlobalHotKey.shared.isActive = model.platform.showMenuBar && !model.onboardingPreview
         update()
     }
     private var visibleInMenuBar = true
+    private struct StatusLabelKey: Equatable {
+        let unconfigured: Bool
+        let indicator: MenuBarIndicator
+        let language: AppLanguage
+        let iconStyle: MenuBarIconStyle
+        let showValue: Bool
+        let gaugeColor: MenuBarGaugeColor
+    }
+    private var lastStatusKey: StatusLabelKey?
+    deinit {
+        if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+    }
     private func update() {
         guard let model else { return }
         if visibleInMenuBar != model.platform.showMenuBar {
@@ -86,7 +108,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         }
         if !model.platform.showMenuBar {
             close()
-            if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil }
+            if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil; lastStatusKey = nil }
             return
         }
         if item == nil {
@@ -95,13 +117,24 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
             item.button?.target = self; item.button?.action = #selector(statusItemClicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
             self.item = item
+            lastStatusKey = nil
         }
         let unconfigured = model.connectedSources.isEmpty
-        let emptyLabel = AppText.value("No providers configured", model.preferences.effectiveMenuLanguage)
-        item?.button?.title = ""
-        item?.button?.toolTip = unconfigured ? emptyLabel : "QuotaClock"
-        item?.button?.image = MenuBarStatusLabel(snapshot: unconfigured ? nil : model.snapshot, language: model.preferences.effectiveMenuLanguage, iconStyle: model.platform.effectiveMenuBarIconStyle(hasConfiguredProviders: !unconfigured), showValue: model.platform.menuBarShowValue, gaugeColor: model.platform.menuBarGaugeColor).statusImage
-        item?.button?.setAccessibilityLabel(unconfigured ? "QuotaClock — \(emptyLabel)" : "QuotaClock")
+        let language = model.preferences.effectiveMenuLanguage
+        let iconStyle = model.platform.effectiveMenuBarIconStyle(hasConfiguredProviders: !unconfigured)
+        let indicator = MenuBarIndicator(snapshot: unconfigured ? nil : model.snapshot)
+        let key = StatusLabelKey(unconfigured: unconfigured, indicator: indicator, language: language,
+                                 iconStyle: iconStyle, showValue: model.platform.menuBarShowValue,
+                                 gaugeColor: model.platform.menuBarGaugeColor)
+        if key != lastStatusKey {
+            lastStatusKey = key
+            let emptyLabel = AppText.value("No providers configured", language)
+            let liveSummary = unconfigured ? emptyLabel : "\(indicator.providerName) \(indicator.text)"
+            item?.button?.title = ""
+            item?.button?.toolTip = liveSummary
+            item?.button?.image = MenuBarStatusLabel(snapshot: unconfigured ? nil : model.snapshot, language: language, iconStyle: iconStyle, showValue: model.platform.menuBarShowValue, gaugeColor: model.platform.menuBarGaugeColor).statusImage
+            item?.button?.setAccessibilityLabel("QuotaClock — \(liveSummary)")
+        }
         if panel?.isVisible == true { position() }
     }
 
@@ -199,14 +232,15 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     }
     private func actions(_ model: SnapshotController) -> MenuPanelActions {
         MenuPanelActions(
-            toggle: { model.menuNavigation.toggle($0) },
-            refreshAll: { Task { await model.refreshAll() } },
-            refresh: { model.refresh($0) },
+            toggle: { [weak model] in model?.menuNavigation.toggle($0) },
+            refreshAll: { [weak model] in Task { await model?.refreshAll() } },
+            refresh: { [weak model] in model?.refresh($0) },
             details: { [weak self] id in self?.showWindow(.source(id)) },
-            feature: { model.featureSource($0) },
-            requestSwitch: { model.menuNavigation.confirm($0) },
-            cancelSwitch: { model.menuNavigation.cancelConfirmation() },
-            confirmSwitch: { [weak self] id in
+            feature: { [weak model] in model?.featureSource($0) },
+            requestSwitch: { [weak model] in model?.menuNavigation.confirm($0) },
+            cancelSwitch: { [weak model] in model?.menuNavigation.cancelConfirmation() },
+            confirmSwitch: { [weak self, weak model] id in
+                guard let model else { return }
                 model.menuNavigation.cancelConfirmation()
                 guard let account = model.accounts.first(where: { $0.sourceID == id }) else { return }
                 #if ONBOARDING_PREVIEW
@@ -287,7 +321,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     }
     private func position() {
         guard let anchor = iconFrame, let window = item?.button?.window, let panel, let model else { return }
-        var screen = window.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
+        guard var screen = (window.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
         #if ONBOARDING_PREVIEW
         screen = previewScreen ?? screen
         #endif

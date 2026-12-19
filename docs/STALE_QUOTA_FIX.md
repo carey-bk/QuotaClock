@@ -21,8 +21,8 @@ Account-specific error details remain in AI Services settings.
 
 An isolated live read of the current account succeeded without changing active
 credentials or writing Keychain data. The installed 1.1.0 account-specific Refresh
-also recovered Hanz: weekly 58%, 5h reset October 9 16:14, week reset October 14
-11:29, matching Codex's current reset boundaries. Percentages are time-sensitive.
+also recovered a secondary test account with updated 5h and weekly reset boundaries
+matching Codex's live response. Percentages are time-sensitive.
 The original network failure's exact cause cannot be established from the retained
 sanitized errors; no proxy or credential settings were changed.
 

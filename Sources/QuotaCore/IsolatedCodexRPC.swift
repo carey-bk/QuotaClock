@@ -73,7 +73,15 @@ struct IsolatedCodexRPC: Sendable {
             try? FileManager.default.removeItem(at: home.appendingPathComponent("writer.pid"))
             try? output.fileHandleForReading.close()
         }
-        try Data(String(process.processIdentifier).utf8).write(to: home.appendingPathComponent("writer.pid"), options: .atomic)
+        let pid = process.processIdentifier
+        var info = proc_bsdinfo()
+        let pidMarker: String
+        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 {
+            pidMarker = "\(pid):\(info.pbi_start_tvsec):\(info.pbi_start_tvusec)"
+        } else {
+            pidMarker = String(pid)
+        }
+        try CodexSwitchTransaction.writePrivate(Data(pidMarker.utf8), to: home.appendingPathComponent("writer.pid"))
         guard cancellation.register(process) else { throw CancellationError() }
         // A quota refresh has one budget for the whole conversation. Giving each
         // RPC a fresh budget could leave Refresh disabled across multiple polls.

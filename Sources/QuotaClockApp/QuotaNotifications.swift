@@ -20,6 +20,7 @@ import QuotaCore
     private let stateKey = "codex.resetNotificationState.v1"
     private let alertsKey = "quota.alerts.v1", alertStateKey = "quota.alertState.v1"
     private var generation = 0
+    private var alertGeneration = 0
     private override init() {
         enabled = UserDefaults.standard.bool(forKey: "codex.resetNotifications.enabled")
         detector = UserDefaults.standard.data(forKey: "codex.resetNotificationState.v1")
@@ -60,6 +61,7 @@ import QuotaCore
     func updateAlerts(_ change: (inout QuotaAlertSettings) -> Void) {
         var next = alerts; change(&next)
         guard next != alerts else { return }
+        alertGeneration += 1
         let turnedOn = next.anyEnabled && !alerts.anyEnabled
         alerts = next
         if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: alertsKey) }
@@ -103,18 +105,33 @@ import QuotaCore
         guard alerts.anyEnabled else { return }
         let events = alertDetector.consume(snapshot, settings: alerts)
         if let data = try? JSONEncoder().encode(alertDetector) { defaults.set(data, forKey: alertStateKey) }
-        for event in events {
-            guard let provider = snapshot.providers.first(where: { $0.id == event.sourceID }) else { continue }
+        guard !events.isEmpty else { return }
+        let epoch = alertGeneration
+        let requests: [(QuotaAlertDetector.Event, UNMutableNotificationContent)] = events.compactMap { event in
+            guard let provider = snapshot.providers.first(where: { $0.id == event.sourceID }) else { return nil }
             let copy = QuotaAlertCopy(event, provider: provider, language: language)
             let content = UNMutableNotificationContent()
             content.title = copy.title; content.body = copy.body; content.sound = .default
             content.threadIdentifier = event.sourceID; content.userInfo = ["sourceID": event.sourceID]
-            Task {
-                await refreshPermission()
-                guard authorized, alerts.anyEnabled else { return }
+            return (event, content)
+        }
+        guard !requests.isEmpty else { return }
+        Task {
+            await refreshPermission()
+            guard authorized, alertGeneration == epoch, alerts.anyEnabled else { return }
+            for (event, content) in requests {
+                guard alertGeneration == epoch, !alerts.mutedSources.contains(event.sourceID), isKindEnabled(event.kind) else { continue }
                 do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: event.identifier, content: content, trigger: nil)) }
                 catch { failed = true }
             }
+        }
+    }
+    private func isKindEnabled(_ kind: QuotaAlertDetector.Kind) -> Bool {
+        switch kind {
+        case .low: alerts.low
+        case .runsOutEarly: alerts.runsOutEarly
+        case .reset: alerts.reset
+        case .lowBalance: alerts.lowBalance
         }
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

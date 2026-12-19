@@ -54,7 +54,9 @@ public struct BalanceAmount: Codable, Equatable, Sendable {
     public func formatted(_ amount: Decimal) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
-        formatter.locale = Locale(identifier: currency == "CNY" ? "zh_CN" : "en_US")
+        if currency == "CNY" { formatter.locale = Locale(identifier: "zh_CN") }
+        else if currency == "USD" { formatter.locale = Locale(identifier: "en_US") }
+        else { formatter.locale = Locale.current }
         formatter.currencyCode = currency
         formatter.minimumFractionDigits = 2
         formatter.maximumFractionDigits = 2
@@ -176,7 +178,9 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
             if let balances = provider.balances {
                 guard !balances.isEmpty, Set(balances.map(\.currency)).count == balances.count else { throw SnapshotError.invalidData }
                 for balance in balances {
-                    guard ["CNY", "USD"].contains(balance.currency), balance.total >= 0,
+                    guard balance.currency.count == 3,
+                          balance.currency.allSatisfy({ $0.isASCII && $0.isUppercase }),
+                          balance.total >= 0,
                           balance.granted.map({ $0 >= 0 }) ?? true,
                           balance.toppedUp.map({ $0 >= 0 }) ?? true else { throw SnapshotError.invalidData }
                 }
@@ -263,7 +267,10 @@ public enum SnapshotError: Error, LocalizedError {
     }
 }
 public enum QuotaFormat {
-    public static func percentage(_ value: Double) -> String { String(format: "%.0f%%", value) }
+    public static func percentage(_ value: Double) -> String {
+        let clamped = abs(value) < 0.5 ? 0 : value
+        return String(format: "%.0f%%", clamped)
+    }
     /// Time left, such as "1d 22h", "1h30min" or "45min". Minutes round up, so "1min" lasts until the moment itself.
     public static func countdown(to date: Date, now: Date = Date()) -> String {
         let minutes = Int(max(0, (date.timeIntervalSince(now) / 60).rounded(.up)))

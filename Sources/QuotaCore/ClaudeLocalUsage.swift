@@ -146,18 +146,41 @@ public actor ClaudeLocalUsage {
             else {
                 // Parsed files stay cached, so a scan cut short by the time budget resumes on the next refresh.
                 guard ProcessInfo.processInfo.systemUptime - start < 12 else { throw ScanError.limit }
-                let data = try Data(contentsOf: url, options: .alwaysMapped)
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
                 var base = LineScan()
-                if let cached = files[url.path], size > cached.size, cached.consumed <= data.count,
-                   data.subdata(in: (cached.consumed - cached.fingerprint.count)..<cached.consumed) == cached.fingerprint {
-                    base = LineScan(rows: cached.rows, consumed: cached.consumed, lines: cached.lines)
+                if let cached = files[url.path], size > cached.size, cached.consumed <= size, cached.consumed >= cached.fingerprint.count {
+                    let fpStart = UInt64(cached.consumed - cached.fingerprint.count)
+                    try handle.seek(toOffset: fpStart)
+                    let probe = try handle.read(upToCount: cached.fingerprint.count) ?? Data()
+                    if probe == cached.fingerprint {
+                        base = LineScan(rows: cached.rows, consumed: cached.consumed, lines: cached.lines)
+                    }
                 }
-                let scanned = try data.withUnsafeBytes {
-                    try Self.scanLines($0, from: base.consumed, firstLine: base.lines, path: url.path, desktop: isDesktop)
+                let scanOffset = base.consumed
+                try handle.seek(toOffset: UInt64(scanOffset))
+                var tailData = Data()
+                while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
+                    tailData.append(chunk)
+                    guard ProcessInfo.processInfo.systemUptime - start < 12 else { throw ScanError.limit }
+                }
+                let scanned = try tailData.withUnsafeBytes {
+                    try Self.scanLines($0, from: 0, firstLine: base.lines, path: url.path, desktop: isDesktop)
+                }
+                let newConsumed = scanOffset + scanned.consumed
+                let fpLen = min(64, newConsumed)
+                let fingerprint: Data
+                if fpLen == 0 {
+                    fingerprint = Data()
+                } else if scanned.consumed >= fpLen {
+                    fingerprint = tailData.subdata(in: (scanned.consumed - fpLen)..<scanned.consumed)
+                } else {
+                    try handle.seek(toOffset: UInt64(newConsumed - fpLen))
+                    fingerprint = try handle.read(upToCount: fpLen) ?? Data()
                 }
                 let cached = CachedFile(size: size, modified: modified, rows: base.rows + scanned.rows,
-                                        consumed: scanned.consumed, lines: scanned.lines,
-                                        fingerprint: data.subdata(in: max(0, scanned.consumed - 64)..<scanned.consumed),
+                                        consumed: newConsumed, lines: scanned.lines,
+                                        fingerprint: fingerprint,
                                         tailRows: scanned.tailRows)
                 files[url.path] = cached
                 rows = cached.allRows
@@ -263,21 +286,24 @@ public actor ClaudeLocalUsage {
                 winners[row.key] = winner
             } else { winners[row.key] = row }
         }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
         var daily: [Date: Int64] = [:], total: Int64 = 0
         for row in winners.values where !row.incomplete && row.desktop == (scope == .claudeDesktop) {
-            let day = calendar.startOfDay(for: row.date)
+            let day = gregorian.startOfDay(for: row.date)
             let (sum, overflow) = total.addingReportingOverflow(row.tokens)
             let (daySum, dayOverflow) = (daily[day] ?? 0).addingReportingOverflow(row.tokens)
             guard !overflow, !dayOverflow else { throw ScanError.limit }
             total = sum; daily[day] = daySum
         }
         guard !daily.isEmpty else { return UsageStatistics(localScope: scope, localStatus: .noRecords) }
-        let today = calendar.startOfDay(for: now)
+        let today = gregorian.startOfDay(for: now)
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(secondsFromGMT: 0)!
         // Last seven completed local calendar days, matching LAST DAY = yesterday.
         let history = (1...7).reversed().map { offset -> UsageDay in
-            let day = calendar.date(byAdding: .day, value: -offset, to: today)!
-            let parts = calendar.dateComponents([.year, .month, .day], from: day)
-            var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(secondsFromGMT: 0)!
+            let rawDay = gregorian.date(byAdding: .day, value: -offset, to: today)!
+            let day = gregorian.startOfDay(for: rawDay)
+            let parts = gregorian.dateComponents([.year, .month, .day], from: day)
             return UsageDay(date: utc.date(from: parts)!, tokens: daily[day] ?? 0)
         }
         return UsageStatistics(totalTokens: total, peakDailyTokens: daily.values.max(), lastDailyTokens: history.last?.tokens,

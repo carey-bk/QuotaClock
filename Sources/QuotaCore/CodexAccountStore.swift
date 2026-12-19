@@ -27,7 +27,10 @@ struct CodexAccountKeychain: AccountCredentialVault {
     }
     func save(_ data: Data, id: UUID) throws {
         try checkHost()
-        let update = SecItemUpdate(query(id) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let update = SecItemUpdate(query(id) as CFDictionary, [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ] as CFDictionary)
         if update == errSecSuccess { return }
         guard update == errSecItemNotFound else { throw AccountError.storage }
         var query = query(id); query[kSecValueData as String] = data
@@ -77,8 +80,7 @@ public actor CodexAccountStore {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
     }
     private static func write(_ data: Data, to url: URL) throws {
-        try data.write(to: url, options: [.atomic])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try CodexSwitchTransaction.writePrivate(data, to: url)
     }
     private var registryURL: URL { root.appendingPathComponent("accounts.json") }
     private var switchTransaction: CodexSwitchTransaction { .init(root: root, active: active, vault: vault) }
@@ -154,8 +156,20 @@ public actor CodexAccountStore {
     }
     private func session(_ id: UUID) -> URL { root.appendingPathComponent("sessions/\(id.uuidString)") }
     private func ensureWriterStopped(_ home: URL) throws {
-        if let text = try? String(contentsOf: home.appendingPathComponent("writer.pid")),
-           let pid = Int32(text), pid > 0, kill(pid, 0) == 0 { throw AccountError.busy }
+        let markerURL = home.appendingPathComponent("writer.pid")
+        guard let data = try? CodexSwitchTransaction.readRegularFile(markerURL, limit: 256),
+              let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return }
+        let parts = text.split(separator: ":")
+        guard let pid = Int32(parts[0]), pid > 0, kill(pid, 0) == 0 else { return }
+        if parts.count == 3, let expectedSec = UInt64(parts[1]), let expectedUsec = UInt64(parts[2]) {
+            var info = proc_bsdinfo()
+            if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 {
+                // PID was reused by an unrelated process after a crash; the original writer exited.
+                guard info.pbi_start_tvsec == expectedSec && info.pbi_start_tvusec == expectedUsec else { return }
+            }
+        }
+        throw AccountError.busy
     }
     private func acquire(_ id: UUID) throws -> AccountLease {
         try prepare()
@@ -175,9 +189,9 @@ public actor CodexAccountStore {
     private func reconcile(_ account: ProviderAccount, home: URL) throws {
         try ensureWriterStopped(home)
         let path = home.appendingPathComponent("auth.json")
-        guard FileManager.default.fileExists(atPath: path.path) else { throw AccountError.recoveryRequired }
+        guard let data = try? CodexSwitchTransaction.readRegularFile(path, limit: 131_072) else { throw AccountError.recoveryRequired }
         do {
-            let credential = try CodexCredential(Data(contentsOf: path))
+            let credential = try CodexCredential(data)
             guard credential.identityKey == account.identityKey, credential.refreshToken?.isEmpty == false else { throw AccountError.identityChanged }
             try vault.save(credential.data, id: account.id)
         } catch { throw AccountError.recoveryRequired }
