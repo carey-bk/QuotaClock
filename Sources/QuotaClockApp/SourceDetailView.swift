@@ -148,7 +148,11 @@ struct SourceDetailView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 40, design: .serif)).monospacedDigit().foregroundStyle(tint ?? .primary).contentTransition(.numericText())
                 Spacer()
-                if let reset = window.resetAt {
+                if window.notStarted {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(t("Not started")).font(.system(size: 12)); Text(t("Starts with the first use")).font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                } else if let reset = window.resetAt {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(t("Resets in %@", QuotaFormat.countdown(to: reset, now: now))).font(.system(size: 12)); Text(t.clock(reset)).font(.system(size: 10)).foregroundStyle(.secondary)
                     }
@@ -173,7 +177,8 @@ struct SourceDetailView: View {
                         stat(t("Reset credits"), String(count), note: count > 0 ? provider.bankResetExpiresAt.map { t("Soonest expires %@", t.clock($0)) } : nil)
                     }
                     if let usage {
-                        stat(t("Last day"), usage.lastDailyTokens.map(t.tokens) ?? "—"); stat(t("Peak day"), usage.peakDailyTokens.map(t.tokens) ?? "—"); stat(t("All time"), usage.totalTokens.map(t.tokens) ?? "—")
+                        stat(t("Last day"), usage.lastDailyTokens.map(t.tokens) ?? "—"); stat(t("Peak day"), usage.peakDailyTokens.map(t.tokens) ?? "—", note: usage.totalDays.map { t("Last %d days", $0) })
+                        stat(usage.totalDays.map { t("Total, last %d days", $0) } ?? t("All time"), usage.totalTokens.map(t.tokens) ?? "—")
                     }
                     if let extra { stat(t("Extra usage"), money(extra.used, extra.currency), note: extra.limit.map { t("Limit %@", money($0, extra.currency)) }) }
                 }.padding(.vertical, 4)

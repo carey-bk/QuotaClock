@@ -17,8 +17,9 @@ struct QuotaTrendView: View {
         !source.windows.isEmpty || provider.primaryMeter.map { [.balance, .credits].contains($0.kind) } ?? false
     }
     var body: some View {
-        let window = windows.first { $0.id == meterID } ?? windows.first
-        let ranges = window?.resetAt != nil ? QuotaChart.Range.allCases : [.day, .week, .month]
+        let window = windows.first { $0.id == meterID } ?? source.tightestWindow
+        // A window that has not begun has no course of its own yet, only the ones before it.
+        let ranges = window?.resetAt != nil && window?.notStarted == false ? QuotaChart.Range.allCases : [.day, .week, .month]
         let range = self.range.flatMap { ranges.contains($0) ? $0 : nil } ?? (window == nil ? .week : ranges[0])
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -49,6 +50,8 @@ struct QuotaTrendView: View {
                 }
             } else { Color.clear.frame(height: QuotaTrendChart.height) }
         }
+        // Starts with the quota that holds the source back, and stays there while figures change.
+        .onAppear { if meterID == nil { meterID = source.tightestWindow?.id } }
     }
 }
 

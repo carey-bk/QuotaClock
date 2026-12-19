@@ -731,3 +731,8 @@ All clear|すべて正常|모두 정상|Tout va bien
 No reset scheduled|リセット予定なし|초기화 예정 없음|Aucun reset prévu
 No matching sources.|条件に一致するソースはありません。|일치하는 소스가 없습니다.|Aucune source correspondante.
 Show All|すべて表示|전체 보기|Tout afficher
+Best: %@|推奨 %@|추천 %@|Idéal : %@
+%d may run out early|%d 件は早めに切れそう|%d개 조기 소진 예상|%d bientôt à court
+Starts with the first use|初回使用時に開始|첫 사용 시 시작|Débute à la première utilisation
+Last %d days|過去 %d 日間|최근 %d일|%d derniers jours
+Total, last %d days|過去 %d 日間の合計|최근 %d일 합계|Total sur %d jours

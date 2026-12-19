@@ -756,7 +756,12 @@ enum AppText {
         "All clear": "全部正常",
         "No reset scheduled": "暂无重置计划",
         "No matching sources.": "没有符合筛选条件的来源。",
-        "Show All": "显示全部"
+        "Show All": "显示全部",
+        "Best: %@": "推荐 %@",
+        "%d may run out early": "%d 项可能提前用完",
+        "Starts with the first use": "首次使用后开始计时",
+        "Last %d days": "近 %d 天",
+        "Total, last %d days": "近 %d 天合计"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1491,7 +1496,12 @@ enum AppText {
         "All clear": "全部正常",
         "No reset scheduled": "暫無重設計畫",
         "No matching sources.": "沒有符合篩選條件的來源。",
-        "Show All": "顯示全部"
+        "Show All": "顯示全部",
+        "Best: %@": "推薦 %@",
+        "%d may run out early": "%d 項可能提前用完",
+        "Starts with the first use": "首次使用後開始計時",
+        "Last %d days": "近 %d 天",
+        "Total, last %d days": "近 %d 天合計"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2226,7 +2236,12 @@ enum AppText {
         "All clear": "すべて正常",
         "No reset scheduled": "リセット予定なし",
         "No matching sources.": "条件に一致するソースはありません。",
-        "Show All": "すべて表示"
+        "Show All": "すべて表示",
+        "Best: %@": "推奨 %@",
+        "%d may run out early": "%d 件は早めに切れそう",
+        "Starts with the first use": "初回使用時に開始",
+        "Last %d days": "過去 %d 日間",
+        "Total, last %d days": "過去 %d 日間の合計"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2961,7 +2976,12 @@ enum AppText {
         "All clear": "모두 정상",
         "No reset scheduled": "초기화 예정 없음",
         "No matching sources.": "일치하는 소스가 없습니다.",
-        "Show All": "전체 보기"
+        "Show All": "전체 보기",
+        "Best: %@": "추천 %@",
+        "%d may run out early": "%d개 조기 소진 예상",
+        "Starts with the first use": "첫 사용 시 시작",
+        "Last %d days": "최근 %d일",
+        "Total, last %d days": "최근 %d일 합계"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3696,6 +3716,11 @@ enum AppText {
         "All clear": "Tout va bien",
         "No reset scheduled": "Aucun reset prévu",
         "No matching sources.": "Aucune source correspondante.",
-        "Show All": "Tout afficher"
+        "Show All": "Tout afficher",
+        "Best: %@": "Idéal : %@",
+        "%d may run out early": "%d bientôt à court",
+        "Starts with the first use": "Débute à la première utilisation",
+        "Last %d days": "%d derniers jours",
+        "Total, last %d days": "Total sur %d jours"
     ]
 }

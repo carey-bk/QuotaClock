@@ -731,5 +731,10 @@
   "All clear": "全部正常",
   "No reset scheduled": "暂无重置计划",
   "No matching sources.": "没有符合筛选条件的来源。",
-  "Show All": "显示全部"
+  "Show All": "显示全部",
+  "Best: %@": "推荐 %@",
+  "%d may run out early": "%d 项可能提前用完",
+  "Starts with the first use": "首次使用后开始计时",
+  "Last %d days": "近 %d 天",
+  "Total, last %d days": "近 %d 天合计"
 }

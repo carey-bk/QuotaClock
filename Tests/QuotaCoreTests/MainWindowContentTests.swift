@@ -229,4 +229,41 @@ final class MainWindowContentTests: XCTestCase {
         XCTAssertEqual(dashboard.upcomingResets, dashboard.upcomingResets.sorted { $0.date <= $1.date })
         XCTAssertTrue(dashboard.upcomingResets.contains { $0.kind == .credit && $0.creditCount == 2 })
     }
+    private func dashboard(_ providers: [ProviderQuota], at date: Date? = nil) -> OverviewDashboard {
+        let date = date ?? now
+        return OverviewDashboard(sources: providers.map { SourcePresentation($0, now: date) }, quotas: Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0) }),
+                                 enabled: Set(providers.map(\.id)), now: date)
+    }
+    func testUntouchedWindowsHaveNoResetToWaitFor() {
+        let idle = provider("idle", [window("5-hour", 100, left: 17_990, length: 18_000), window("w", 18, left: 300_000, length: 604_800)])
+        let begun = provider("begun", [window("5-hour", 100, left: 17_000, length: 18_000)])
+        XCTAssertEqual(SourcePresentation(idle, now: now).windows.map(\.notStarted), [true, false])
+        XCTAssertEqual(SourcePresentation(begun, now: now).windows.map(\.notStarted), [false])
+        // Judged when it was read: a minute-old or an hour-old reading tells the same.
+        XCTAssertEqual(SourcePresentation(idle, now: now.addingTimeInterval(3_600)).windows.map(\.notStarted), [true, false])
+        for later in [0, 600.0] {
+            let shown = dashboard([idle, begun], at: now.addingTimeInterval(later))
+            XCTAssertEqual(shown.upcomingResets.map(\.id), ["begun|5-hour", "idle|w"])
+            XCTAssertEqual(shown.summary.nextReset?.source.id, "begun")
+        }
+    }
+    func testShortResetsLeaveRoomForWeeklyOnes() {
+        func source(_ id: Int, week: TimeInterval?) -> ProviderQuota {
+            provider("s\(id)", [window("5-hour", 50, left: Double(id) * 1_000, length: 18_000)] + (week.map { [window("w", 50, left: $0, length: 604_800)] } ?? []))
+        }
+        func ids(_ providers: [ProviderQuota], limit: Int = 6) -> [String] { OverviewDashboard.listed(dashboard(providers).upcomingResets, limit: limit).map(\.id) }
+        let many = (1...8).map { source($0, week: $0 <= 4 ? Double($0) * 100_000 : nil) }
+        XCTAssertEqual(ids(many), ["s1|5-hour", "s2|5-hour", "s3|5-hour", "s1|w", "s2|w", "s3|w"])
+        XCTAssertEqual(ids((1...8).map { source($0, week: nil) }).count, 6)
+        XCTAssertEqual(ids([source(1, week: 100_000)]), ["s1|5-hour", "s1|w"])
+        XCTAssertEqual(ids((1...2).map { source($0, week: Double($0) * 100_000) }, limit: 3), ["s1|5-hour", "s2|5-hour", "s1|w"])
+    }
+    func testEarlyRunOutsAreNotCountedAsLow() {
+        let shown = dashboard([
+            provider("early", [window("w", 41, left: 380_000, length: 604_800)]), provider("low", [window("w", 18, left: 300_000, length: 604_800)]),
+            provider("gone", [window("w", 0, left: 300_000, length: 604_800)]), provider("calm", [window("w", 90, left: 300_000, length: 604_800)])
+        ]).summary
+        XCTAssertEqual([shown.criticalCount, shown.cautionCount, shown.earlyCount, shown.healthyCount], [1, 1, 1, 1])
+        XCTAssertEqual(shown.attentionCount, 3)
+    }
 }

@@ -731,5 +731,10 @@
   "All clear": "全部正常",
   "No reset scheduled": "暫無重設計畫",
   "No matching sources.": "沒有符合篩選條件的來源。",
-  "Show All": "顯示全部"
+  "Show All": "顯示全部",
+  "Best: %@": "推薦 %@",
+  "%d may run out early": "%d 項可能提前用完",
+  "Starts with the first use": "首次使用後開始計時",
+  "Last %d days": "近 %d 天",
+  "Total, last %d days": "近 %d 天合計"
 }

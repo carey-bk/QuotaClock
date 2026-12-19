@@ -68,7 +68,7 @@ struct DashboardKPIStrip: View {
                         } else if summary.cautionCount > 0 {
                             Circle().fill(QuotaTone.caution.color(scheme) ?? .orange).frame(width: 7, height: 7)
                         } else {
-                            Circle().fill(QuotaClockColors.accent).frame(width: 7, height: 7)
+                            Circle().fill(summary.earlyCount > 0 ? Color.secondary : QuotaClockColors.accent).frame(width: 7, height: 7)
                         }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -79,22 +79,20 @@ struct DashboardKPIStrip: View {
                             .font(.system(size: 14, design: .serif)).monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 8) {
-                        if summary.criticalCount > 0 {
-                            Text(text("%d critical", summary.criticalCount))
-                                .foregroundStyle(QuotaTone.critical.color(scheme) ?? .red)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if summary.criticalCount + summary.cautionCount > 0 {
+                            HStack(spacing: 8) {
+                                if summary.criticalCount > 0 { Text(text("%d critical", summary.criticalCount)).foregroundStyle(QuotaTone.critical.color(scheme) ?? .red) }
+                                if summary.cautionCount > 0 { Text(text("%d low", summary.cautionCount)).foregroundStyle(QuotaTone.caution.color(scheme) ?? .orange) }
+                            }
                         }
-                        if summary.cautionCount > 0 {
-                            Text(text("%d low", summary.cautionCount))
-                                .foregroundStyle(QuotaTone.caution.color(scheme) ?? .orange)
-                        }
-                        if summary.criticalCount == 0 && summary.cautionCount == 0 {
-                            Text(text("All clear")).foregroundStyle(.secondary)
-                        }
+                        if summary.attentionCount == 0 { Text(text("All clear")).foregroundStyle(.secondary) }
+                        // Not low yet, so not coloured either.
+                        if summary.earlyCount > 0 { Text(text("%d may run out early", summary.earlyCount)).foregroundStyle(.secondary) }
                     }
                     .font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                .frame(minHeight: 72, alignment: .topLeading)
+                .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
             }
             .contentShape(Rectangle())
         }
@@ -126,7 +124,7 @@ struct DashboardKPIStrip: View {
                         Text(text("No reset scheduled")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                .frame(minHeight: 72, alignment: .topLeading)
+                .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
             }
             .contentShape(Rectangle())
         }
@@ -142,46 +140,61 @@ struct DashboardKPIStrip: View {
         } label: {
             DashboardCard(padding: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 5) {
+                    let columns = target?.rowColumns
+                    HStack(spacing: Self.columnSpacing) {
                         Text(text(summary.activeCodex != nil ? "Active Codex" : "Featured"))
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                        Spacer()
-                        if let name = target?.nickname ?? target?.title {
-                            Text(name).font(.system(size: 11, design: .serif)).italic().foregroundStyle(QuotaClockColors.accent).lineLimit(1)
+                            .font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
+                        if columns != nil {
+                            ForEach(["5H", "WEEKLY"], id: \.self) { key in
+                                Text(text(key)).font(.system(size: 10, weight: .medium)).frame(width: Self.columnWidth, alignment: .trailing).accessibilityHidden(true)
+                            }
+                        } else if let name = target?.nickname { Text(name).font(.system(size: 11, design: .serif)).italic() }
+                    }.foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    if let target, let columns {
+                        accountFigures(Text(target.nickname ?? target.title).font(.system(size: 14, design: .serif)).italic(), target, columns, size: 18)
+                            .frame(height: 31)
+                        if let spare = summary.recommendedCodex, let columns = spare.rowColumns {
+                            accountFigures(Text(spareLabel(spare.nickname ?? spare.title)), spare, columns, size: 12)
                         }
-                    }
-                    if let target {
-                        let lowest = target.windows.min { $0.remaining < $1.remaining }
-                        let figure = lowest.map { QuotaFormat.percentage($0.remaining) } ?? target.headline ?? "—"
-                        Text(figure)
+                    } else if let target {
+                        Text(target.headline ?? "—")
                             .font(.system(size: 26, weight: .regular, design: .serif)).monospacedDigit()
-                            .foregroundStyle(lowest?.tone.color(scheme) ?? .primary)
                             .lineLimit(1).minimumScaleFactor(0.7)
-                        if let rec = summary.recommendedCodex {
-                            let recName = rec.nickname ?? rec.title
-                            let recWeek = rec.windows.first { $0.span == .weekly } ?? rec.windows.first
-                            let detail = recWeek.map { "\(recName) \(QuotaFormat.percentage($0.remaining))" } ?? recName
-                            Text(text("Best available: %@", detail))
-                                .font(.system(size: 11)).foregroundStyle(QuotaClockColors.accent).lineLimit(1)
-                        } else if let primary = target.primary, let reset = primary.resetAt {
-                            Text(text("Resets in %@", QuotaFormat.countdown(to: reset, now: now)))
-                                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                        } else {
-                            Text(target.accountLabel ?? text(target.headlineLabel))
-                                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                        }
+                        Text(target.accountLabel ?? text(target.headlineLabel))
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     } else {
                         Text("—").font(.system(size: 26, design: .serif)).foregroundStyle(.secondary)
                         Text(" ").font(.system(size: 11))
                     }
                 }
-                .frame(minHeight: 72, alignment: .topLeading)
+                .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(target == nil)
         .accessibilityElement(children: .combine)
+    }
+
+    private static let columnWidth: CGFloat = 38, columnSpacing: CGFloat = 4
+    /// An account with both figures under the card's fixed headings, so no number stands without its period.
+    private func accountFigures(_ name: Text, _ source: SourcePresentation, _ columns: (fiveHour: QuotaWindowPresentation?, weekly: QuotaWindowPresentation?), size: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Self.columnSpacing) {
+            name.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
+            ForEach([columns.fiveHour, columns.weekly].indices, id: \.self) { index in
+                let window = [columns.fiveHour, columns.weekly][index]
+                Text(window.map { QuotaFormat.percentage($0.remaining) } ?? "—")
+                    .font(.system(size: size, design: .serif)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(window?.tone.color(scheme) ?? (size > 14 ? .primary : .secondary))
+                    .frame(width: Self.columnWidth, alignment: .trailing)
+                    .accessibilityLabel(window.map { text.window($0, of: source) + " " + QuotaFormat.percentage($0.remaining) } ?? "")
+            }
+        }.opacity(source.isStale ? 0.65 : 1)
+    }
+    private func spareLabel(_ name: String) -> AttributedString {
+        var line = AttributedString(text("Best: %@", name)); line.font = .system(size: 11); line.foregroundColor = .secondary
+        if let range = line.range(of: name, options: .backwards) { line[range].font = .system(size: 12, design: .serif).italic(); line[range].foregroundColor = .primary }
+        return line
     }
 
     private func tokensOrBalanceCard(_ summary: OverviewDashboard.Summary) -> some View {
@@ -212,7 +225,7 @@ struct DashboardKPIStrip: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(minHeight: 72, alignment: .topLeading)
+            .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
         }
         return Group {
             if hasTokens || firstBalance != nil {
@@ -283,9 +296,11 @@ struct DashboardAlertBanner: View {
         var reset: Date?
         if case .low(let windows) = notice.kind { reset = windows.first?.resetAt }
         else if case .runsOutEarly(let window, _) = notice.kind { reset = window.resetAt }
+        let early = if case .runsOutEarly = notice.kind { true } else { false }
+        // Colour is for low quotas and broken logins. A quota that only runs out early is not low yet.
         let dotColor: Color = notice.isUrgent
             ? (QuotaTone.critical.color(scheme) ?? .red)
-            : (QuotaTone.caution.color(scheme) ?? .orange)
+            : early ? Color.secondary.opacity(0.5) : (QuotaTone.caution.color(scheme) ?? .orange)
 
         return HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2).fill(dotColor).frame(width: 3, height: 18)
@@ -340,7 +355,7 @@ struct SubscriptionQuotaCard: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let windows = source.rowWindows
+        let windows = source.cardWindows
         Button(action: openSource) {
             DashboardCard(padding: 15, hovered: hovered) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -378,7 +393,8 @@ struct SubscriptionQuotaCard: View {
 
                     if let trend = provider.trend, trend.values.count >= 2 {
                         HStack(alignment: .bottom, spacing: 10) {
-                            QuotaSparkline(values: trend.values, tint: source.tone.color(scheme))
+                            // Coloured by the window it draws. Another one being low must not paint this line.
+                            QuotaSparkline(values: trend.values, tint: trend.values.last.flatMap { QuotaTone(remaining: $0).color(scheme) })
                                 .frame(height: 22)
                             if let updated = source.updatedAt {
                                 Text(text.ago(updated, now: now))
@@ -412,7 +428,7 @@ struct SubscriptionQuotaCard: View {
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 4)
                 if let reset = window.resetAt {
-                    Text(QuotaFormat.countdown(to: reset, now: now))
+                    Text(window.notStarted ? text("Not started") : QuotaFormat.countdown(to: reset, now: now))
                         .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Text(QuotaFormat.percentage(window.remaining))
@@ -423,7 +439,7 @@ struct SubscriptionQuotaCard: View {
             if window.remaining > 0.5, case .runsOut(let date) = window.pace, let reset = window.resetAt,
                let duration = window.duration, reset.timeIntervalSince(date) > duration * SourceNotice.earlyShare {
                 Text(text("Runs out around %@", text.clock(date)))
-                    .font(.system(size: 10)).foregroundStyle(QuotaTone.caution.color(scheme) ?? .secondary)
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
     }
@@ -443,7 +459,9 @@ struct CodexPoolCard: View {
     let now: Date
     let text: WindowText
     let openSource: (String) -> Void
-    @State private var confirmingSourceID: String?
+    /// The account to switch to, kept while the dialog closes so that its title does not change.
+    @State private var requested: ProviderAccount?
+    @State private var confirming = false
     @State private var hoveredID: String?
     @Environment(\.colorScheme) private var scheme
 
@@ -494,6 +512,16 @@ struct CodexPoolCard: View {
                 }
             }
         }
+        .confirmationDialog(text("Switch to %@?", requested?.signature ?? ""), isPresented: $confirming) {
+            if let requested {
+                Button(text("Switch")) {
+                    // The account may have lost its login since the button was drawn; its page then goes on with signing in.
+                    if !requested.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { openSource(requested.sourceID) }
+                    model.switchCodexAccount(requested)
+                }
+            }
+            Button(text("Cancel"), role: .cancel) { }
+        } message: { Text(text("This restarts Codex and interrupts running tasks.")) }
     }
 
     private func accountRow(_ source: SourcePresentation, busy: Bool) -> some View {
@@ -501,7 +529,6 @@ struct CodexPoolCard: View {
         let isCurrent = source.isCurrentLogin == true
         let account = model.accounts.first { $0.sourceID == source.id }
         let isSwitching = account != nil && model.switchingAccountID == account?.id
-        let isConfirming = confirmingSourceID == source.id
         let fiveHour = source.windows.first { $0.span == .fiveHour }
         let weekly = source.windows.first { $0.span == .weekly }
         let credits = provider.bankResetCount ?? 0
@@ -553,41 +580,20 @@ struct CodexPoolCard: View {
                 } else if isSwitching {
                     ProgressView().controlSize(.mini)
                 } else if let account {
-                    if isConfirming {
-                        HStack(spacing: 4) {
-                            Button(text("Confirm")) {
-                                confirmingSourceID = nil
-                                if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch {
-                                    openSource(source.id)
-                                }
-                                model.switchCodexAccount(account)
-                            }
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(QuotaClockColors.accent, in: RoundedRectangle(cornerRadius: 6))
-                            .buttonStyle(.plain)
-                            Button { confirmingSourceID = nil } label: {
-                                Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.secondary)
-                                    .padding(4).background(Color.primary.opacity(0.06), in: Circle())
-                            }.buttonStyle(.plain).accessibilityLabel(text("Cancel"))
+                    Button(text("Switch")) {
+                        if account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch {
+                            requested = account; confirming = true
+                        } else {
+                            openSource(source.id)
+                            model.switchCodexAccount(account)
                         }
-                    } else {
-                        Button(text("Switch")) {
-                            if account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch {
-                                confirmingSourceID = source.id
-                            } else {
-                                openSource(source.id)
-                                model.switchCodexAccount(account)
-                            }
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 9).padding(.vertical, 3.5)
-                        .background(Color.primary.opacity(hoveredID == source.id ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 6))
-                        .buttonStyle(.plain)
-                        .disabled(busy)
                     }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 9).padding(.vertical, 3.5)
+                    .background(Color.primary.opacity(hoveredID == source.id ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 6))
+                    .buttonStyle(.plain)
+                    .disabled(busy)
                 }
             }
             .frame(width: 124, alignment: .trailing)
@@ -612,8 +618,8 @@ struct CodexPoolCard: View {
                         .foregroundStyle(tint ?? .primary)
                     Spacer(minLength: 2)
                     if let reset = window.resetAt {
-                        Text(QuotaFormat.countdown(to: reset, now: now))
-                            .font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        Text(window.notStarted ? text("Not started") : QuotaFormat.countdown(to: reset, now: now))
+                            .font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 QuotaBar(remaining: window.remaining, tint: tint, height: 4)
@@ -684,7 +690,7 @@ struct UpcomingResetsCard: View {
                 if resets.isEmpty {
                     Text(text("No upcoming resets in 7 days.")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 12)
                 } else {
-                    let shown = Array(resets.prefix(6))
+                    let shown = OverviewDashboard.listed(resets, limit: 6)
                     let hasMultiDay = shown.contains { !Calendar.current.isDate($0.date, inSameDayAs: now) }
                     VStack(spacing: 4) {
                         ForEach(shown) { item in

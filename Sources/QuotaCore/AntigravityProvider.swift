@@ -8,6 +8,8 @@ import Foundation
 public struct AntigravityProvider: ProductAdapter {
     public static let productID = "antigravity.local"
     public static let engineID = "antigravity"
+    /// Days of local token logs that are read. Totals cover only these.
+    static let costDays = 14
     public var descriptor: ProductDescriptor { ProviderCatalog.product(Self.productID) }
     /// Model quotas move in five-hour windows; polling faster only wakes the language server.
     public var minimumRefreshInterval: TimeInterval { 120 }
@@ -22,7 +24,7 @@ public struct AntigravityProvider: ProductAdapter {
         var product = try Self.parse(await transport.usage(provider: Self.engineID), at: date)
         if cacheLocalTokens {
             product.usage = await AntigravityLocalTokenCache.shared.usage(at: date, transport: transport)
-        } else if let costData = try? await transport.cost(provider: Self.engineID, days: 14) {
+        } else if let costData = try? await transport.cost(provider: Self.engineID, days: Self.costDays) {
             product.usage = try? Self.parseCost(costData, at: date)
         }
         return product
@@ -78,6 +80,7 @@ public struct AntigravityProvider: ProductAdapter {
         let lastDay = history.last?.tokens
         return UsageStatistics(
             totalTokens: total,
+            totalDays: costDays,
             peakDailyTokens: peak > 0 ? peak : nil,
             lastDailyTokens: hasHistory ? lastDay : nil,
             dailyHistory: hasHistory ? history : nil
@@ -158,7 +161,7 @@ private actor AntigravityLocalTokenCache {
             return cached
         }
         do {
-            if let data = try await transport.cost(provider: AntigravityProvider.engineID, days: 14) {
+            if let data = try await transport.cost(provider: AntigravityProvider.engineID, days: AntigravityProvider.costDays) {
                 let parsed = try AntigravityProvider.parseCost(data, at: date)
                 cached = parsed
                 cachedAt = date

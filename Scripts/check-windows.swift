@@ -43,6 +43,12 @@ import SwiftUI
                 snapshot.providers[index].accountLabel = id == "claude-code" ? AccountLabel.claude(desktop: true) : AccountLabel.masked(accounts.first { $0.sourceID == id }?.email)
             }
             if args.contains("--trouble") { trouble(&snapshot) }
+            // The pool that is not the headline one runs low: compact cards must still show it.
+            if args.contains("--low-pool"), let index = snapshot.providers.firstIndex(where: { $0.limits.count > 2 }) {
+                for (limit, value) in [(2, 24.0), (3, 6.0)] where snapshot.providers[index].limits.indices.contains(limit) {
+                    snapshot.providers[index].limits[limit].remainingPercentage = value
+                }
+            }
             model.snapshot = snapshot
             // Histories are read from a copy, so the check can never write into the real ones.
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-check-windows-\(ProcessInfo.processInfo.processIdentifier)")

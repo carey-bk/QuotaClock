@@ -11,14 +11,20 @@ public struct QuotaWindowPresentation: Identifiable, Equatable, Sendable {
     public let duration: TimeInterval?
     public let pace: QuotaPace?
     public let tone: QuotaTone
+    /// Untouched: the service reports a full window that would begin only now, so its reset moves along
+    /// with the clock and is no date to wait for.
+    public let notStarted: Bool
 
-    public init(_ limit: LimitWindow, stale: Bool, now: Date) {
+    /// `readAt` is when the figures were read, which may be a while before `now`.
+    public init(_ limit: LimitWindow, stale: Bool, now: Date, readAt: Date? = nil) {
         id = limit.id; name = limit.displayName
         remaining = min(100, max(0, limit.remainingPercentage)); resetAt = limit.resetAt
         duration = QuotaPace.window(for: limit)
         span = duration == 18_000 ? .fiveHour : duration == 604_800 ? .weekly : .other
         pace = stale ? nil : QuotaPace.project(remaining: limit.remainingPercentage, resetAt: limit.resetAt, window: duration, at: now)
         tone = QuotaTone(remaining: limit.remainingPercentage)
+        if remaining >= 99.5, let resetAt, let duration { notStarted = resetAt.timeIntervalSince(readAt ?? now) > duration - 120 }
+        else { notStarted = false }
     }
 }
 
@@ -58,7 +64,7 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         isCurrentLogin = provider.account?.isCurrent
         updatedAt = provider.successfulQuotaUpdate
         let stale = provider.isQuotaStale(at: now)
-        windows = provider.limits.map { QuotaWindowPresentation($0, stale: stale, now: now) }
+        windows = provider.limits.map { QuotaWindowPresentation($0, stale: stale, now: now, readAt: provider.successfulQuotaUpdate) }
         let primary = Self.primaryLimit(provider)
         primaryWindowID = primary?.id
         headline = Self.headline(provider, primary: primary)
@@ -87,6 +93,16 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     public var rowColumns: (fiveHour: QuotaWindowPresentation?, weekly: QuotaWindowPresentation?)? {
         let fiveHour = rowWindows.first { $0.span == .fiveHour }, weekly = rowWindows.first { $0.span == .weekly }
         return fiveHour == nil && weekly == nil ? nil : (fiveHour, weekly)
+    }
+    /// `rowWindows`, and any low window of another pool, which a compact card must not hide.
+    public var cardWindows: [QuotaWindowPresentation] {
+        let row = rowWindows
+        return row + windows.filter { window in window.tone >= .caution && !row.contains { $0.id == window.id } }
+    }
+    /// The window that holds the source back: the lowest one in use.
+    public var tightestWindow: QuotaWindowPresentation? {
+        let ordered = rowWindows + windows.filter { window in !rowWindows.contains { $0.id == window.id } }
+        return ordered.filter { !$0.notStarted }.min { $0.remaining < $1.remaining } ?? ordered.first
     }
     /// Model family of the headline pool, such as "Gemini".
     public var rowFamily: String? {

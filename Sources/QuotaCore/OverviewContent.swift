@@ -142,6 +142,8 @@ public struct OverviewDashboard: Equatable, Sendable {
         public let attentionCount: Int
         public let criticalCount: Int
         public let cautionCount: Int
+        /// Not low yet, but gone well before the reset at the current pace.
+        public let earlyCount: Int
         public let nextReset: UpcomingReset?
         public let activeCodex: SourcePresentation?
         public let recommendedCodex: SourcePresentation?
@@ -194,7 +196,7 @@ public struct OverviewDashboard: Equatable, Sendable {
             let sortedWindows = source.windows.sorted { ($0.duration ?? .infinity) > ($1.duration ?? .infinity) }
             var addedDates: [Date] = []
             for window in sortedWindows {
-                guard let reset = window.resetAt, reset > now, reset <= weekEnd else { continue }
+                guard let reset = window.resetAt, !window.notStarted, reset > now, reset <= weekEnd else { continue }
                 if addedDates.contains(where: { abs($0.timeIntervalSince(reset)) < 3_600 }) { continue }
                 addedDates.append(reset)
                 let kind: ResetMarker.Kind = window.span == .fiveHour ? .short : .long
@@ -224,14 +226,17 @@ public struct OverviewDashboard: Equatable, Sendable {
 
         var criticalCount = 0
         var cautionCount = 0
+        var earlyCount = 0
         var healthyCount = 0
         for source in active {
             if case .signInRequired = source.status {
                 criticalCount += 1
             } else if source.tone == .critical {
                 criticalCount += 1
-            } else if source.tone == .caution || noticeIDs.contains(source.id) {
+            } else if source.tone == .caution {
                 cautionCount += 1
+            } else if noticeIDs.contains(source.id) {
+                earlyCount += 1
             } else {
                 healthyCount += 1
             }
@@ -248,6 +253,7 @@ public struct OverviewDashboard: Equatable, Sendable {
             attentionCount: notices.count,
             criticalCount: criticalCount,
             cautionCount: cautionCount,
+            earlyCount: earlyCount,
             nextReset: resets.first { $0.kind != .credit } ?? resets.first,
             activeCodex: activeCodex,
             recommendedCodex: recommendedCodex,
@@ -255,6 +261,14 @@ public struct OverviewDashboard: Equatable, Sendable {
             balances: balances,
             lastUpdated: lastUpdated
         )
+    }
+
+    /// The soonest resets in order of time. Many 5-hour resets must not push the weekly ones and the credits out.
+    public static func listed(_ resets: [UpcomingReset], limit: Int) -> [UpcomingReset] {
+        let short = resets.filter { $0.kind == .short }, long = resets.filter { $0.kind != .short }
+        let kept = long.prefix(max(limit / 2, limit - short.count))
+        let ids = Set((kept + short.prefix(limit - kept.count)).map(\.id))
+        return resets.filter { ids.contains($0.id) }
     }
 
     public func sections(for filter: Filter) -> SectionedSources {

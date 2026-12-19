@@ -30,15 +30,17 @@ public struct UsageDay: Codable, Equatable, Sendable {
 }
 public struct UsageStatistics: Codable, Equatable, Sendable {
     public var totalTokens: Int64?
+    /// How many days the total and the peak cover. Nil means everything since the beginning.
+    public var totalDays: Int?
     public var peakDailyTokens: Int64?
     public var lastDailyTokens: Int64?
     public var dailyHistory: [UsageDay]?
     public var localScope: LocalTokenScope?
     public var localStatus: LocalTokenStatus?
-    public init(totalTokens: Int64? = nil, peakDailyTokens: Int64? = nil,
+    public init(totalTokens: Int64? = nil, totalDays: Int? = nil, peakDailyTokens: Int64? = nil,
                 lastDailyTokens: Int64? = nil, dailyHistory: [UsageDay]? = nil,
                 localScope: LocalTokenScope? = nil, localStatus: LocalTokenStatus? = nil) {
-        self.totalTokens = totalTokens; self.peakDailyTokens = peakDailyTokens
+        self.totalTokens = totalTokens; self.totalDays = totalDays; self.peakDailyTokens = peakDailyTokens
         self.lastDailyTokens = lastDailyTokens; self.dailyHistory = dailyHistory
         self.localScope = localScope; self.localStatus = localStatus
     }
@@ -214,7 +216,7 @@ public struct DisplaySnapshot: Sendable {
                 lastUpdated: source.lastUpdated, quotaChangedAt: source.quotaChangedAt,
                 bankResetCount: source.bankResetCount,
                 usage: source.usage.map { usage in
-                    UsageStatistics(totalTokens: usage.totalTokens,
+                    UsageStatistics(totalTokens: usage.totalTokens, totalDays: usage.totalDays,
                         peakDailyTokens: usage.peakDailyTokens,
                         lastDailyTokens: usage.lastDailyTokens,
                         dailyHistory: usage.dailyHistory.map { Array($0.suffix(7)) }, localScope: usage.localScope, localStatus: usage.localStatus)
@@ -243,7 +245,7 @@ public struct DisplaySnapshot: Sendable {
                 clean.account = product.account
                 clean.claudeExtraUsage = product.claudeExtraUsage
                 clean.bankResetCount = product.bankResetCount; clean.bankResetExpiresAt = product.bankResetExpiresAt
-                clean.usage = product.usage.map { UsageStatistics(totalTokens: $0.totalTokens, peakDailyTokens: $0.peakDailyTokens,
+                clean.usage = product.usage.map { UsageStatistics(totalTokens: $0.totalTokens, totalDays: $0.totalDays, peakDailyTokens: $0.peakDailyTokens,
                     lastDailyTokens: $0.lastDailyTokens, dailyHistory: $0.dailyHistory.map { Array($0.suffix(7)) }, localScope: $0.localScope, localStatus: $0.localStatus) }
                 clean.balances = product.balances; clean.balanceAvailable = product.balanceAvailable
                 return clean

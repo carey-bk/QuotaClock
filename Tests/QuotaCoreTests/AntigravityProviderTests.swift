@@ -114,6 +114,7 @@ final class AntigravityProviderTests: XCTestCase {
         """.utf8)
         let usage = try XCTUnwrap(AntigravityProvider.parseCost(costJSON, at: now, calendar: utc))
         XCTAssertEqual(usage.totalTokens, 31_809_772)
+        XCTAssertEqual(usage.totalDays, 14, "the total is not an all-time figure")
         XCTAssertEqual(usage.peakDailyTokens, 5_300_000)
         XCTAssertEqual(usage.lastDailyTokens, 4_600_000)
         XCTAssertEqual(usage.dailyHistory?.count, 7)

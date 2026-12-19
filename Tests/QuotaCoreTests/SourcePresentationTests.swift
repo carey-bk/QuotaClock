@@ -67,6 +67,25 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertNil(columns([month]))
         XCTAssertNil(columns([]))
     }
+    func testCardShowsLowWindowsOfOtherPools() {
+        func pools(_ other: Double) -> SourcePresentation {
+            SourcePresentation(provider("antigravity", [limit("a", "Gemini 5h", 65, left: 9_000, window: 18_000, primary: true), limit("b", "Gemini Weekly", 71, left: 60_000, window: 604_800),
+                limit("c", "Claude/GPT 5h", other, left: 9_000, window: 18_000), limit("d", "Claude/GPT Weekly", 90, left: 60_000, window: 604_800)]), now: now)
+        }
+        XCTAssertEqual(pools(100).cardWindows.map(\.id), ["a", "b"])
+        XCTAssertEqual(pools(12).cardWindows.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(pools(100).tightestWindow?.id, "a")
+        XCTAssertEqual(pools(12).tightestWindow?.id, "c")
+    }
+    func testTightestWindowPrefersOneInUse() {
+        func tightest(_ limits: [LimitWindow]) -> String? { SourcePresentation(provider("codex", limits), now: now).tightestWindow?.id }
+        let idle = limit("s", "5-hour", 100, left: 18_000, window: 18_000)
+        XCTAssertEqual(tightest([idle, limit("w", "Weekly", 100, left: 400_000, window: 604_800)]), "w")
+        XCTAssertEqual(tightest([idle, limit("w", "Weekly", 18, left: 400_000, window: 604_800)]), "w")
+        XCTAssertEqual(tightest([limit("s", "5-hour", 30, left: 9_000, window: 18_000), limit("w", "Weekly", 60, left: 400_000, window: 604_800)]), "s")
+        XCTAssertEqual(tightest([idle]), "s")
+        XCTAssertNil(tightest([]))
+    }
     func testClaudeLeadsWithSessionWindow() {
         let value = SourcePresentation(provider("claude-code", [limit("seven_day", "Weekly", 41, left: 1000, window: 604_800, primary: true),
             limit("five_hour", "Session", 63, left: 1000, window: 18_000)]), now: now)
