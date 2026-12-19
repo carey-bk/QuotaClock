@@ -154,16 +154,22 @@ import QuotaCore
         // Empty space, when a click does reach the window.
         try await click(100, controller.previewContentFrame!.height + 80)
         try expect(!panel.isVisible, "a click outside the content closes the panel")
-        // Pressing the icon arrives as a press outside first, then as a release on the icon.
-        let press = ProcessInfo.processInfo.systemUptime
-        controller.previewReleaseOnIcon(lastPress: press); try await settle(200)
-        try expect(panel.isVisible, "a click on the icon opens the panel")
-        controller.previewPressOutside(at: press + 2); controller.previewReleaseOnIcon(lastPress: press + 2.01); try await settle(200)
-        try expect(!panel.isVisible, "a second click on the icon closes it and leaves it closed")
-        controller.previewReleaseOnIcon(lastPress: press + 2.2); try await settle(200)
-        try expect(panel.isVisible, "a third click opens it again")
-        controller.previewPressOutside(at: press + 4); controller.previewReleaseOnIcon(lastPress: press + 9); try await settle(200)
-        try expect(panel.isVisible, "after a click elsewhere, one click on the icon opens it")
+        // A click on the icon: macOS 27 replays the press a few milliseconds before the action, as a press in no known window.
+        let start = ProcessInfo.processInfo.systemUptime, icon = NSPoint(x: controller.previewAnchor!.midX, y: controller.previewAnchor!.midY)
+        func clickIcon(_ time: TimeInterval, held: TimeInterval = 0.01, at place: NSPoint? = nil) async throws {
+            if panel.isVisible { controller.previewPress(place ?? icon, at: start + time) }
+            controller.previewIconAction(at: start + time + held); try await settle(200)
+        }
+        try await clickIcon(0); try expect(panel.isVisible, "a click on the icon opens the panel")
+        try await clickIcon(1); try expect(!panel.isVisible, "a second click on the icon closes it and leaves it closed")
+        try await clickIcon(1.2); try expect(panel.isVisible, "a quick third click opens it again")
+        try await clickIcon(3, held: 2); try expect(!panel.isVisible, "a long press on the icon closes it too")
+        try await clickIcon(6)
+        // The icon on another display: its place is not known, the press still closes the panel just before the action.
+        try await clickIcon(7, at: NSPoint(x: icon.x - 900, y: icon.y)); try expect(!panel.isVisible, "a click on the icon of another display closes it")
+        try await clickIcon(8)
+        controller.previewPress(NSPoint(x: icon.x - 900, y: icon.y - 300), at: start + 9); try expect(!panel.isVisible, "a click elsewhere closes it")
+        try await clickIcon(10); try expect(panel.isVisible, "after a click elsewhere, one click on the icon opens it")
         controller.previewToggle()
         // The global shortcut, registered for this check only and triggered without a real key press.
         let hotKey = GlobalHotKey.shared; hotKey.isActive = true; defer { hotKey.clear() }

@@ -1,7 +1,10 @@
 import AppKit
 import SwiftUI
 import Combine
+import OSLog
 import QuotaCore
+
+private let panelLog = Logger(subsystem: "com.quotaclock", category: "panel")
 
 private final class StatusGlassPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -50,8 +53,10 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private var menuTracking = false
-    /// When the press that closed the panel happened, in seconds since startup.
-    private var closingPress: TimeInterval?
+    /// When a press outside last closed the panel, in seconds since startup.
+    private var closedByPress: TimeInterval?
+    /// Longest time between a press that closed the panel and the icon's action for the same click.
+    private static let sameClick: TimeInterval = 0.35
     private var menuObservations: [AnyCancellable] = []
     #if ONBOARDING_PREVIEW
     var previewSwitchAccount: ((UUID) -> Void)?
@@ -105,20 +110,36 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     @objc private func statusItemClicked() {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { showContextMenu(); return }
-        statusItemReleased(lastPress: ProcessInfo.processInfo.systemUptime
-            - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown))
+        iconClicked(at: ProcessInfo.processInfo.systemUptime)
     }
-    /// The system draws the menu bar, so pressing the icon counts as a press outside and has already
-    /// closed an open panel. Releasing that same press must not open it again.
-    private func statusItemReleased(lastPress: TimeInterval) {
-        defer { closingPress = nil }
-        if let closingPress, abs(lastPress - closingPress) < 0.1 { return }
+    /// The system draws the menu bar and passes a click on the icon on in its own way: depending on the macOS
+    /// version the press comes as a press outside, or is replayed together with the release (macOS 27).
+    /// So a press on the icon never closes the panel, and a panel that the same click closed stays closed.
+    private func iconClicked(at time: TimeInterval) {
+        defer { closedByPress = nil }
+        if let closedByPress, (0..<Self.sameClick).contains(time - closedByPress) {
+            panelLog.notice("icon clicked: closed by the same click, stays closed")
+            return
+        }
         toggle()
     }
-    private func pressedOutside(at time: TimeInterval) {
+    private func pressedOutside(_ location: NSPoint, at time: TimeInterval, source: String) {
         guard !menuTracking else { return }
-        closingPress = time
+        // A little larger than the icon: the system's highlight is, and a press may touch the screen edge.
+        if iconFrame?.insetBy(dx: -6, dy: -6).contains(location) == true {
+            panelLog.notice("press on the icon (\(source, privacy: .public)): left to the icon")
+            return
+        }
+        panelLog.notice("press outside (\(source, privacy: .public)): closing")
+        closedByPress = time
         close()
+    }
+    private var iconFrame: NSRect? {
+        #if ONBOARDING_PREVIEW
+        if let previewAnchor { return previewAnchor }
+        #endif
+        guard let button = item?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
     private func showContextMenu() {
         guard let button = item?.button else { return }
@@ -205,7 +226,8 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     }
     @objc private func toggle() {
         guard let model, item != nil else { return }
-        if panel?.isVisible == true { close(); return }
+        if panel?.isVisible == true { panelLog.notice("toggle: closing"); close(); return }
+        panelLog.notice("toggle: opening")
         let panel = self.panel ?? makePanel(model)
         self.panel = panel
         model.menuNavigation = .init()
@@ -216,9 +238,9 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         #else
         panel.makeKeyAndOrderFront(nil)
         #endif
-        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            let time = event.timestamp
-            Task { @MainActor in self?.pressedOutside(at: time) }
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            // Called on the main thread. The close must not be queued behind the icon's own action.
+            MainActor.assumeIsolated { self?.pressedOutside(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime, source: "global") }
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self, !self.menuTracking, let panel = self.panel else { return event }
@@ -227,7 +249,10 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
                 guard !panel.containsContent(at: event.locationInWindow) else { return event }
                 self.close(); return nil
             }
-            if event.window != self.item?.button?.window { self.close() }
+            // A replayed press on the icon may name another window, so its place decides, not its window.
+            if event.window == nil || event.window != self.item?.button?.window {
+                self.pressedOutside(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime, source: "local")
+            }
             return event
         }
     }
@@ -261,11 +286,10 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         return outcome != .ignored
     }
     private func position() {
-        guard let button = item?.button, let window = button.window, let panel, let model else { return }
-        var anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        guard let anchor = iconFrame, let window = item?.button?.window, let panel, let model else { return }
         var screen = window.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
         #if ONBOARDING_PREVIEW
-        anchor = previewAnchor ?? anchor; screen = previewScreen ?? screen
+        screen = previewScreen ?? screen
         #endif
         let frame = MenuPanelLayout.frame(anchor: anchor, screen: screen, alignment: model.platform.menuBarAlignment)
             .insetBy(dx: -menuShadowMargin, dy: -menuShadowMargin)
@@ -282,8 +306,8 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     }
     var previewContextMenu: NSMenu { contextMenu() }
     func previewToggle() { toggle() }
-    func previewPressOutside(at time: TimeInterval) { pressedOutside(at: time) }
-    func previewReleaseOnIcon(lastPress: TimeInterval) { statusItemReleased(lastPress: lastPress) }
+    func previewPress(_ location: NSPoint, at time: TimeInterval) { pressedOutside(location, at: time, source: "check") }
+    func previewIconAction(at time: TimeInterval) { iconClicked(at: time) }
     #endif
     private func close() {
         panel?.orderOut(nil)
