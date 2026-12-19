@@ -7,7 +7,7 @@ import QuotaCore
 struct WidgetCardBackground: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.19, blue: 0.20), Color(red: 0.10, green: 0.11, blue: 0.12)],
+            .fill(LinearGradient(colors: [Color(white: 0.19), Color(white: 0.11)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)

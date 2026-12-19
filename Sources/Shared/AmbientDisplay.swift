@@ -18,6 +18,7 @@ struct AmbientDisplay: View {
         return shown?.hero ?? shown?.providers.first { $0.displayPreference?.heroEligible ?? true }
     }
     private var locale: Locale { Locale(identifier: preferences.effectiveSaverLanguage.localeIdentifier) }
+    private let ink = CardInk()
 
     var body: some View {
         GeometryReader { outer in
@@ -79,27 +80,25 @@ struct AmbientDisplay: View {
             if preferences.showDate {
                 Text(now.formatted(.dateTime.month(.abbreviated).day().weekday(.wide).locale(locale)))
                     .font(.system(size: dateSize, weight: .regular, design: .serif))
-                    .foregroundStyle(ProviderCardTokens.muted)
+                    .foregroundStyle(ink.muted)
             }
             if let staleSince {
                 staleNotice(staleSince, size: max(11, dateSize * 0.62))
                     .padding(.top, timeSize * 0.12)
             }
         }.frame(maxWidth: .infinity, alignment: .trailing)
-            .foregroundStyle(ProviderCardTokens.ink).lineLimit(1).minimumScaleFactor(0.5)
+            .foregroundStyle(ink.main).lineLimit(1).minimumScaleFactor(0.5)
     }
 
     private func staleNotice(_ date: Date, size: CGFloat) -> some View {
         let language = preferences.effectiveSaverLanguage
         let stamp = date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(locale))
         return VStack(alignment: .trailing, spacing: size * 0.3) {
-            HStack(spacing: size * 0.45) {
-                Circle().fill(ProviderCardTokens.warning).frame(width: size * 0.5, height: size * 0.5)
-                Text(String(format: AppText.value("Last updated %@", language), stamp))
-            }.font(.system(size: size, weight: .semibold, design: .default))
+            Text(String(format: AppText.value("Last updated %@", language), stamp))
+                .font(.system(size: size, weight: .semibold, design: .default))
             Text(AppText.value("Open QuotaClock to refresh.", language))
                 .font(.system(size: size * 0.92, design: .default))
-                .foregroundStyle(ProviderCardTokens.muted)
+                .foregroundStyle(ink.muted)
         }
         .accessibilityElement(children: .combine)
     }

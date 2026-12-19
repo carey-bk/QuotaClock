@@ -57,12 +57,18 @@ struct QuotaBar: View {
 enum ServiceInk {
     private static let light: [UInt32] = [0x4F9C6F, 0x9A4E77, 0x346FAA, 0xA284CF]
     private static let dark: [UInt32] = [0x3F8C60, 0xC77EA3, 0x4DA6D8, 0x6D6AB3]
+    /// Widgets and the screen saver have no colours. There each place has its own grey, every step clearly apart.
+    private static let strengths = [0.92, 0.58, 0.32, 0.14]
     private static let places = ["codex": 0, "claude-code": 1, "antigravity": 2, "gemini": 2, "deepseek": 3]
     /// Services without a colour of their own take one that no connected service uses. What is left stays grey.
-    static func color(_ id: String, among services: [String], _ scheme: ColorScheme) -> Color {
+    private static func place(_ id: String, among services: [String]) -> Int? {
         let taken = Set(services.compactMap { places[$0] }), free = light.indices.filter { !taken.contains($0) }
         let rest = services.filter { places[$0] == nil }.sorted()
-        guard let place = places[id] ?? rest.firstIndex(of: id).flatMap({ free.indices.contains($0) ? free[$0] : nil }) else { return .secondary.opacity(0.55) }
+        return places[id] ?? rest.firstIndex(of: id).flatMap { free.indices.contains($0) ? free[$0] : nil }
+    }
+    static func strength(_ id: String, among services: [String]) -> Double { place(id, among: services).map { strengths[$0] } ?? 0.14 }
+    static func color(_ id: String, among services: [String], _ scheme: ColorScheme) -> Color {
+        guard let place = place(id, among: services) else { return .secondary.opacity(0.55) }
         let hex = (scheme == .dark ? dark : light)[place]
         return Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }

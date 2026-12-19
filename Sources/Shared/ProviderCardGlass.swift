@@ -35,7 +35,7 @@ struct GlassCardBackground: View {
         let light = scheme == .light && !saverPanel
         if reduceTransparency {
             // Opaque, but still on the same side of light and dark as the ink drawn over it.
-            shape.fill(light ? Color(white: 0.95) : Color(red: 0.13, green: 0.14, blue: 0.15))
+            shape.fill(light ? Color(white: 0.95) : saverPanel ? Color(white: 0.14) : Color(red: 0.13, green: 0.14, blue: 0.15))
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
         } else if #available(macOS 26.0, *), saverPanel {
             shape.fill(Color.clear)

@@ -1,20 +1,18 @@
 import SwiftUI
 import QuotaCore
 
-/// Colours of a widget or screen saver card. Both are dark in either appearance, unless the system colours a widget itself.
+/// Greys of a widget or screen saver card, which stay in view all day: nothing on them has a colour, a low quota included.
+/// Both are dark in either appearance, unless the system colours a widget itself.
 struct CardInk: Equatable {
     var tinted = false
-    var main: Color { tinted ? .primary : ProviderCardTokens.ink }
-    var muted: Color { tinted ? .primary.opacity(0.72) : ProviderCardTokens.muted }
+    var main: Color { tinted ? .primary : Color(white: 0.95) }
+    var muted: Color { tinted ? .primary.opacity(0.72) : Color(white: 0.7) }
     var rule: Color { tinted ? .primary.opacity(0.22) : .white.opacity(0.14) }
     var track: Color { tinted ? .primary.opacity(0.18) : .white.opacity(0.13) }
-    /// Only a low quota has a colour.
-    func quota(_ window: QuotaWindowPresentation) -> Color { (tinted ? nil : window.tone.color(.dark)) ?? main }
-    /// A widget that the system colours can only tell services apart by how strong they are.
-    func service(_ id: String, among services: [String]) -> Color {
-        guard tinted else { return ServiceInk.color(id, among: services, .dark) }
-        return .primary.opacity(services.count < 2 ? 0.8 : [0.9, 0.55, 0.32, 0.18][min(3, services.firstIndex(of: id) ?? 3)])
-    }
+    /// The tokens of one source step back behind its quota.
+    var bars: Color { main.opacity(0.6) }
+    /// Services in one chart differ by how light they are.
+    func service(_ id: String, among services: [String]) -> Color { main.opacity(ServiceInk.strength(id, among: services)) }
 }
 
 /// One source on a widget or the screen saver: how much is left, when it fills up again and what was used.
@@ -104,10 +102,10 @@ struct SourceCard: View {
     }
     private func figure(_ window: QuotaWindowPresentation, family: String? = nil, value: CGFloat, bar: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            number(QuotaFormat.percentage(window.remaining), size: value, color: ink.quota(window))
+            number(QuotaFormat.percentage(window.remaining), size: value, color: ink.main)
             caption([family, name(window)].compactMap { $0 }.joined(separator: " · "), countdown(window))
                 .frame(height: s(pick(13, 13, 17))).padding(.top, s(pick(8, 8, 14))).padding(.bottom, s(pick(4, 4, 7)))
-            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(bar), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(bar), track: ink.track)
         }
     }
     /// Name and time shrink together, and only when both do not fit.
@@ -159,14 +157,14 @@ struct SourceCard: View {
     private func cell(_ window: QuotaWindowPresentation, value: CGFloat, label: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: s(3)) {
             HStack(alignment: .firstTextBaseline, spacing: s(4)) {
-                Text(QuotaFormat.percentage(window.remaining)).font(serif(value)).monospacedDigit().foregroundStyle(ink.quota(window)).fixedSize()
+                Text(QuotaFormat.percentage(window.remaining)).font(serif(value)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
                 if let label {
                     Text(label).font(sans(10)).foregroundStyle(ink.muted)
                     Spacer(minLength: 0)
                     if let left = countdown(window) { Text(left).font(sans(10)).monospacedDigit().foregroundStyle(ink.muted).fixedSize() }
                 }
             }.lineLimit(1).minimumScaleFactor(0.8)
-            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(3), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(3), track: ink.track)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -200,11 +198,11 @@ struct SourceCard: View {
             if let partner = source.rowWindows.first(where: { $0.id != source.primary?.id }) {
                 HStack(alignment: .firstTextBaseline, spacing: s(5)) {
                     Text(name(partner)).foregroundStyle(ink.muted)
-                    Text(QuotaFormat.percentage(partner.remaining)).font(serif(15)).monospacedDigit().foregroundStyle(ink.quota(partner)).fixedSize()
+                    Text(QuotaFormat.percentage(partner.remaining)).font(serif(15)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
                     Spacer(minLength: 0)
                     if let left = countdown(partner) { Text(left).monospacedDigit().foregroundStyle(ink.muted).fixedSize() }
                 }
-                QuotaBar(remaining: partner.remaining, tint: ink.quota(partner), height: s(4), track: ink.track)
+                QuotaBar(remaining: partner.remaining, tint: ink.main, height: s(4), track: ink.track)
             } else {
                 ForEach(stats.prefix(2)) { stat in
                     HStack(alignment: .firstTextBaseline) { Text(stat.title).foregroundStyle(ink.muted); Spacer(minLength: s(4)); Text(stat.value).font(serif(13)).monospacedDigit() }
@@ -252,12 +250,11 @@ struct SourceCard: View {
         }.lineLimit(1).minimumScaleFactor(0.7)
     }
     @ViewBuilder private func footer(_ provider: ProviderQuota, _ source: SourcePresentation, _ days: [ServiceTokens.Day], _ stats: [Stat]) -> some View {
-        let color = ink.service(provider.baseProviderID, among: ink.tinted ? [provider.baseProviderID] : tokens.map { $0.services.keys.sorted() } ?? [provider.baseProviderID])
         let drawn = days.contains { $0.tokens > 0 }, trend = provider.trend.flatMap { Set($0.values).count > 1 ? $0 : nil }
         if size == .medium, !stats.isEmpty {
             HStack(alignment: .top, spacing: s(10)) {
                 ForEach(stats.prefix(3)) { stat($0).frame(maxWidth: .infinity, alignment: .leading) }
-                if drawn { TokenBars(days: Array(days.suffix(7)), color: color, track: ink.track, spacing: s(3)).frame(width: s(82), height: s(28)) }
+                if drawn { TokenBars(days: Array(days.suffix(7)), color: ink.bars, track: ink.track, spacing: s(3)).frame(width: s(82), height: s(28)) }
             }.frame(height: s(30), alignment: .bottom)
         } else if size == .large, !stats.isEmpty || trend != nil {
             VStack(alignment: .leading, spacing: s(10)) {
@@ -265,7 +262,7 @@ struct SourceCard: View {
                 if !stats.isEmpty { HStack(alignment: .top, spacing: s(10)) { ForEach(stats.prefix(4)) { stat($0).frame(maxWidth: .infinity, alignment: .leading) } } }
                 if drawn {
                     VStack(spacing: s(4)) {
-                        TokenBars(days: days, color: color, track: ink.track, spacing: s(7)).frame(minHeight: s(20), maxHeight: s(60))
+                        TokenBars(days: days, color: ink.bars, track: ink.track, spacing: s(7)).frame(minHeight: s(20), maxHeight: s(60))
                         HStack { Text(t.date(days[0].date, "MM/dd")); Spacer(); Text(t("Today")) }.font(sans(9)).foregroundStyle(ink.muted)
                     }
                 } else if let trend {

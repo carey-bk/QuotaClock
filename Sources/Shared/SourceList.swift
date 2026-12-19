@@ -60,11 +60,11 @@ struct SourceList: View {
     private func cell(_ window: QuotaWindowPresentation, note: String?) -> some View {
         VStack(alignment: .leading, spacing: s(3)) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(QuotaFormat.percentage(window.remaining)).font(.system(size: s(16), design: .serif)).monospacedDigit().foregroundStyle(ink.quota(window)).fixedSize()
+                Text(QuotaFormat.percentage(window.remaining)).font(.system(size: s(16), design: .serif)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
                 Spacer(minLength: s(3))
                 if let note { Text(note).font(.system(size: s(10))).monospacedDigit().foregroundStyle(ink.muted).minimumScaleFactor(0.75) }
             }.lineLimit(1)
-            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(3), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(3), track: ink.track)
         }.frame(width: s(Self.cell))
     }
 }
@@ -72,7 +72,7 @@ struct SourceList: View {
 /// Every service's tokens together: today, the week and who used them.
 struct TokenSummary: View {
     let services: [ServiceTokens]
-    /// Every connected service, so that a colour does not depend on who is in the chart.
+    /// Every connected service, so that a shade does not depend on who is in the chart.
     let connected: [String]
     let language: AppLanguage
     var scale: CGFloat = 1
