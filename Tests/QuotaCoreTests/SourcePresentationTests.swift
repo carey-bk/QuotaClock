@@ -17,8 +17,8 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertEqual(QuotaTone(remaining: .nan), .unknown)
         XCTAssertEqual(QuotaTone(remaining: 9.9), .critical)
         XCTAssertEqual(QuotaTone(remaining: 10), .caution)
-        XCTAssertEqual(QuotaTone(remaining: 29.9), .caution)
-        XCTAssertEqual(QuotaTone(remaining: 30), .normal)
+        XCTAssertEqual(QuotaTone(remaining: 19.9), .caution)
+        XCTAssertEqual(QuotaTone(remaining: 20), .normal)
         XCTAssertEqual([QuotaTone.normal, .critical, .unknown, .caution].max(), .critical)
     }
     func testCountdownRoundsUpAndNeverGoesNegative() {
@@ -38,7 +38,7 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertEqual(left(-500), "0min")
     }
     func testRowPrefersShortThenLongWindowAndWorstTone() {
-        let value = SourcePresentation(provider("codex", [limit("w", "Weekly", 20, left: 400_000, window: 604_800),
+        let value = SourcePresentation(provider("codex", [limit("w", "Weekly", 19, left: 400_000, window: 604_800),
             limit("s", "5-hour", 87, left: 17_900, window: 18_000, primary: true)]), now: now)
         XCTAssertEqual(value.rowWindows.map(\.id), ["s", "w"])
         XCTAssertEqual(value.headline, "87%")
@@ -148,7 +148,7 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertEqual(tone(50, left: 3_000), .normal)
         // Running out before the reset is reported in words, never by colour.
         XCTAssertEqual(tone(50, left: 12_000), .normal)
-        XCTAssertEqual(tone(29, left: 3_000), .caution)
+        XCTAssertEqual(tone(19, left: 3_000), .caution)
         XCTAssertEqual(tone(5, left: 12_000), .critical)
         XCTAssertEqual(MenuBarIndicator(snapshot: nil).tone, .unknown)
     }

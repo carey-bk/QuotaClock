@@ -52,12 +52,12 @@ struct QuotaBar: View {
 }
 
 /// One quiet colour for each AI, only for charts that show several at once. It is the same in each of them, whatever
-/// the rank. A chart of one AI has nothing to tell apart and stays grey. The hues keep clear of
-/// orange and red, which mean a low quota, and of the gold of selected controls. Each set was checked so that
-/// any two can be told apart with colour-blind eyes as well; check again before changing one.
+/// the rank. A chart of one AI has nothing to tell apart and stays grey. Claude wears the terracotta of its own brand,
+/// clear of the orange and red of a low quota. Each set was checked so that any two can be told apart with colour-blind
+/// eyes as well, which is why the green leans to blue; check again before changing one.
 enum ServiceInk {
-    private static let light: [UInt32] = [0x4F9C6F, 0x9A4E77, 0x346FAA, 0xA284CF]
-    private static let dark: [UInt32] = [0x3F8C60, 0xC77EA3, 0x4DA6D8, 0x6D6AB3]
+    private static let light: [UInt32] = [0x37A585, 0xD97757, 0x346FAA, 0xA284CF]
+    private static let dark: [UInt32] = [0x3A9371, 0xC96442, 0x4DA6D8, 0x6D6AB3]
     static let alone = Color.primary.opacity(0.5)
     /// For widgets that the system colours itself. There each place has its own grey, every step clearly apart.
     private static let strengths = [0.92, 0.58, 0.32, 0.14]
