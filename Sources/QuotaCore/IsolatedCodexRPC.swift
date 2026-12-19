@@ -26,13 +26,20 @@ struct IsolatedCodexRPC: Sendable {
         case read(CodexCredential?, usage: Bool = true)
         case login(@Sendable (CodexSignInPrompt) -> Void)
     }
-    func run(home: URL, operation: Operation) async throws -> CodexAccountData? {
+    private struct RefusedModels: Error {}
+    func run(home: URL, operation: Operation, models: CodexModelList? = nil) async throws -> CodexAccountData? {
         let cancellation = ProcessCancellation()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
-                    do { continuation.resume(returning: try self.runSync(home: home, operation: operation, cancellation: cancellation)) }
-                    catch { continuation.resume(throwing: error) }
+                    continuation.resume(with: Result {
+                        do { return try self.runSync(home: home, operation: operation, models: models?.arguments ?? [], cancellation: cancellation) }
+                        catch is RefusedModels {
+                            // An updated Codex may describe models in another way, and does not start with the old list then.
+                            models?.forget()
+                            return try self.runSync(home: home, operation: operation, models: [], cancellation: cancellation)
+                        }
+                    })
                 }
             }
         } onCancel: { cancellation.cancel() }
@@ -46,7 +53,7 @@ struct IsolatedCodexRPC: Sendable {
         result["HOME"] = home.path
         return result
     }
-    private func runSync(home: URL, operation: Operation, cancellation: ProcessCancellation) throws -> CodexAccountData? {
+    private func runSync(home: URL, operation: Operation, models: [String], cancellation: ProcessCancellation) throws -> CodexAccountData? {
         let user = FileManager.default.homeDirectoryForCurrentUser
         let apps = ["/Applications/ChatGPT.app", "/Applications/Codex.app", user.appendingPathComponent("Applications/ChatGPT.app").path,
                     user.appendingPathComponent("Applications/Codex.app").path].map { URL(fileURLWithPath: $0) }
@@ -56,7 +63,7 @@ struct IsolatedCodexRPC: Sendable {
         if cancellation.isCancelled { throw CancellationError() }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = CodexAppServerTransport.accountArguments(isolated: true)
+        process.arguments = models + CodexAppServerTransport.accountArguments(isolated: true)
         process.environment = Self.environment(home: home, inherited: ProcessInfo.processInfo.environment)
         process.currentDirectoryURL = home
         process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
@@ -104,8 +111,9 @@ struct IsolatedCodexRPC: Sendable {
                     return (Data(line), json)
                 }
                 guard pending.count <= 1_048_576 else { throw ProviderFetchError.invalidResponse }
+                // Cancelling ends the process, which ends this wait as well.
                 var descriptor = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
-                let ready = poll(&descriptor, 1, 100)
+                let ready = poll(&descriptor, 1, Int32(max(1, min(1000, deadline.timeIntervalSinceNow * 1000))))
                 if ready < 0 { if errno == EINTR { continue }; throw ProviderFetchError.unavailable }
                 if ready > 0 {
                     var bytes = [UInt8](repeating: 0, count: 8192)
@@ -144,8 +152,10 @@ struct IsolatedCodexRPC: Sendable {
                 return (data, result)
             }
         }
-        _ = try request("initialize", ["clientInfo": ["name": "QuotaClock", "version": "0.10.0"],
-                                       "capabilities": ["experimentalApi": true]])
+        do {
+            _ = try request("initialize", ["clientInfo": ["name": "QuotaClock", "version": "0.10.0"],
+                                           "capabilities": ["experimentalApi": true]])
+        } catch ProviderFetchError.unavailable where !models.isEmpty { throw RefusedModels() }
         try send(["method": "initialized"])
         switch operation {
         case .login(let show):

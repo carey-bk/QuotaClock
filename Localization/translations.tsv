@@ -439,10 +439,8 @@ Visible AI Services|表示する AI サービス|표시할 AI 서비스|Services
 Open Guide|ガイドを開く|가이드 열기|Ouvrir le guide
 Refresh Interval|更新間隔|새로 고침 간격|Intervalle d’actualisation
 30 seconds|30 秒|30초|30 secondes
-Automatic (1 min)|自動（1 分）|자동 (1분)|Automatique (1 min)
 2 minutes|2 分|2분|2 minutes
 5 minutes|5 分|5분|5 minutes
-Refresh timing may be limited by the service and retry backoff.|サービスの制限や再試行の待機時間により更新が遅れる場合があります。|서비스 제한 및 재시도 대기 시간에 따라 업데이트가 지연될 수 있습니다.|Le service et le délai de nouvelle tentative peuvent limiter l’actualisation.
 Follow App Language|アプリの言語に合わせる|앱 언어 따르기|Suivre la langue de l’app
 Menu bar language|メニューバーの言語|메뉴 막대 언어|Langue de la barre des menus
 Screen saver language|スクリーンセーバーの言語|화면 보호기 언어|Langue de l’économiseur
@@ -570,7 +568,7 @@ Below|しきい値|기준값 미만|En dessous de
 Browser sign-in|ブラウザログイン|브라우저 로그인|Connexion navigateur
 Card size|カードの大きさ|카드 크기|Taille de la carte
 Check Now|今すぐ確認|지금 확인|Vérifier
-Claude is read no more often than every 5 minutes. Each source's page shows its real interval.|Claude の読み取りは最短でも 5 分ごとです。実際の間隔は各ソースのページに表示されます。|Claude는 최소 5분 간격으로 읽습니다. 실제 간격은 각 소스 페이지에 표시됩니다.|Claude est lu au plus toutes les 5 minutes. La page de chaque source indique son intervalle réel.
+Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.|Claude と Antigravity の読み取りは最短でも 5 分ごとです。実際の間隔は各ソースのページに表示されます。|Claude와 Antigravity는 최소 5분 간격으로 읽습니다. 실제 간격은 각 소스 페이지에 표시됩니다.|Claude et Antigravity sont lus au plus toutes les 5 minutes. La page de chaque source indique son intervalle réel.
 Clear|消去|지우기|Effacer
 Codex app or a browser sign-in|Codex アプリまたはブラウザログイン|Codex 앱 또는 브라우저 로그인|App Codex ou connexion navigateur
 Codex on this Mac|この Mac の Codex|이 Mac의 Codex|Codex sur ce Mac
@@ -635,7 +633,7 @@ Read what is new, then choose whether to download and install it.|更新内容�
 Read with the CodexBar data engine. Sign in to the service's own tool first, or enter its credentials. They stay in a private file on this Mac that only you can read, and never reach widgets or the screen saver.|CodexBar データエンジンで読み取ります。先にサービス公式ツールにログインするか、認証情報を入力してください。認証情報はこの Mac の本人だけが読めるファイルに保存され、ウィジェットやスクリーンセーバには渡されません。|CodexBar 데이터 엔진으로 읽습니다. 먼저 서비스의 자체 도구에 로그인하거나 인증 정보를 입력하세요. 인증 정보는 본인만 읽을 수 있는 이 Mac의 파일에 저장되며 위젯이나 화면 보호기로 전달되지 않습니다.|Lecture par le moteur de données CodexBar. Connectez-vous d’abord à l’outil du service ou saisissez ses identifiants. Ils restent dans un fichier privé de ce Mac, lisible par vous seul, et ne parviennent jamais aux widgets ni à l’économiseur.
 Recorded since %@|%@ から記録|%@부터 기록|Relevés depuis le %@
 Recording starts with the next reading.|次回の読み取りから記録を始めます。|다음 읽기부터 기록을 시작합니다.|Les relevés commencent à la prochaine lecture.
-Refresh every|更新間隔|새로 고침 간격|Actualisation toutes les
+Refresh every|更新間隔|새로 고침 간격|Intervalle d’actualisation :
 Region|リージョン|지역|Région
 Remove Account…|アカウントを削除…|계정 제거…|Retirer le compte…
 Remove Key|キーを削除|키 제거|Supprimer la clé
@@ -722,3 +720,5 @@ The featured card is shown large. Up to %d more sources stand beside it, below i
 Default account|デフォルトのアカウント|기본 계정|Compte par défaut
 Monthly|月間|월간|Mensuel
 Daily|1 日|일간|Quotidien
+Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.|「自動」では、数値が動いている間は 1 分ごとに読み取り、動きがなければ間隔を広げます。パネルやウインドウを開くとすぐに最新の状態になります。|‘자동’은 수치가 움직이는 동안 1분마다 읽고, 변화가 없으면 간격을 늘립니다. 패널이나 창을 열면 바로 최신 상태로 갱신합니다.|En mode automatique, une source est lue chaque minute tant que ses chiffres évoluent, puis de moins en moins souvent. Ouvrir le panneau ou la fenêtre met tout à jour.
+%1$@ to %2$@|%1$@〜%2$@|%1$@~%2$@|%1$@ à %2$@

@@ -15,6 +15,13 @@ public struct CodexResetDetector: Codable, Sendable {
     }
     private var observations: [String: Observation] = [:]
     public init() {}
+    /// Whether the state has to be written again. Only the windows and their resets matter after a restart.
+    public func differs(from saved: Self) -> Bool {
+        observations.count != saved.observations.count || observations.contains { key, new in
+            guard let old = saved.observations[key], old.limits.count == new.limits.count else { return true }
+            return zip(old.limits, new.limits).contains { $0.id != $1.id || $0.windowDuration != $1.windowDuration || Date.moved($0.resetAt, $1.resetAt) }
+        }
+    }
     public mutating func consume(_ snapshot: QuotaSnapshot, now: Date = .now) -> [Event] {
         let providers = snapshot.providers.filter { $0.id == "codex" || $0.id.hasPrefix("codex.account.") }
         let active = Set(providers.map(\.id))

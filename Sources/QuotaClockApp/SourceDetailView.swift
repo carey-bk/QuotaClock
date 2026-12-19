@@ -8,7 +8,7 @@ struct SourceDetailView: View {
     let source: SourcePresentation
     let now: Date
     @State private var history: QuotaHistory?
-    @State private var interval: (seconds: TimeInterval, limitedByService: Bool)?
+    @State private var interval: (seconds: TimeInterval, longest: TimeInterval, limitedByService: Bool)?
     @State private var drafts: [ConnectionDraft] = []
     @State private var confirmingSwitch = false
     @State private var confirmingRemoval = false
@@ -107,7 +107,7 @@ struct SourceDetailView: View {
     }
     private var pace: String? {
         guard let interval, api == nil else { return nil }
-        let length = t.duration(interval.seconds)
+        let length = interval.longest > interval.seconds ? t("%1$@ to %2$@", t.duration(interval.seconds), t.duration(interval.longest)) : t.duration(interval.seconds)
         return t("Refresh every") + " " + (interval.limitedByService ? t("%@ (service limit)", length) : length)
     }
 

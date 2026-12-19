@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import QuotaCore
 
@@ -78,36 +77,56 @@ struct TodayCard: View {
                 Text(day.map { text.date($0.date, "MM/dd") + "  " + text.tokens($0.tokens) } ?? text("Yesterday %@", text.tokens(days.dropLast().last?.tokens ?? 0)))
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 6)
-                curve.frame(minHeight: 46)
+                curve.frame(minHeight: 46, idealHeight: 100)
                 Text(text("Last %d days", days.count)).font(.system(size: 10)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }
+    /// Drawn by hand: every drawing of a Swift Charts view takes over 200 MB of graphics memory for a moment, and this one is always on show.
     private var curve: some View {
-        Chart {
-            ForEach(days, id: \.date) { day in
-                AreaMark(x: .value("Day", day.date), y: .value("Tokens", Double(day.tokens))).interpolationMethod(.monotone)
-                    .foregroundStyle(LinearGradient(colors: [.primary.opacity(0.14), .primary.opacity(0)], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Day", day.date), y: .value("Tokens", Double(day.tokens))).interpolationMethod(.monotone)
-                    .foregroundStyle(Color.primary.opacity(0.75)).lineStyle(StrokeStyle(lineWidth: 1.6, lineCap: .round))
-            }
-            if let day = days.first(where: { $0.date == pointed }) ?? days.last {
-                PointMark(x: .value("Day", day.date), y: .value("Tokens", Double(day.tokens))).symbolSize(26).foregroundStyle(Color.primary)
-            }
-        }
-        .chartXAxis(.hidden).chartYAxis(.hidden)
-        .chartYScale(domain: 0...(max(1, Double(days.map(\.tokens).max() ?? 1)) * 1.08))
-        .chartXScale(range: .plotDimension(padding: 4))
-        .chartOverlay { proxy in
-            GeometryReader { area in
-                Rectangle().fill(.clear).contentShape(Rectangle()).onContinuousHover { phase in
-                    guard case .active(let point) = phase, let plot = proxy.plotFrame, let date: Date = proxy.value(atX: point.x - area[plot].minX) else { pointed = nil; return }
-                    pointed = days.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.date
+        let top = max(1, Double(days.map(\.tokens).max() ?? 1)) * 1.08, values = days.map { Double($0.tokens) / top }
+        let marked = days.firstIndex { $0.date == pointed } ?? days.count - 1
+        return GeometryReader { area in
+            let width = area.size.width - 8, step = width / Double(max(1, days.count - 1))
+            ZStack(alignment: .topLeading) {
+                SmoothLine(values: values, filled: true).fill(LinearGradient(colors: [.primary.opacity(0.14), .primary.opacity(0)], startPoint: .top, endPoint: .bottom))
+                SmoothLine(values: values).stroke(Color.primary.opacity(0.75), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                if values.indices.contains(marked) {
+                    Circle().fill(Color.primary).frame(width: 6, height: 6).position(x: Double(marked) * step, y: area.size.height * (1 - values[marked]))
                 }
+            }
+            .frame(width: max(0, width)).padding(.horizontal, 4).contentShape(Rectangle())
+            .onContinuousHover { phase in
+                guard case .active(let point) = phase, step > 0, !days.isEmpty else { pointed = nil; return }
+                pointed = days[min(days.count - 1, max(0, Int(((point.x - 4) / step).rounded())))].date
             }
         }
         .accessibilityElement().accessibilityLabel(text("Last %d days", days.count))
         .accessibilityValue(days.map { text.date($0.date, "MM/dd") + " " + text.tokens($0.tokens) }.joined(separator: ", "))
+    }
+}
+/// A smooth line through evenly spaced values between 0 and 1. It levels out at every peak and dip, so it never swings past a value.
+private struct SmoothLine: Shape {
+    let values: [Double]
+    var filled = false
+    func path(in rect: CGRect) -> Path {
+        guard values.count > 1 else { return Path() }
+        let step = rect.width / Double(values.count - 1)
+        let points = values.indices.map { CGPoint(x: rect.minX + Double($0) * step, y: rect.maxY - values[$0] * rect.height) }
+        let rises = zip(points.dropFirst(), points).map { $0.y - $1.y }
+        let slants = points.indices.map { index -> Double in
+            guard index > 0, index < rises.count else { return index == 0 ? rises[0] : rises[index - 1] }
+            let (before, after) = (rises[index - 1], rises[index])
+            return before * after <= 0 ? 0 : 2 * before * after / (before + after)
+        }
+        var path = Path()
+        path.move(to: points[0])
+        for index in rises.indices {
+            path.addCurve(to: points[index + 1], control1: CGPoint(x: points[index].x + step / 3, y: points[index].y + slants[index] / 3),
+                          control2: CGPoint(x: points[index + 1].x - step / 3, y: points[index + 1].y - slants[index + 1] / 3))
+        }
+        if filled { path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)); path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY)); path.closeSubpath() }
+        return path
     }
 }
 

@@ -16,6 +16,9 @@ import QuotaCore
     @Published private(set) var failed = false
     private var detector: CodexResetDetector
     private var alertDetector: QuotaAlertDetector
+    /// As last written. Nil when nothing was written since the start or the last change of the switches.
+    private var savedDetector: CodexResetDetector?
+    private var savedAlertDetector: QuotaAlertDetector?
     private let defaults = UserDefaults.standard
     private let stateKey = "codex.resetNotificationState.v1"
     private let alertsKey = "quota.alerts.v1", alertStateKey = "quota.alertState.v1"
@@ -52,7 +55,7 @@ import QuotaCore
         generation += 1
         enabled = value
         defaults.set(value, forKey: "codex.resetNotifications.enabled")
-        detector = CodexResetDetector() // No retroactive notifications when enabling.
+        detector = CodexResetDetector(); savedDetector = nil // No retroactive notifications when enabling.
         defaults.removeObject(forKey: stateKey)
         failed = false
         if value { Task { await requestPermission() } }
@@ -67,7 +70,7 @@ import QuotaCore
         if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: alertsKey) }
         if turnedOn || !next.anyEnabled {
             // Tracking pauses while everything is off, so old state must not be compared later.
-            alertDetector = QuotaAlertDetector(); defaults.removeObject(forKey: alertStateKey)
+            alertDetector = QuotaAlertDetector(); savedAlertDetector = nil; defaults.removeObject(forKey: alertStateKey)
         }
         if turnedOn { Task { await requestPermission() } }
     }
@@ -84,7 +87,9 @@ import QuotaCore
         consumeAlerts(snapshot, language: language)
         guard enabled else { return }
         let events = detector.consume(snapshot)
-        if let data = try? JSONEncoder().encode(detector) { defaults.set(data, forKey: stateKey) }
+        if savedDetector.map(detector.differs) ?? true, let data = try? JSONEncoder().encode(detector) {
+            defaults.set(data, forKey: stateKey); savedDetector = detector
+        }
         let epoch = generation
         for event in events where !alerts.mutedSources.contains(event.accountID) {
             let name = snapshot.providers.first { $0.id == event.accountID }?.account?.signature ?? "Codex"
@@ -104,7 +109,9 @@ import QuotaCore
     private func consumeAlerts(_ snapshot: QuotaSnapshot, language: AppLanguage) {
         guard alerts.anyEnabled else { return }
         let events = alertDetector.consume(snapshot, settings: alerts)
-        if let data = try? JSONEncoder().encode(alertDetector) { defaults.set(data, forKey: alertStateKey) }
+        if savedAlertDetector.map(alertDetector.differs) ?? true, let data = try? JSONEncoder().encode(alertDetector) {
+            defaults.set(data, forKey: alertStateKey); savedAlertDetector = alertDetector
+        }
         guard !events.isEmpty else { return }
         let epoch = alertGeneration
         let requests: [(QuotaAlertDetector.Event, UNMutableNotificationContent)] = events.compactMap { event in

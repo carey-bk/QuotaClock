@@ -276,7 +276,9 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
         do {
             let data = try await CLIUsageCommand.run(
                 binary: binary,
-                arguments: ["usage", "--json"],
+                // QuotaClock patch: agy writes a new log file per run. This one goes with the temporary directory,
+                // instead of piling up in ~/.gemini/antigravity-cli/log.
+                arguments: ["--log-file", "agy.log", "usage", "--json"],
                 environment: environment,
                 label: "agy-usage",
                 timeout: timeout)

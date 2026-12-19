@@ -46,7 +46,7 @@ public actor ClaudeLocalUsage {
     private var memoDate: Date?
     private var memoHome: URL?
     private var memoZone: String?
-    private enum ScanError: Error { case limit, malformed }
+    private enum ScanError: Error { case limit, malformed, unreadable }
     private static let skipped: Set<String> = ["node_modules", ".git", ".build", "build", "DerivedData", "outputs", "target", "worktrees"]
 
     public init() {}
@@ -145,51 +145,25 @@ public actor ClaudeLocalUsage {
             if let cached = files[url.path], cached.size == size, cached.modified == modified { rows = cached.allRows }
             else {
                 // Parsed files stay cached, so a scan cut short by the time budget resumes on the next refresh.
-                guard ProcessInfo.processInfo.systemUptime - start < 12 else { throw ScanError.limit }
-                let handle = try FileHandle(forReadingFrom: url)
-                defer { try? handle.close() }
-                var base = LineScan()
-                if let cached = files[url.path], size > cached.size, cached.consumed <= size, cached.consumed >= cached.fingerprint.count {
-                    let fpStart = UInt64(cached.consumed - cached.fingerprint.count)
-                    try handle.seek(toOffset: fpStart)
-                    let probe = try handle.read(upToCount: cached.fingerprint.count) ?? Data()
-                    if probe == cached.fingerprint {
-                        base = LineScan(rows: cached.rows, consumed: cached.consumed, lines: cached.lines)
-                    }
+                let file = open(url.path, O_RDONLY | O_CLOEXEC)
+                guard file >= 0 else { throw ScanError.unreadable }
+                defer { close(file) }
+                var log = LineScan()
+                if let cached = files[url.path], size > cached.size, cached.consumed <= size,
+                   Self.bytes(file, before: cached.consumed) == cached.fingerprint {
+                    log = LineScan(rows: cached.rows, consumed: cached.consumed, lines: cached.lines)
                 }
-                let scanOffset = base.consumed
-                try handle.seek(toOffset: UInt64(scanOffset))
-                var tailData = Data()
-                while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
-                    tailData.append(chunk)
-                    guard ProcessInfo.processInfo.systemUptime - start < 12 else { throw ScanError.limit }
-                }
-                let scanned = try tailData.withUnsafeBytes {
-                    try Self.scanLines($0, from: 0, firstLine: base.lines, path: url.path, desktop: isDesktop)
-                }
-                let newConsumed = scanOffset + scanned.consumed
-                let fpLen = min(64, newConsumed)
-                let fingerprint: Data
-                if fpLen == 0 {
-                    fingerprint = Data()
-                } else if scanned.consumed >= fpLen {
-                    fingerprint = tailData.subdata(in: (scanned.consumed - fpLen)..<scanned.consumed)
-                } else {
-                    try handle.seek(toOffset: UInt64(newConsumed - fpLen))
-                    fingerprint = try handle.read(upToCount: fpLen) ?? Data()
-                }
-                let cached = CachedFile(size: size, modified: modified, rows: base.rows + scanned.rows,
-                                        consumed: newConsumed, lines: scanned.lines,
-                                        fingerprint: fingerprint,
-                                        tailRows: scanned.tailRows)
+                try Self.read(file, into: &log, path: url.path, desktop: isDesktop, until: start + 12)
+                let cached = CachedFile(size: size, modified: modified, rows: log.rows, consumed: log.consumed, lines: log.lines,
+                                        fingerprint: Self.bytes(file, before: log.consumed), tailRows: log.tailRows)
                 files[url.path] = cached
                 rows = cached.allRows
             }
-            output.append(contentsOf: rows.map { row in
-                var row = row
-                row.desktop = isDesktop || sessionIDs.contains(row.session) || sessionIDs.contains(url.deletingPathExtension().lastPathComponent) || url.pathComponents.contains(where: sessionIDs.contains)
-                return row
-            })
+            let linked = isDesktop || sessionIDs.contains(url.deletingPathExtension().lastPathComponent) || url.pathComponents.contains(where: sessionIDs.contains)
+            for var row in rows {
+                row.desktop = linked || sessionIDs.contains(row.session)
+                output.append(row)
+            }
             guard output.count <= 1_000_000 else { throw ScanError.limit }
         }
         files = files.filter { active.contains($0.key) }
@@ -197,8 +171,46 @@ public actor ClaudeLocalUsage {
     }
 
     static func parse(_ data: Data, path: String, desktop: Bool) throws -> [Row] {
-        let scan = try data.withUnsafeBytes { try scanLines($0, from: 0, firstLine: 0, path: path, desktop: desktop) }
+        var scan = LineScan()
+        try data.withUnsafeBytes { bytes in
+            try scanLines(bytes, into: &scan, path: path, desktop: desktop)
+            scanTail(UnsafeRawBufferPointer(rebasing: bytes[scan.consumed...]), into: &scan, path: path, desktop: desktop)
+        }
         return scan.rows + scan.tailRows
+    }
+    /// Reads on from `scan.consumed` to the end, one piece at a time: logs add up to gigabytes, and memory must not grow with them.
+    static func read(_ file: Int32, into scan: inout LineScan, path: String, desktop: Bool, until deadline: TimeInterval, pieceSize: Int = 1 << 20) throws {
+        var buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: pieceSize, alignment: 16)
+        defer { buffer.deallocate() }
+        var filled = 0
+        while true {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw ScanError.limit }
+            if filled == buffer.count {
+                // A single line is longer than the piece.
+                guard buffer.count < 1 << 28 else { throw ScanError.limit }
+                let larger = UnsafeMutableRawBufferPointer.allocate(byteCount: buffer.count * 2, alignment: 16)
+                larger.copyMemory(from: UnsafeRawBufferPointer(buffer))
+                buffer.deallocate(); buffer = larger
+            }
+            let count = pread(file, buffer.baseAddress! + filled, buffer.count - filled, off_t(scan.consumed + filled))
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { throw ScanError.unreadable }
+            if count == 0 { break }
+            filled += count
+            let before = scan.consumed
+            try scanLines(UnsafeRawBufferPointer(rebasing: buffer[0..<filled]), into: &scan, path: path, desktop: desktop)
+            // The last line of a piece is usually cut. It moves to the front and is completed by the next piece.
+            let done = scan.consumed - before
+            filled -= done
+            if done > 0, filled > 0 { memmove(buffer.baseAddress!, buffer.baseAddress! + done, filled) }
+        }
+        scanTail(UnsafeRawBufferPointer(rebasing: buffer[0..<filled]), into: &scan, path: path, desktop: desktop)
+    }
+    /// The last bytes before a position. They tell whether a longer file is still the same log.
+    private static func bytes(_ file: Int32, before end: Int) -> Data {
+        var found = Data(count: min(64, end))
+        let count = found.withUnsafeMutableBytes { pread(file, $0.baseAddress, $0.count, off_t(end - $0.count)) }
+        return count == found.count ? found : Data()
     }
     // ISO8601DateFormatter is thread-safe; building one per line dominated large scans.
     nonisolated(unsafe) private static let fractionalDates: ISO8601DateFormatter = {
@@ -212,42 +224,36 @@ public actor ClaudeLocalUsage {
             memmem(line.baseAddress, line.count, needle.baseAddress, needle.count) != nil
         }
     }
-    /// Reads newline-terminated lines from `offset`. Only lines that mention both an assistant turn
-    /// and usage are decoded; tool output and prompts, most of a log's bytes, are skipped unparsed.
-    /// A trailing line without a newline is an in-flight append: its rows are kept apart and re-read later.
-    static func scanLines(_ bytes: UnsafeRawBufferPointer, from offset: Int, firstLine: Int,
-                          path: String, desktop: Bool) throws -> LineScan {
-        var scan = LineScan(consumed: offset, lines: firstLine)
-        var cursor = offset
-        while cursor < bytes.count {
-            let rest = UnsafeRawBufferPointer(rebasing: bytes[cursor...])
-            let newline = memchr(rest.baseAddress, 10, rest.count).map { $0 - UnsafeMutableRawPointer(mutating: rest.baseAddress!) }
-            let length = newline ?? rest.count
-            let line = UnsafeRawBufferPointer(rebasing: rest[0..<length])
-            let index = scan.lines
-            if newline != nil { scan.lines += 1 }
-            defer { cursor += length + 1; if newline != nil { scan.consumed = cursor } }
-            guard !line.isEmpty else { continue }
-            if newline == nil {
-                scan.tailRows = (try? rows(line, index: index, path: path, desktop: desktop)) ?? []
-                continue
+    /// Reads the lines that end in `bytes`, which start at `scan.consumed`. Only lines that mention both an assistant
+    /// turn and usage are decoded; tool output and prompts, most of a log's bytes, are skipped unparsed.
+    private static func scanLines(_ bytes: UnsafeRawBufferPointer, into scan: inout LineScan, path: String, desktop: Bool) throws {
+        var rest = bytes
+        while let start = rest.baseAddress, let newline = memchr(start, 10, rest.count) {
+            let length = UnsafeRawPointer(newline) - start
+            if length > 0, var row = try row(UnsafeRawBufferPointer(rebasing: rest[0..<length]), index: scan.lines, path: path, desktop: desktop) {
+                // Neighbours mostly belong to one session, whose name is then kept once.
+                if let last = scan.rows.last, last.session == row.session { row.session = last.session }
+                scan.rows.append(row)
             }
-            scan.rows += try rows(line, index: index, path: path, desktop: desktop)
+            scan.lines += 1; scan.consumed += length + 1
+            rest = UnsafeRawBufferPointer(rebasing: rest[(length + 1)...])
         }
-        return scan
     }
-    private static func rows(_ line: UnsafeRawBufferPointer, index: Int, path: String, desktop: Bool) throws -> [Row] {
+    /// A trailing line without a newline is an in-flight append: its row is kept apart and read again later.
+    private static func scanTail(_ line: UnsafeRawBufferPointer, into scan: inout LineScan, path: String, desktop: Bool) {
+        scan.tailRows = line.isEmpty ? [] : [try? row(line, index: scan.lines, path: path, desktop: desktop)].compactMap { $0 }
+    }
+    private static func row(_ line: UnsafeRawBufferPointer, index: Int, path: String, desktop: Bool) throws -> Row? {
         guard line.first == UInt8(ascii: "{") else { throw ScanError.malformed }
-        guard contains(line, assistantMarker), contains(line, usageMarker) else { return [] }
-        let fractional = fractionalDates, plain = plainDates
-        var rows: [Row] = []
-        do {
+        guard contains(line, assistantMarker), contains(line, usageMarker) else { return nil }
+        // Decoding leaves temporary objects behind, several times the size of the line.
+        return try autoreleasepool {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else {
                 throw ScanError.malformed
             }
             guard object["type"] as? String == "assistant", let message = object["message"] as? [String: Any],
                   let usage = message["usage"] as? [String: Any],
-                  let text = object["timestamp"] as? String, let date = fractional.date(from: text) ?? plain.date(from: text) else { return [] }
+                  let text = object["timestamp"] as? String, let date = fractionalDates.date(from: text) ?? plainDates.date(from: text) else { return nil }
             var total: Int64 = 0
             for key in ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] {
                 guard let value = usage[key] else { continue }
@@ -256,7 +262,7 @@ public actor ClaudeLocalUsage {
                 let (sum, overflow) = total.addingReportingOverflow(n.int64Value)
                 guard !overflow else { throw ScanError.limit }; total = sum
             }
-            guard total > 0 else { return [] }
+            guard total > 0 else { return nil }
             let session = object["sessionId"] as? String ?? object["session_id"] as? String ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
             let messageID = message["id"] as? String
             let requestID = object["requestId"] as? String
@@ -264,11 +270,10 @@ public actor ClaudeLocalUsage {
             if let messageID, !messageID.isEmpty { key = "m:\(messageID)|r:\(requestID ?? "session:" + session)" }
             else { key = "file:\(path):\(index)" }
             let incomplete = message["stop_reason"] is NSNull && (usage["input_tokens"] as? NSNumber)?.int64Value ?? 0 > 0 && (usage["output_tokens"] as? NSNumber)?.int64Value ?? 0 == 0 && usage["cache_read_input_tokens"] == nil && usage["cache_creation_input_tokens"] == nil
-            rows.append(Row(key: key, session: session, date: date, tokens: total, incomplete: incomplete,
-                            sidechain: object["isSidechain"] as? Bool ?? false, desktop: desktop,
-                            subagent: path.contains("/subagents/"), path: path))
+            return Row(key: key, session: session, date: date, tokens: total, incomplete: incomplete,
+                       sidechain: object["isSidechain"] as? Bool ?? false, desktop: desktop,
+                       subagent: path.contains("/subagents/"), path: path)
         }
-        return rows
     }
 
     static func aggregate(rows: [Row], scope: LocalTokenScope, at now: Date, calendar: Calendar) throws -> UsageStatistics {

@@ -157,7 +157,8 @@ public struct BundledProviderEngine: ProviderEngineTransport {
                     DispatchQueue.global(qos: .utility).async {
                         do {
                             let data = try ProviderEngineConfiguration.withRuntimeConfig(provider) { config in
-                                try Self.run(provider: provider, config: config, cancellation: cancellation)
+                                try Self.run(arguments: Self.arguments(provider: provider), config: config, cancellation: cancellation,
+                                             extraEnvironment: Self.environment(provider: provider))
                             }
                             continuation.resume(returning: data)
                         } catch { continuation.resume(throwing: error) }
@@ -196,6 +197,15 @@ public struct BundledProviderEngine: ProviderEngineTransport {
     /// provider fail argument parsing. The watchdog in `run` bounds the process instead.
     static func arguments(provider: String) -> [String] {
         ["usage", "--provider", provider, "--format", "json"]
+    }
+    /// Names the Antigravity helper in the places where the engine would find it anyway. Otherwise the engine starts two
+    /// login shells per read to look for it, with everything the user's shell settings load.
+    static func environment(provider: String, home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                            isExecutable: (String) -> Bool = FileManager.default.isExecutableFile) -> [String: String] {
+        guard provider == AntigravityProvider.engineID else { return [:] }
+        let places = ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin",
+                      "/Applications/Gemini.app/Contents/Helpers", home + "/Applications/Gemini.app/Contents/Helpers"]
+        return places.map { $0 + "/agy" }.first(where: isExecutable).map { ["ANTIGRAVITY_CLI_PATH": $0] } ?? [:]
     }
     static func run(provider: String, config: URL, cancellation: ProcessCancellation,
                     executableURL: URL? = nil, timeout: TimeInterval = 25) throws -> Data {
@@ -246,7 +256,9 @@ public struct BundledProviderEngine: ProviderEngineTransport {
                     }
                     break
                 }
-                Thread.sleep(forTimeInterval: 0.01)
+                // Returns at once when there is output or the process ends, which cancelling causes as well.
+                var waiting = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                _ = poll(&waiting, 1, Int32(max(1, min(500, deadline.timeIntervalSinceNow * 1000))))
             } else if errno != EINTR { oversized = true; break }
         }
         while process.isRunning && !oversized && !cancellation.isCancelled && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }

@@ -33,6 +33,13 @@ final class CodexResetDetectorTests: XCTestCase {
             XCTAssertTrue(consume(&d, snapshot(62, reset: weekly ? 604860 : 18060, weekly: weekly)).isEmpty)
         }
     }
+    func testOnlyNewWindowsAreSavedAgain() {
+        var d = CodexResetDetector()
+        XCTAssertTrue(consume(&d, snapshot(0, reset: 60)).isEmpty); let saved = d
+        XCTAssertTrue(saved.differs(from: CodexResetDetector()))
+        XCTAssertTrue(consume(&d, snapshot(30, reset: 62)).isEmpty); XCTAssertFalse(d.differs(from: saved))
+        XCTAssertEqual(consume(&d, snapshot(63, reset: 18060)).count, 1); XCTAssertTrue(d.differs(from: saved))
+    }
     func testUnhealthyAndOutOfOrderSamplesCannotCreateResets() {
         var d = CodexResetDetector()
         _ = consume(&d, snapshot(0, reset: 60))

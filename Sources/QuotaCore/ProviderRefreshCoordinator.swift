@@ -20,6 +20,7 @@ public actor ProviderRefreshCoordinator {
     private var lastRecovery: Date?
     private var publicationFailed = false
     private var refreshAfterCredentialChange: Set<String> = []
+    private var displaysAsleep = false
     private var history: QuotaHistoryStore?
     /// Names the login behind a product that can switch logins without changing identity.
     private let historyScope: @Sendable (String) -> String?
@@ -85,10 +86,21 @@ public actor ProviderRefreshCoordinator {
         history?.history(productID, scope: historyScope(productID)) ?? QuotaHistory()
     }
     /// How often the product is really read: the chosen interval, or the service's own limit when that is longer.
-    public func refreshInterval(_ productID: String) -> (seconds: TimeInterval, limitedByService: Bool)? {
+    /// `longest` applies while its figures stand still.
+    public func refreshInterval(_ productID: String) -> (seconds: TimeInterval, longest: TimeInterval, limitedByService: Bool)? {
         guard let adapter = adapters[productID] else { return nil }
-        let chosen = preferences.refreshPreference.interval
-        return (max(chosen, adapter.minimumRefreshInterval), adapter.minimumRefreshInterval > chosen)
+        let chosen = preferences.refreshPreference, minimum = adapter.minimumRefreshInterval
+        return (max(chosen.interval, minimum), chosen.longestInterval(minimum: minimum), minimum > chosen.interval)
+    }
+    public func setDisplaysAsleep(_ value: Bool) { displaysAsleep = value }
+    /// `catchingUp` stands for someone who just started to look: only the shortest interval counts.
+    private func nextRefresh(_ id: String, _ adapter: any ProductAdapter, catchingUp: Bool) -> Date {
+        if refreshAfterCredentialChange.contains(id) { return .distantPast }
+        let product = products[id], attempt = product?.health?.lastAttempt
+        return preferences.refreshPreference.nextRefresh(after: attempt, minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id],
+            unchangedSince: catchingUp ? nil : product?.metricChangedAt,
+            nextReset: attempt.flatMap { attempt in product?.meters.compactMap(\.resetAt).filter { $0 > attempt }.min() },
+            displaysAsleep: displaysAsleep && !catchingUp)
     }
     /// For removed accounts, APIs and keys.
     public func removeHistory(_ productID: String) { history?.remove(productID) }
@@ -133,11 +145,10 @@ public actor ProviderRefreshCoordinator {
         do { return try publish(at: .now) }
         catch { snapshot.tokens = previous; throw error }
     }
-    public func hasAutomaticRefreshDue(at date: Date = .now) -> Bool {
+    public func hasAutomaticRefreshDue(at date: Date = .now, catchingUp: Bool = false) -> Bool {
         preferences.enabledProducts.contains { id in
             guard preferences.isProductEnabled(id), let adapter = adapters[id], !inFlight.contains(id) else { return false }
-            return refreshAfterCredentialChange.contains(id) || preferences.refreshPreference.nextRefresh(after: products[id]?.health?.lastAttempt,
-                minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id]) <= date
+            return nextRefresh(id, adapter, catchingUp: catchingUp) <= date
         }
     }
     /// Only transport failures bypass backoff; authentication and rate limits retain their schedule.
@@ -155,8 +166,8 @@ public actor ProviderRefreshCoordinator {
         guard let next = pending.min(by: { $0.value < $1.value }) else { return nil }
         return (products[next.key]?.health?.reason ?? "Request failed", next.value)
     }
-    public func refreshAll(manual: Bool = false, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
-        await refresh(ids: preferences.enabledProducts.sorted(), manual: manual, onUpdate: onUpdate)
+    public func refreshAll(manual: Bool = false, catchingUp: Bool = false, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
+        await refresh(ids: preferences.enabledProducts.sorted(), manual: manual, catchingUp: catchingUp, onUpdate: onUpdate)
     }
     public func refresh(providerID: String, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
         await refresh(ids: adapters.values.filter { $0.descriptor.providerID == providerID }.map { $0.descriptor.id }, manual: true, onUpdate: onUpdate)
@@ -176,12 +187,11 @@ public actor ProviderRefreshCoordinator {
         do { return try publish(at: .now) }
         catch { publicationFailed = true; return nil }
     }
-    private func refresh(ids: [String], manual: Bool, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
+    private func refresh(ids: [String], manual: Bool, catchingUp: Bool = false, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
         await withTaskGroup(of: (String, Int, String?, Result<ProductQuota, Error>, Date).self) { group in
             for id in ids {
                 guard preferences.isProductEnabled(id), let adapter = adapters[id], !inFlight.contains(id),
-                      manual || refreshAfterCredentialChange.contains(id) || preferences.refreshPreference.nextRefresh(after: products[id]?.health?.lastAttempt,
-                        minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id]) <= .now else { continue }
+                      manual || nextRefresh(id, adapter, catchingUp: catchingUp) <= .now else { continue }
                 refreshAfterCredentialChange.remove(id)
                 inFlight.insert(id)
                 let version = generation[id, default: 0], scope = historyScope(id)

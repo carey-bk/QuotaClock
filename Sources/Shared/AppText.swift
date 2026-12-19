@@ -464,10 +464,8 @@ enum AppText {
         "Open Guide": "查看使用引导",
         "Refresh Interval": "刷新频率",
         "30 seconds": "30 秒",
-        "Automatic (1 min)": "自动（1 分钟）",
         "2 minutes": "2 分钟",
         "5 minutes": "5 分钟",
-        "Refresh timing may be limited by the service and retry backoff.": "QuotaClock 会按此频率尝试更新；实际刷新时间可能受服务限制与退避策略影响。",
         "Follow App Language": "各展示界面跟随软件语言",
         "Menu bar language": "菜单栏语言",
         "Screen saver language": "屏保语言",
@@ -596,7 +594,7 @@ enum AppText {
         "Browser sign-in": "浏览器登录",
         "Card size": "主卡大小",
         "Check Now": "立即检查",
-        "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 最快每 5 分钟读取一次。每个来源的页面会显示它的实际间隔。",
+        "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 和 Antigravity 最快每 5 分钟读取一次。每个来源的页面会显示它的实际间隔。",
         "Clear": "清除",
         "Codex app or a browser sign-in": "Codex 应用或浏览器登录",
         "Codex on this Mac": "这台 Mac 上的 Codex",
@@ -747,7 +745,9 @@ enum AppText {
         "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "主卡放大显示，旁边最多再列 %d 个来源；竖屏时列在下方。",
         "Default account": "默认账户",
         "Monthly": "每月",
-        "Daily": "每日"
+        "Daily": "每日",
+        "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "“自动”会在额度变动时每分钟读取一次，长时间没有变动就逐步放慢；打开面板或窗口时会立即补读。",
+        "%1$@ to %2$@": "%1$@至%2$@"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1190,10 +1190,8 @@ enum AppText {
         "Open Guide": "查看使用引導",
         "Refresh Interval": "重新整理頻率",
         "30 seconds": "30 秒",
-        "Automatic (1 min)": "自動（1 分鐘）",
         "2 minutes": "2 分鐘",
         "5 minutes": "5 分鐘",
-        "Refresh timing may be limited by the service and retry backoff.": "QuotaClock 會按此頻率嘗試更新；實際時間可能受服務限制與重試退避影響。",
         "Follow App Language": "各顯示介面跟隨軟體語言",
         "Menu bar language": "選單列語言",
         "Screen saver language": "螢幕保護程式語言",
@@ -1322,7 +1320,7 @@ enum AppText {
         "Browser sign-in": "瀏覽器登入",
         "Card size": "主卡大小",
         "Check Now": "立即檢查",
-        "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 最快每 5 分鐘讀取一次。每個來源的頁面會顯示它的實際間隔。",
+        "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 和 Antigravity 最快每 5 分鐘讀取一次。每個來源的頁面會顯示它的實際間隔。",
         "Clear": "清除",
         "Codex app or a browser sign-in": "Codex 應用程式或瀏覽器登入",
         "Codex on this Mac": "這台 Mac 上的 Codex",
@@ -1473,7 +1471,9 @@ enum AppText {
         "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "主卡放大顯示，旁邊最多再列 %d 個來源；直向螢幕則列在下方。",
         "Default account": "預設帳戶",
         "Monthly": "每月",
-        "Daily": "每日"
+        "Daily": "每日",
+        "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "「自動」會在額度變動時每分鐘讀取一次，長時間沒有變動就逐步放慢；開啟面板或視窗時會立即補讀。",
+        "%1$@ to %2$@": "%1$@至%2$@"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1917,10 +1917,8 @@ enum AppText {
         "Open Guide": "ガイドを開く",
         "Refresh Interval": "更新間隔",
         "30 seconds": "30 秒",
-        "Automatic (1 min)": "自動（1 分）",
         "2 minutes": "2 分",
         "5 minutes": "5 分",
-        "Refresh timing may be limited by the service and retry backoff.": "サービスの制限や再試行の待機時間により更新が遅れる場合があります。",
         "Follow App Language": "アプリの言語に合わせる",
         "Menu bar language": "メニューバーの言語",
         "Screen saver language": "スクリーンセーバーの言語",
@@ -2048,7 +2046,7 @@ enum AppText {
         "Browser sign-in": "ブラウザログイン",
         "Card size": "カードの大きさ",
         "Check Now": "今すぐ確認",
-        "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude の読み取りは最短でも 5 分ごとです。実際の間隔は各ソースのページに表示されます。",
+        "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude と Antigravity の読み取りは最短でも 5 分ごとです。実際の間隔は各ソースのページに表示されます。",
         "Clear": "消去",
         "Codex app or a browser sign-in": "Codex アプリまたはブラウザログイン",
         "Codex on this Mac": "この Mac の Codex",
@@ -2199,7 +2197,9 @@ enum AppText {
         "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "メインカードを大きく表示し、横に最大 %d 件のソースを並べます。縦向きでは下に並びます。",
         "Default account": "デフォルトのアカウント",
         "Monthly": "月間",
-        "Daily": "1 日"
+        "Daily": "1 日",
+        "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "「自動」では、数値が動いている間は 1 分ごとに読み取り、動きがなければ間隔を広げます。パネルやウインドウを開くとすぐに最新の状態になります。",
+        "%1$@ to %2$@": "%1$@〜%2$@"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2643,10 +2643,8 @@ enum AppText {
         "Open Guide": "가이드 열기",
         "Refresh Interval": "새로 고침 간격",
         "30 seconds": "30초",
-        "Automatic (1 min)": "자동 (1분)",
         "2 minutes": "2분",
         "5 minutes": "5분",
-        "Refresh timing may be limited by the service and retry backoff.": "서비스 제한 및 재시도 대기 시간에 따라 업데이트가 지연될 수 있습니다.",
         "Follow App Language": "앱 언어 따르기",
         "Menu bar language": "메뉴 막대 언어",
         "Screen saver language": "화면 보호기 언어",
@@ -2774,7 +2772,7 @@ enum AppText {
         "Browser sign-in": "브라우저 로그인",
         "Card size": "카드 크기",
         "Check Now": "지금 확인",
-        "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude는 최소 5분 간격으로 읽습니다. 실제 간격은 각 소스 페이지에 표시됩니다.",
+        "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude와 Antigravity는 최소 5분 간격으로 읽습니다. 실제 간격은 각 소스 페이지에 표시됩니다.",
         "Clear": "지우기",
         "Codex app or a browser sign-in": "Codex 앱 또는 브라우저 로그인",
         "Codex on this Mac": "이 Mac의 Codex",
@@ -2925,7 +2923,9 @@ enum AppText {
         "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "메인 카드를 크게 표시하고 옆에 소스를 최대 %d개 더 나열합니다. 세로 화면에서는 아래에 표시됩니다.",
         "Default account": "기본 계정",
         "Monthly": "월간",
-        "Daily": "일간"
+        "Daily": "일간",
+        "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "‘자동’은 수치가 움직이는 동안 1분마다 읽고, 변화가 없으면 간격을 늘립니다. 패널이나 창을 열면 바로 최신 상태로 갱신합니다.",
+        "%1$@ to %2$@": "%1$@~%2$@"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3369,10 +3369,8 @@ enum AppText {
         "Open Guide": "Ouvrir le guide",
         "Refresh Interval": "Intervalle d’actualisation",
         "30 seconds": "30 secondes",
-        "Automatic (1 min)": "Automatique (1 min)",
         "2 minutes": "2 minutes",
         "5 minutes": "5 minutes",
-        "Refresh timing may be limited by the service and retry backoff.": "Le service et le délai de nouvelle tentative peuvent limiter l’actualisation.",
         "Follow App Language": "Suivre la langue de l’app",
         "Menu bar language": "Langue de la barre des menus",
         "Screen saver language": "Langue de l’économiseur",
@@ -3500,7 +3498,7 @@ enum AppText {
         "Browser sign-in": "Connexion navigateur",
         "Card size": "Taille de la carte",
         "Check Now": "Vérifier",
-        "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude est lu au plus toutes les 5 minutes. La page de chaque source indique son intervalle réel.",
+        "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude et Antigravity sont lus au plus toutes les 5 minutes. La page de chaque source indique son intervalle réel.",
         "Clear": "Effacer",
         "Codex app or a browser sign-in": "App Codex ou connexion navigateur",
         "Codex on this Mac": "Codex sur ce Mac",
@@ -3565,7 +3563,7 @@ enum AppText {
         "Read with the CodexBar data engine. Sign in to the service's own tool first, or enter its credentials. They stay in a private file on this Mac that only you can read, and never reach widgets or the screen saver.": "Lecture par le moteur de données CodexBar. Connectez-vous d’abord à l’outil du service ou saisissez ses identifiants. Ils restent dans un fichier privé de ce Mac, lisible par vous seul, et ne parviennent jamais aux widgets ni à l’économiseur.",
         "Recorded since %@": "Relevés depuis le %@",
         "Recording starts with the next reading.": "Les relevés commencent à la prochaine lecture.",
-        "Refresh every": "Actualisation toutes les",
+        "Refresh every": "Intervalle d’actualisation :",
         "Region": "Région",
         "Remove Account…": "Retirer le compte…",
         "Remove Key": "Supprimer la clé",
@@ -3651,6 +3649,8 @@ enum AppText {
         "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "La carte principale est affichée en grand. Jusqu’à %d autres sources figurent à côté, ou en dessous en portrait.",
         "Default account": "Compte par défaut",
         "Monthly": "Mensuel",
-        "Daily": "Quotidien"
+        "Daily": "Quotidien",
+        "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "En mode automatique, une source est lue chaque minute tant que ses chiffres évoluent, puis de moins en moins souvent. Ouvrir le panneau ou la fenêtre met tout à jour.",
+        "%1$@ to %2$@": "%1$@ à %2$@"
     ]
 }

@@ -65,6 +65,7 @@ public actor CodexAccountStore {
     private var switchRequested = false
     private var pendingSignIns: Set<UUID> = []
     private var monitoringTasks: [UUID: Task<CodexAccountData?, Error>] = [:]
+    private var seenLogin: [FileStamp?]?
     public init() {
         root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock/Accounts")
         vault = CodexAccountKeychain(); active = CodexActiveLogin(); rpc = IsolatedCodexRPC()
@@ -127,6 +128,12 @@ public actor CodexAccountStore {
         return try readRegistry()
     }
     public func currentIdentity() -> String? { active.identityKey() }
+    /// Whether Codex may have signed in, out or anew since the last call. Cheap enough to ask every few seconds.
+    public func loginMayHaveChanged() -> Bool {
+        let stamp = active.stamp
+        defer { seenLogin = stamp }
+        return stamp != seenLogin
+    }
     /// A changed access token allows a previously expired link to retry automatically.
     /// Exposes a one-way revision only; the UI never receives an access or refresh token.
     public func currentCredentialRevision() -> String? {
@@ -155,6 +162,11 @@ public actor CodexAccountStore {
         }
     }
     private func session(_ id: UUID) -> URL { root.appendingPathComponent("sessions/\(id.uuidString)") }
+    private var models: CodexModelList { .init(file: root.appendingPathComponent("models.json")) }
+    /// Tokens rotate every few days, quotas are read many times an hour. An unchanged login is not written again.
+    private func remember(_ data: Data, id: UUID) throws {
+        if try vault.read(id) != data { try vault.save(data, id: id) }
+    }
     private func ensureWriterStopped(_ home: URL) throws {
         let markerURL = home.appendingPathComponent("writer.pid")
         guard let data = try? CodexSwitchTransaction.readRegularFile(markerURL, limit: 256),
@@ -193,7 +205,7 @@ public actor CodexAccountStore {
         do {
             let credential = try CodexCredential(data)
             guard credential.identityKey == account.identityKey, credential.refreshToken?.isEmpty == false else { throw AccountError.identityChanged }
-            try vault.save(credential.data, id: account.id)
+            try remember(credential.data, id: account.id)
         } catch { throw AccountError.recoveryRequired }
         try FileManager.default.removeItem(at: home)
     }
@@ -248,10 +260,10 @@ public actor CodexAccountStore {
         return account
     }
     private func monitorRead(_ id: UUID, home: URL, credential: CodexCredential?) async throws -> CodexAccountData? {
-        let rpc = rpc
-        let task = Task { try await rpc.run(home: home, operation: .read(credential)) }
+        let rpc = rpc, models = models
+        let task = Task { try await rpc.run(home: home, operation: .read(credential), models: models) }
         monitoringTasks[id] = task
-        defer { monitoringTasks[id] = nil }
+        defer { monitoringTasks[id] = nil; models.keep(from: home) }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
     func fetch(_ id: UUID, at date: Date) async throws -> ProductQuota {
@@ -270,7 +282,7 @@ public actor CodexAccountStore {
                 // The external owner may rotate tokens before switching away. Keep
                 // the latest material in Keychain, but never claim its refresh lineage.
                 if account.credentialsHandedToCodex == true {
-                    try vault.save(live.data, id: id)
+                    try remember(live.data, id: id)
                 }
             } else if account.credentialsHandedToCodex == true, let saved = try vault.read(id) {
                 credential = try CodexCredential(saved)

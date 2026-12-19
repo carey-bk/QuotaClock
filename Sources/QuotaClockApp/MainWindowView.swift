@@ -32,14 +32,16 @@ struct MainWindowView: View {
             }
         }
         .frame(minWidth: 840, minHeight: 580)
-        // Countdowns move on even while no new figures arrive.
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in tick += 1 }
+        // Countdowns move on even while no new figures arrive, as long as anyone can see them.
+        .onReceive(Timer.publish(every: 30, tolerance: 5, on: .main, in: .common).autoconnect()) { _ in moveOn() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in moveOn() }
         .sheet(isPresented: $navigator.addingService) { AddServiceView(model: model) }
         .onAppear {
             // A sign-in begun in the welcome guide goes on in the dialog.
             if model.signingIn, model.signingInSourceID == nil { navigator.addingService = true }
         }
     }
+    private func moveOn() { if SnapshotController.showsMainWindow { tick += 1 } }
     private func refresh(_ source: SourcePresentation?) -> some View {
         let busy = source == nil ? model.refreshing : model.refreshing && (model.refreshingSourceID ?? source?.id) == source?.id
         return Button {

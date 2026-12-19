@@ -153,6 +153,8 @@ public struct CodexActiveLogin: Sendable {
         self.home = home ?? ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
     }
+    /// Changes whenever Codex writes its login or its settings. Reads neither.
+    var stamp: [FileStamp?] { ["auth.json", "config.toml"].map { FileStamp.read(home.appendingPathComponent($0)) } }
     // Intentionally read-only. No fallback launches Codex against the active home.
     func credential() throws -> CodexCredential {
         // A leftover file is not evidence of the active login when Codex uses another store.

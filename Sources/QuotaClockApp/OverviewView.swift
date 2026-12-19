@@ -23,9 +23,9 @@ struct OverviewView: View {
                     }.padding(.horizontal, 22).padding(.vertical, 16)
                 }
             }
-            // Counts the logs again while someone is looking. The model skips what was read a moment ago.
+            // Counts the logs again while the page can be seen. The model skips what was read a moment ago.
             .task(id: Int(now.timeIntervalSinceReferenceDate / 60)) {
-                if NSApp.windows.contains(where: { $0.canBecomeMain && $0.occlusionState.contains(.visible) }) { model.readTokenLogs(olderThan: 240) }
+                if SnapshotController.showsMainWindow { model.readTokenLogs(olderThan: 600) }
             }
         }
     }

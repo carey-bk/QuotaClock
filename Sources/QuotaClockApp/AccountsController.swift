@@ -70,7 +70,7 @@ extension SnapshotController {
     }
     var displayConfiguration: ProviderDisplayConfiguration { platform.providerDisplay ?? .init() }
     func observeCurrentCodexAccount() async {
-        guard platform.codexMultiAccount, coordinator != nil, switchingAccountID == nil else { return }
+        guard platform.codexMultiAccount, coordinator != nil, switchingAccountID == nil, await codexAccounts.loginMayHaveChanged() else { return }
         let identity = await codexAccounts.currentIdentity()
         let revision = await codexAccounts.currentCredentialRevision()
         guard identity != currentCodexIdentity || revision != currentCodexCredentialRevision else { return }

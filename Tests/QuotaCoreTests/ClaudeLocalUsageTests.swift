@@ -80,6 +80,25 @@ final class ClaudeLocalUsageTests: XCTestCase {
         let appended = await scanner.statistics(scope: .claudeCLI, at: now, home: root, calendar: calendar, force: true)
         XCTAssertEqual(appended.totalTokens, 144)
     }
+    func testReadingInPiecesGivesTheSameRowsForAnyLineLength() throws {
+        let bulky = try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["content": String(repeating: "x", count: 5_000)]]) + Data([10])
+        let unfinished = try line(id: "open").dropLast()
+        let data = try line(id: "a") + bulky + Data([10]) + line(id: "b", session: "other") + unfinished
+        let url = try home().appendingPathComponent("log.jsonl"); try data.write(to: url)
+        let whole = try ClaudeLocalUsage.parse(data, path: url.path, desktop: false)
+        XCTAssertEqual(whole.map(\.session), ["session", "other", "session"])
+        for size in [1, 7, 64, 1_000, 1 << 20] {
+            let file = open(url.path, O_RDONLY); defer { close(file) }
+            var scan = ClaudeLocalUsage.LineScan()
+            try ClaudeLocalUsage.read(file, into: &scan, path: url.path, desktop: false, until: .infinity, pieceSize: size)
+            XCTAssertEqual((scan.rows + scan.tailRows).map(\.key), whole.map(\.key), "\(size)")
+            XCTAssertEqual(scan.tailRows.count, 1); XCTAssertEqual(scan.lines, 4)
+            XCTAssertEqual(scan.consumed, data.count - unfinished.count)
+        }
+        let file = open(url.path, O_RDONLY); defer { close(file) }
+        var late = ClaudeLocalUsage.LineScan()
+        XCTAssertThrowsError(try ClaudeLocalUsage.read(file, into: &late, path: url.path, desktop: false, until: 0))
+    }
     func testMissingAndMalformedAreNotZero() async throws {
         let root = try home(), scanner = ClaudeLocalUsage()
         let missing = await scanner.statistics(scope: .claudeDesktop, at: now, home: root, calendar: calendar)

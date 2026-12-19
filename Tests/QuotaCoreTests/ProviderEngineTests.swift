@@ -77,6 +77,16 @@ final class ProviderEngineTests: XCTestCase {
             XCTAssertTrue(error is CancellationError)
         }
     }
+    func testAntigravityHelperIsNamedSoThatNoShellIsAsked() {
+        func found(_ installed: String...) -> String? {
+            BundledProviderEngine.environment(provider: "antigravity", home: "/Users/x") { installed.contains($0) }["ANTIGRAVITY_CLI_PATH"]
+        }
+        let bundled = "/Applications/Gemini.app/Contents/Helpers/agy"
+        XCTAssertEqual(found(bundled), bundled)
+        XCTAssertEqual(found(bundled, "/Users/x/.local/bin/agy"), "/Users/x/.local/bin/agy")
+        XCTAssertNil(found(), "the engine looks for it itself")
+        XCTAssertEqual(BundledProviderEngine.environment(provider: "gemini", home: "/Users/x") { _ in true }, [:])
+    }
     func testIsolatedConfigurationDefaultsRoundTripAndPermissions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -94,7 +94,7 @@ private struct GeneralSettings: View {
             if let loginError { Text(loginError).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled) }
             Toggle(t("Show QuotaClock in Dock"), isOn: model.binding(platform: \.showDockIcon))
             Picker(selection: model.binding(platform: \.refreshPreference)) { ForEach(RefreshPreference.allCases, id: \.self) { Text(t($0.title)).tag($0) } } label: {
-                InfoLabel(title: t("Refresh Interval"), info: t("Refresh timing may be limited by the service and retry backoff.") + " " + t("Claude is read no more often than every 5 minutes. Each source's page shows its real interval."))
+                InfoLabel(title: t("Refresh Interval"), info: t("Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.") + " " + t("Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval."))
             }
         }
         Section(t("Language")) {

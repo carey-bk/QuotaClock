@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import WidgetKit
 import QuotaCore
 import OSLog
@@ -80,10 +81,10 @@ import Network
     private var statusPanel: StatusPanelController?
     private let pathMonitor = NWPathMonitor()
     private var wasNetworkAvailable: Bool?
-    private var wakeObserver: NSObjectProtocol?
+    private var systemObservers: [AnyCancellable] = []
     private var recoveryTask: Task<Void, Never>?
     private var periodicTask: Task<Void, Never>?
-    private var accountObservationTask: Task<Void, Never>?
+    private var catchingUp = false
     private var widgetReloadTask: Task<Void, Never>?
     private var lastWidgetFingerprint: [String]?
     private var lastWidgetReload = Date.distantPast
@@ -121,34 +122,47 @@ import Network
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "com.quotaclock.connectivity"))
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.scheduleRecovery() }
-        }
+        let system = NSWorkspace.shared.notificationCenter
+        systemObservers = [
+            system.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in self?.scheduleRecovery() },
+            system.publisher(for: NSWorkspace.screensDidSleepNotification).sink { [weak self] _ in self?.displaysChanged(asleep: true) },
+            system.publisher(for: NSWorkspace.screensDidWakeNotification).sink { [weak self] _ in self?.displaysChanged(asleep: false) },
+            NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in
+                if Self.showsMainWindow { self?.catchUp(); self?.readTokenLogs(olderThan: 60) }
+            }
+        ]
+        // The one clock of the app. It mostly finds nothing to do, so the system may let it ring along with other work.
         periodicTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                if Task.isCancelled { break }
-                if let self {
-                    if let coordinator = self.coordinator {
-                        if let stale = try? await coordinator.markStale() { self.show(stale) }
-                        if await coordinator.hasAutomaticRefreshDue() { await self.refreshAll(manual: false) }
-                    }
-                } else { break }
-            }
-        }
-        accountObservationTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                if Task.isCancelled { break }
-                if let self { await self.observeCurrentCodexAccount() } else { break }
+                do { try await Task.sleep(for: .seconds(5), tolerance: .seconds(2)) } catch { break }
+                guard let self else { break }
+                await self.observeCurrentCodexAccount()
+                if let stale = try? await self.coordinator?.markStale() { self.show(stale) }
+                await self.refreshIfDue()
             }
         }
     }
     deinit {
-        periodicTask?.cancel(); accountObservationTask?.cancel(); recoveryTask?.cancel()
+        periodicTask?.cancel(); recoveryTask?.cancel()
         feedbackDismissTask?.cancel(); accountReloadTask?.cancel(); signInTask?.cancel(); widgetReloadTask?.cancel()
         pathMonitor.cancel()
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+    }
+    static var showsMainWindow: Bool { NSApp.windows.contains { $0.canBecomeMain && $0.occlusionState.contains(.visible) } }
+    /// Someone started to look. Whatever was left alone longer than the shortest interval is read now,
+    /// or a few seconds after a refresh that is already running.
+    func catchUp() {
+        catchingUp = true
+        Task { await refreshIfDue() }
+    }
+    private func refreshIfDue() async {
+        guard let coordinator, !refreshing, switchingAccountID == nil else { return }
+        let looking = catchingUp
+        catchingUp = false
+        if await coordinator.hasAutomaticRefreshDue(catchingUp: looking) { await refreshAll(manual: false, catchingUp: looking) }
+    }
+    private func displaysChanged(asleep: Bool) {
+        Task { await coordinator?.setDisplaysAsleep(asleep) }
+        if !asleep { scheduleRecovery() }
     }
     private func scheduleRecovery() {
         recoveryTask?.cancel()
@@ -158,7 +172,7 @@ import Network
             await coordinator.recoverConnectivity()
             self.logger.notice("Connectivity/wake recovery scheduled")
             // If another refresh or account switch is active, the periodic loop picks up the pending work.
-            await self.refreshAll(manual: false)
+            self.catchUp()
         }
     }
     private func updateRetryStatus() async {
@@ -188,10 +202,8 @@ import Network
         if let account = accounts.first(where: { $0.sourceID == providerID }) { return platform.isProductEnabled(account.productID) }
         return productDefinitions.contains { $0.providerID == providerID && platform.isProductEnabled($0.id) }
     }
-    var logoImage: NSImage {
-        NSImage(named: platform.appLogo == .classic ? "LogoClassic" : "LogoGlow") ?? NSApp.applicationIconImage
-    }
-    func applyLogo() { NSApp.applicationIconImage = logoImage }
+    /// As large as the Dock shows it.
+    func applyLogo() { NSApp.applicationIconImage = AppLogoView.image(platform.appLogo, size: 128, scale: 2) }
     func savePlatform(_ next: PlatformPreferences) {
         // SwiftUI can write the existing MenuBarExtra insertion value during reconciliation.
         // Publishing an unchanged value here creates a scene update feedback loop.
@@ -350,13 +362,13 @@ import Network
         let tokens = snapshot.tokens.map { [$0.end] + ($0.services.merging($0.sources) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" } } ?? []
         return [snapshot.hero?.id ?? "", snapshot.overviewProviders.map(\.id).joined(separator: "|")] + sources + tokens
     }
-    func refreshAll(manual: Bool = true) async {
+    func refreshAll(manual: Bool = true, catchingUp: Bool = false) async {
         guard let coordinator, !refreshing, switchingAccountID == nil else { return }
         refreshing = true
         defer { refreshing = false }
         await reloadAccounts()
         let controller = self
-        await coordinator.refreshAll(manual: manual) { next in
+        await coordinator.refreshAll(manual: manual, catchingUp: catchingUp) { next in
             await MainActor.run { controller.show(next) }
         }
         if let stale = try? await coordinator.markStale() { show(stale) }

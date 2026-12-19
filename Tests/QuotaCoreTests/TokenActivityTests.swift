@@ -137,8 +137,12 @@ final class TokenActivityTests: XCTestCase {
         _ = await store.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(301))
         let asked = await engine.asked
         XCTAssertEqual(asked, ["claude 365", "codex 365", "claude 8"])
-        let again = await TokenActivityStore(url: url, transport: engine, calendar: calendar).current()
+        let restarted = TokenActivityStore(url: url, transport: engine, calendar: calendar), again = await restarted.current()
         XCTAssertEqual(again, read)
+        _ = await restarted.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(2 * 86_400))
+        _ = await restarted.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(8 * 86_400))
+        let later = await engine.asked
+        XCTAssertEqual(Array(later.dropFirst(3)), ["claude 8", "claude 365"], "a restart does not count the year again, a week later it is")
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o600)
     }
     func testStoreTakesReportedDaysAndDropsOldOnes() async throws {

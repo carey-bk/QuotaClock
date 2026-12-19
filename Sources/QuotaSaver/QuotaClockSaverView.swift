@@ -6,14 +6,6 @@ import OSLog
 
 @objc(QuotaClockSaverView)
 final class QuotaClockSaverView: ScreenSaverView {
-    private struct FileStamp: Equatable {
-        let modified: Date?
-        let size: Int?
-        static func read(_ url: URL) -> Self? {
-            guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { return nil }
-            return Self(modified: values.contentModificationDate, size: values.fileSize)
-        }
-    }
     private var snapshot: QuotaSnapshot?
     private var preferences = AmbientPreferences.read()
     private var lastRead = Date.distantPast

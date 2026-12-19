@@ -12,9 +12,10 @@ public struct CodexAppServerTransport: Sendable {
     /// Account RPCs do not need plugins. Cold app-server startup otherwise syncs
     /// the curated repository, downloading it again for each disposable home.
     /// Keep this process-local: the user's Codex plugin settings stay untouched.
+    /// A disposable home also needs no copy of the 56 files of Codex's own skills. In the user's home they must stay.
     static func accountArguments(isolated: Bool) -> [String] {
         var arguments = ["-c", "features.plugins=false"]
-        if isolated { arguments += ["-c", "cli_auth_credentials_store=\"file\""] }
+        if isolated { arguments += ["-c", "cli_auth_credentials_store=\"file\"", "-c", "skills.bundled.enabled=false"] }
         return arguments + ["app-server"]
     }
     /// Resolve the launcher shipped by current ChatGPT/Codex builds before
@@ -104,19 +105,20 @@ public struct CodexAppServerTransport: Sendable {
         }
         for request in requests { try send(request) }
         var rateLimits: Data?
-        var line = Data()
+        var pending = Data()
         while true {
-            let byte = output.fileHandleForReading.readData(ofLength: 1)
-            if byte.isEmpty {
-                if let rateLimits { return CodexAccountData(rateLimits: rateLimits, usage: nil) }
-                throw cancellation.isCancelled ? CancellationError() : ProviderFetchError.timeout
-            }
-            if byte[0] != 0x0A {
-                line.append(byte)
-                if line.count > 262_144 { throw ProviderFetchError.invalidResponse }
+            guard let end = pending.firstIndex(of: 0x0A) else {
+                guard pending.count <= 262_144 else { throw ProviderFetchError.invalidResponse }
+                let more = output.fileHandleForReading.availableData
+                if more.isEmpty {
+                    if let rateLimits { return CodexAccountData(rateLimits: rateLimits, usage: nil) }
+                    throw cancellation.isCancelled ? CancellationError() : ProviderFetchError.timeout
+                }
+                pending.append(more)
                 continue
             }
-            defer { line.removeAll(keepingCapacity: true) }
+            let line = Data(pending[..<end])
+            pending.removeSubrange(...end)
             guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   let id = json["id"] as? Int, id == 2 || id == 3 else { continue }
             if id == 3 {

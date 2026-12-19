@@ -114,6 +114,20 @@ final class QuotaAlertTests: XCTestCase {
         XCTAssertEqual(step(5.3, 0), []); XCTAssertEqual(step(4.9, 1), [.lowBalance]); XCTAssertEqual(step(4.8, 2), [])
         XCTAssertEqual(step(55, 3), []); XCTAssertEqual(step(4, 4), [.lowBalance])
     }
+    func testReadingsWithoutNewsAreNotSavedAgain() {
+        var detector = QuotaAlertDetector(); let reset = start.addingTimeInterval(200_000)
+        func step(_ value: Double, _ minute: Double, _ reset: Date) -> [QuotaAlertDetector.Kind] {
+            let now = start.addingTimeInterval(minute * 60)
+            return detector.consume(snapshot(value, at: now, reset: reset), settings: all, now: now).map(\.kind)
+        }
+        XCTAssertEqual(step(60, 0, reset), []); let saved = detector
+        XCTAssertTrue(saved.differs(from: QuotaAlertDetector()))
+        XCTAssertEqual(step(60, 1, reset.addingTimeInterval(3)), []); XCTAssertFalse(detector.differs(from: saved), "only the time and a wavering reset")
+        XCTAssertEqual(step(60, 1_441, reset), []); XCTAssertTrue(detector.differs(from: saved), "old readings are forgotten, so the time is written once a day")
+        // After a restart the state as last saved gives the same alerts.
+        detector = saved
+        XCTAssertEqual(step(19, 2, reset), [.low]); XCTAssertTrue(detector.differs(from: saved))
+    }
     func testStateAndSettingsSurviveARestart() throws {
         var detector = QuotaAlertDetector(); let reset = start.addingTimeInterval(3_600)
         _ = detector.consume(snapshot(60, at: start, reset: reset), settings: all, now: start)

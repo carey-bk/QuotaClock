@@ -11,8 +11,9 @@ public struct AntigravityProvider: ProductAdapter {
     /// Days of local token logs that are read. Totals cover only these.
     static let costDays = 14
     public var descriptor: ProductDescriptor { ProviderCatalog.product(Self.productID) }
-    /// Model quotas move in five-hour windows; polling faster only wakes the language server.
-    public var minimumRefreshInterval: TimeInterval { 120 }
+    /// Every read starts the Antigravity helper with all its plugins and MCP servers: a second of CPU time,
+    /// 190 MB of memory and 10 MB of disk writes. Model quotas move in five-hour windows.
+    public var minimumRefreshInterval: TimeInterval { 300 }
     private let transport: any ProviderEngineTransport
     private let cacheLocalTokens: Bool
     public init(transport: any ProviderEngineTransport = BundledProviderEngine()) {
@@ -153,7 +154,8 @@ private actor AntigravityLocalTokenCache {
     static let shared = AntigravityLocalTokenCache()
     private var cached: UsageStatistics?
     private var cachedAt: Date?
-    private let ttl: TimeInterval = 300
+    /// Only completed days and totals come from here. The days up to now are counted by `TokenActivityStore`.
+    private let ttl: TimeInterval = 3_600
 
     func usage(at date: Date, transport: any ProviderEngineTransport) async -> UsageStatistics? {
         if let cachedAt, date.timeIntervalSince(cachedAt) >= 0, date.timeIntervalSince(cachedAt) < ttl,

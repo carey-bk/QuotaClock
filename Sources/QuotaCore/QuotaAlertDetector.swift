@@ -55,6 +55,13 @@ public struct QuotaAlertDetector: Codable, Sendable {
     private static let rearmMargin = 5.0
     public init() {}
 
+    /// Whether the state has to be written again. The time of a reading changes with every refresh and may be a day behind.
+    public func differs(from saved: Self) -> Bool {
+        observations.count != saved.observations.count || observations.contains { key, new in
+            guard let old = saved.observations[key] else { return true }
+            return new.value != old.value || new.raised != old.raised || Date.moved(old.resetAt, new.resetAt) || new.updated.timeIntervalSince(old.updated) >= 86_400
+        }
+    }
     public mutating func consume(_ snapshot: QuotaSnapshot, settings: QuotaAlertSettings, now: Date = .now) -> [Event] {
         observations = observations.filter { now.timeIntervalSince($0.value.updated) <= Self.retention }
         var events: [Event] = []
@@ -123,6 +130,13 @@ public struct QuotaAlertDetector: Codable, Sendable {
         }
         observations[key] = Observation(updated: updated, value: value, resetAt: nil, raised: raised)
         return old == nil ? [] : events
+    }
+}
+extension Date {
+    /// Services work out a reset anew with every answer, so it wavers by seconds.
+    static func moved(_ old: Date?, _ new: Date?) -> Bool {
+        guard let old, let new else { return (old == nil) != (new == nil) }
+        return abs(new.timeIntervalSince(old)) >= 60
     }
 }
 private extension QuotaAlertSettings {

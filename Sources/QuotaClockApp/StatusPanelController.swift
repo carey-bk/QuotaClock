@@ -267,6 +267,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         self.panel = panel
         model.menuNavigation = .init()
         model.menuPresentationID += 1
+        model.catchUp()
         position()
         #if ONBOARDING_PREVIEW
         panel.becomesKeyOnlyIfNeeded = true; panel.orderFrontRegardless()

@@ -105,6 +105,43 @@ final class MultiAccountTests: XCTestCase {
         do { _ = try await store.fetch(account.id, at: .now); XCTFail() } catch ProviderFetchError.unavailable {}
         XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "work-refresh-rotated")
     }
+    func testUnchangedLoginIsNotWrittenToTheKeychainAgain() async throws {
+        try configure(); let store = store(), account = try await signIn(store)
+        try configure("steady"); let saves = vault.saves
+        _ = try await store.fetch(account.id, at: .now)
+        XCTAssertEqual(vault.saves, saves)
+        try configure(); _ = try await store.fetch(account.id, at: .now)
+        XCTAssertEqual(vault.saves, saves + 1)
+    }
+    func testLoginIsLookedAtOnlyAfterCodexWroteIt() async throws {
+        try configure(); let store = store()
+        let first = await store.loginMayHaveChanged(), second = await store.loginMayHaveChanged()
+        XCTAssertEqual([first, second], [true, false])
+        try auth(account: "different").write(to: activeHome.appendingPathComponent("auth.json"))
+        let written = await store.loginMayHaveChanged(), after = await store.loginMayHaveChanged()
+        XCTAssertEqual([written, after], [true, false])
+        try FileManager.default.removeItem(at: activeHome.appendingPathComponent("auth.json"))
+        let removed = await store.loginMayHaveChanged()
+        XCTAssertTrue(removed)
+    }
+    func testModelsAreDownloadedOnceAndTheirListSurvivesAnUpdateOfCodex() async throws {
+        try configure("steady"); let store = store(), account = try await signIn(store), file = root.appendingPathComponent("store/models.json")
+        func handedOver() -> [Bool] { audit().filter { $0["method"] as? String == "account/rateLimits/read" }.compactMap { $0["models"] as? Bool } }
+        func kept() throws -> [String] {
+            let list = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: [[String: Any]]]
+            return try XCTUnwrap(list?["models"]).compactMap { $0["slug"] as? String }
+        }
+        for _ in 0..<3 { _ = try await store.fetch(account.id, at: .now) }
+        XCTAssertEqual(handedOver(), [false, true, true]); XCTAssertEqual(try kept(), ["small"])
+        // Whoever refuses to start with the old list is asked again without it.
+        try Data("{\"models\":[{\"slug\":\"old\"}]}".utf8).write(to: file); try configure("refusesModels")
+        let product = try await store.fetch(account.id, at: .now)
+        XCTAssertFalse(product.meters.isEmpty); XCTAssertEqual(handedOver(), [false, true, true, false]); XCTAssertEqual(try kept(), ["small"])
+    }
+    func testOnlyDisposableHomesGoWithoutCodexSkills() {
+        XCTAssertTrue(CodexAppServerTransport.accountArguments(isolated: true).contains("skills.bundled.enabled=false"))
+        XCTAssertFalse(CodexAppServerTransport.accountArguments(isolated: false).contains { $0.hasPrefix("skills.") }, "Codex would delete them from the user's home")
+    }
     func testBrowserSignInCancellationLeavesActiveAndSavedAccountsUntouched() async throws {
         try configure("loginWaiting")
         let before = try activeFiles(), store = store()
@@ -539,11 +576,14 @@ fixture = json.loads((base / 'fixture.json').read_text())
 home = pathlib.Path(os.environ['CODEX_HOME'])
 auth = home / 'auth.json'
 mode = fixture['mode']
+models = any(a.startswith('model_catalog_json=') for a in sys.argv)
+if models and mode == 'refusesModels': sys.exit(1)
+if auth.exists() and not models: (home / 'models_cache.json').write_text(json.dumps({'etag':'e','models':[{'slug':'large','text':'x' * 200},{'slug':'small'}]}))
 if mode == 'exit': sys.exit(0)
 def respond(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     q = json.loads(line); method = q.get('method'); params = q.get('params', {})
-    row = {'method':method,'home':str(home),'paramKeys':sorted(params.keys()),'authExists':auth.exists(), 'loginType':params.get('type'), 'params':{'refreshToken':params.get('refreshToken')}, 'fileStorage':'cli_auth_credentials_store="file"' in sys.argv, 'pluginsDisabled':any(sys.argv[i:i+2] == ['-c', 'features.plugins=false'] for i in range(len(sys.argv)-1))}
+    row = {'method':method,'models':models,'home':str(home),'paramKeys':sorted(params.keys()),'authExists':auth.exists(), 'loginType':params.get('type'), 'params':{'refreshToken':params.get('refreshToken')}, 'fileStorage':'cli_auth_credentials_store="file"' in sys.argv, 'pluginsDisabled':any(sys.argv[i:i+2] == ['-c', 'features.plugins=false'] for i in range(len(sys.argv)-1))}
     with (base / 'audit.jsonl').open('a') as log: log.write(json.dumps(row)+'\n')
     if method == 'initialized': continue
     result = {}
@@ -555,7 +595,8 @@ for line in sys.stdin:
         respond({'method':'account/login/completed','params':{'loginId':'fake-login','success':True}})
         continue
     if method == 'account/read' and auth.exists():
-        value = json.loads(auth.read_text()); value['tokens']['refresh_token'] += '-rotated'
+        value = json.loads(auth.read_text())
+        if mode != 'steady': value['tokens']['refresh_token'] += '-rotated'
         if mode == 'wrongIdentity': value['tokens']['account_id'] = 'attacker'
         auth.write_text(json.dumps(value)); auth.chmod(0o600)
         result = {'account':{'type':'chatgpt','email':'private@example.test','planType':'plus'}}
@@ -575,11 +616,13 @@ private final class MemoryAccountVault: AccountCredentialVault, @unchecked Senda
     private let lock = NSLock()
     private var values: [UUID: Data] = [:]
     private var failing = false
+    private var saved = 0
+    var saves: Int { lock.lock(); defer { lock.unlock() }; return saved }
     var failSave: Bool { get { lock.lock(); defer { lock.unlock() }; return failing } set { lock.lock(); defer { lock.unlock() }; failing = newValue } }
     func read(_ id: UUID) throws -> Data? { lock.lock(); defer { lock.unlock() }; return values[id] }
     func save(_ data: Data, id: UUID) throws {
         lock.lock(); defer { lock.unlock() }
-        if failing { throw AccountError.storage }; values[id] = data
+        if failing { throw AccountError.storage }; values[id] = data; saved += 1
     }
     func delete(_ id: UUID) throws { lock.lock(); defer { lock.unlock() }; values[id] = nil }
 }

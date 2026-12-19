@@ -101,7 +101,7 @@ final class MainWindowContentTests: XCTestCase {
         var preferences = PlatformPreferences(); preferences.refreshPreference = .automaticOneMinute
         let coordinator = ProviderRefreshCoordinator(adapters: [Slow()], publisher: publisher, existing: nil, preferences: preferences)
         let interval = await coordinator.refreshInterval("slow.usage"), unknown = await coordinator.refreshInterval("other")
-        XCTAssertEqual(interval?.seconds, 300); XCTAssertEqual(interval?.limitedByService, true)
+        XCTAssertEqual(interval?.seconds, 300); XCTAssertEqual(interval?.longest, 600); XCTAssertEqual(interval?.limitedByService, true)
         XCTAssertNil(unknown)
     }
 

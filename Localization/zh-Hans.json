@@ -439,10 +439,8 @@
   "Open Guide": "查看使用引导",
   "Refresh Interval": "刷新频率",
   "30 seconds": "30 秒",
-  "Automatic (1 min)": "自动（1 分钟）",
   "2 minutes": "2 分钟",
   "5 minutes": "5 分钟",
-  "Refresh timing may be limited by the service and retry backoff.": "QuotaClock 会按此频率尝试更新；实际刷新时间可能受服务限制与退避策略影响。",
   "Follow App Language": "各展示界面跟随软件语言",
   "Menu bar language": "菜单栏语言",
   "Screen saver language": "屏保语言",
@@ -571,7 +569,7 @@
   "Browser sign-in": "浏览器登录",
   "Card size": "主卡大小",
   "Check Now": "立即检查",
-  "Claude is read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 最快每 5 分钟读取一次。每个来源的页面会显示它的实际间隔。",
+  "Claude and Antigravity are read no more often than every 5 minutes. Each source's page shows its real interval.": "Claude 和 Antigravity 最快每 5 分钟读取一次。每个来源的页面会显示它的实际间隔。",
   "Clear": "清除",
   "Codex app or a browser sign-in": "Codex 应用或浏览器登录",
   "Codex on this Mac": "这台 Mac 上的 Codex",
@@ -722,5 +720,7 @@
   "The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.": "主卡放大显示，旁边最多再列 %d 个来源；竖屏时列在下方。",
   "Default account": "默认账户",
   "Monthly": "每月",
-  "Daily": "每日"
+  "Daily": "每日",
+  "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "“自动”会在额度变动时每分钟读取一次，长时间没有变动就逐步放慢；打开面板或窗口时会立即补读。",
+  "%1$@ to %2$@": "%1$@至%2$@"
 }

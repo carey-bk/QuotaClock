@@ -13,6 +13,8 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     public private(set) var logs: [String: [String: [String: Int64]]] = [:]
     /// Service → source → day → tokens, as reported for an account.
     public private(set) var reports: [String: [String: [String: Int64]]] = [:]
+    /// Service → the day when its logs were last counted a whole year back.
+    private var yearCounted: [String: String]?
     static let keptDays = 400
 
     public init() {}
@@ -26,6 +28,14 @@ public struct TokenActivity: Codable, Equatable, Sendable {
             if total > 0, total >= Self.sum(logs[day]?[service]?.values) { logs[day, default: [:]][service] = models }
         }
     }
+    /// Going back a year takes seconds, so it happens once a week and not at every start of the app.
+    func needsYear(_ service: String, now: Date, calendar: Calendar) -> Bool {
+        guard let last = yearCounted?[service] else { return true }
+        return !Self.days(7, now: now, calendar: calendar).contains { $0.key == last }
+    }
+    mutating func countedYear(_ service: String, now: Date, calendar: Calendar) {
+        yearCounted = (yearCounted ?? [:]).merging([service: Self.key(now, calendar)]) { $1 }
+    }
     public mutating func recordReport(_ service: String, source: String, _ days: [UsageDay]) {
         for day in days where day.tokens > 0 { reports[service, default: [:]][source, default: [:]][Self.key(day.date, Self.utc)] = day.tokens }
     }
@@ -33,7 +43,7 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     public mutating func remove(source: String, service: String, isLast: Bool) {
         reports[service]?[source] = nil
         guard isLast else { return }
-        reports[service] = nil
+        reports[service] = nil; yearCounted?[service] = nil
         for day in logs.keys { logs[day]?[service] = nil }
         logs = logs.filter { !$0.value.isEmpty }
     }
@@ -273,15 +283,16 @@ public actor TokenActivityStore {
             }
         }
     }
-    /// Counts the logs again unless that happened within `age`. The first time goes back a year, later only a week.
+    /// Counts the logs of the last week again unless that happened within `age`, and those of a year once a week.
     public func readLogs(of services: Set<String>, olderThan age: TimeInterval, now: Date = .now) async -> TokenActivity {
         for service in services.sorted() {
             guard let engineID = TokenLogs.engineIDs[service], !reading.contains(service), now.timeIntervalSince(readAt[service] ?? .distantPast) >= age else { continue }
             reading.insert(service)
             do {
-                if let data = try await transport.cost(provider: engineID, days: readAt[service] == nil ? 365 : 8) {
+                let year = current().needsYear(service, now: now, calendar: calendar)
+                if let data = try await transport.cost(provider: engineID, days: year ? 365 : 8) {
                     let days = try TokenLogs.parse(data, engineID: engineID)
-                    _ = change(now) { $0.recordLogs(service, days) }
+                    _ = change(now) { $0.recordLogs(service, days); if year { $0.countedYear(service, now: now, calendar: calendar) } }
                     readAt[service] = now
                 }
             } catch { activityLog.error("\(service, privacy: .public) token logs not read: \(String(describing: type(of: error)), privacy: .public)") }
