@@ -121,6 +121,12 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     /// The most urgent window decides how the whole source looks.
     public var tone: QuotaTone { windows.map(\.tone).max() ?? .unknown }
     public var isStale: Bool { if case .live = status { false } else { true } }
+    /// Old enough to matter at a glance. One failed reading leaves figures that are minutes old as good as they were.
+    public func isOutdated(at now: Date) -> Bool {
+        guard isStale else { return false }
+        if case .signInRequired = status { return true }
+        return updatedAt.map { now.timeIntervalSince($0) >= ProviderRefreshCoordinator.freshnessThreshold } ?? true
+    }
     /// Soonest moment a window is projected to run dry before it resets.
     public var runsOutAt: Date? {
         windows.compactMap { if case .runsOut(let date) = $0.pace { date } else { nil } }.min()

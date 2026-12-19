@@ -43,6 +43,39 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(days("a", shared: true), [10, 20]); XCTAssertEqual(days("b", shared: true), [0, 30])
         XCTAssertEqual(days("a", shared: false), [10, 90], "a lone account may count this Mac's logs as its own")
     }
+    func testRecentDaysTravelWithTheSnapshotAndMoveOnAtMidnight() async throws {
+        let one = AccountPresentation(id: UUID(), signature: "One"), two = AccountPresentation(id: UUID(), signature: "Two")
+        func quota(_ id: String, _ account: AccountPresentation? = nil) -> ProviderQuota {
+            var value = ProviderQuota(id: account.map { DisplaySourceID.make(provider: id, account: $0.id) } ?? id, displayName: id, planName: nil, limits: [], lastUpdated: local(10, 6))
+            value.account = account; return value
+        }
+        let first = quota("codex", one), second = quota("codex", two), claude = quota("claude-code")
+        var activity = TokenActivity()
+        activity.recordLogs("claude-code", ["2026-10-05": ["m": 5], "2026-10-06": ["m": 6]])
+        activity.recordReport("codex", source: first.id, [reported(10, 6, 20)]); activity.recordReport("codex", source: second.id, [reported(10, 6, 30)])
+        let recent = activity.recent(sources: [(first.id, "codex"), (second.id, "codex"), (claude.id, "claude-code")], now: local(10, 6), calendar: calendar)
+        XCTAssertEqual(recent.end, "2026-10-06"); XCTAssertEqual(Set(recent.sources.keys), [first.id, second.id])
+        func last(_ quota: ProviderQuota, _ now: Date, _ count: Int = 2) -> [Int64] { recent.days(of: quota, last: count, now: now, calendar: calendar).map(\.tokens) }
+        XCTAssertEqual(last(claude, local(10, 6)), [5, 6]); XCTAssertEqual(last(second, local(10, 6)), [0, 30])
+        XCTAssertEqual(last(claude, local(10, 7, hour: 0)), [6, 0], "a new day begins at nothing")
+        XCTAssertEqual(last(claude, local(10, 30)), [0, 0]); XCTAssertEqual(last(claude, local(12, 30)), [0, 0])
+        XCTAssertEqual(last(claude, local(10, 5)), [0, 0], "the clock went back")
+        XCTAssertEqual(last(quota("codex", AccountPresentation(id: UUID(), signature: "New")), local(10, 6)), [], "an account without figures does not borrow its service's")
+        XCTAssertEqual(recent.services([("codex", "Codex"), ("claude-code", "Claude"), ("idle", "Idle")], now: local(10, 7), calendar: calendar).map(\.total), [50, 11])
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let display = SnapshotStore(url: folder.appendingPathComponent("display.json"))
+        let coordinator = ProviderRefreshCoordinator(adapters: [any ProviderAdapter](), publisher: SnapshotPublisher(shared: SnapshotStore(url: folder.appendingPathComponent("shared.json")), display: display), existing: nil, enabled: [])
+        let published = try await coordinator.setTokens(recent)
+        XCTAssertEqual(published?.tokens, recent); XCTAssertEqual(try display.read().tokens, recent)
+        let again = try await coordinator.setTokens(recent)
+        XCTAssertNil(again, "nothing new to publish")
+        let configured = try await coordinator.configure(PlatformPreferences())
+        XCTAssertEqual(configured.tokens, recent, "later snapshots keep the figures")
+        do { _ = try await coordinator.setTokens(TokenDays(end: "2026-10-06", services: ["a": [-1]])); XCTFail("accepted a negative count") } catch { }
+        let kept = await coordinator.current(); XCTAssertEqual(kept.tokens, recent)
+    }
     func testModelsMergeEffortLevelsDatesAndApps() {
         var activity = TokenActivity()
         activity.recordLogs("claude-code", ["2026-10-06": ["claude-opus-5-5": 50, "": 900], "2026-10-01": ["claude-haiku-5-5-20261001": 7]])

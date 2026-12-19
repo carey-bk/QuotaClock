@@ -44,9 +44,7 @@ public struct SurfaceConfiguration: Codable, Equatable, Sendable {
 }
 public extension QuotaSnapshot {
     func saverSecondaryProviders(portrait: Bool) -> [ProviderQuota] {
-        if let display = platformPreferences?.providerDisplay {
-            return Array(forSurface(.screenSaver).providers.dropFirst().prefix(portrait ? 1 : display.effectiveSaverLimit - 1))
-        }
+        if platformPreferences?.providerDisplay != nil { return Array(forSurface(.screenSaver).providers.dropFirst()) }
         if let selections = platformPreferences?.surfaces {
             let ids = portrait ? Array(selections.secondary.prefix(1)) : Array(selections.secondary.prefix(2))
             return ids.compactMap { id in providers.first { $0.id == id && $0.id != hero?.id } }

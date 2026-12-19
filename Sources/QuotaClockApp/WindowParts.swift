@@ -1,42 +1,6 @@
 import SwiftUI
 import QuotaCore
 
-/// Wording, dates and figures for the windows, in the app's own language.
-struct WindowText {
-    let language: AppLanguage
-    func callAsFunction(_ key: String) -> String { AppText.value(key, language) }
-    func callAsFunction(_ key: String, _ values: CVarArg...) -> String { String(format: AppText.value(key, language), arguments: values) }
-    var locale: Locale { Locale(identifier: language.localeIdentifier) }
-
-    func date(_ date: Date, _ pattern: String) -> String {
-        let formatter = DateFormatter(); formatter.locale = locale; formatter.dateFormat = pattern
-        return formatter.string(from: date)
-    }
-    /// The time today, or with the date on any other day.
-    func clock(_ date: Date) -> String { self.date(date, Calendar.current.isDateInToday(date) ? "HH:mm" : "MM/dd HH:mm") }
-    func ago(_ date: Date, now: Date) -> String {
-        guard now.timeIntervalSince(date) >= 60 else { return self("Just now") }
-        let formatter = RelativeDateTimeFormatter(); formatter.locale = locale
-        return formatter.localizedString(for: date, relativeTo: now)
-    }
-    func duration(_ seconds: TimeInterval) -> String {
-        var calendar = Calendar.current; calendar.locale = locale
-        let formatter = DateComponentsFormatter(); formatter.calendar = calendar; formatter.unitsStyle = .full
-        return formatter.string(from: seconds) ?? ""
-    }
-    func tokens(_ value: Int64) -> String {
-        let number = Double(value)
-        for (size, suffix, digits) in [(1e9, "B", 2), (1e6, "M", 1), (1e3, "K", 0)] where number >= size { return String(format: "%.\(digits)f%@", number / size, suffix) }
-        return String(value)
-    }
-    /// "5-hour quota", or with its model family when a service has several pools.
-    func window(_ window: QuotaWindowPresentation, of source: SourcePresentation) -> String {
-        let span = window.span == .fiveHour ? self("5-hour quota") : window.span == .weekly ? self("Weekly quota") : self(window.name)
-        guard let matrix = source.matrix, let family = matrix.families.first(where: { family in matrix.windows.contains { matrix.item(family, $0)?.id == window.id } }) else { return span }
-        return family + " · " + span
-    }
-}
-
 extension SnapshotController {
     /// The published figures of a source, or an empty stand-in while it has none.
     func quota(_ id: String) -> ProviderQuota {
@@ -96,19 +60,6 @@ struct SourceLeading: View {
             if grouped { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).opacity(source.isCurrentLogin == true ? 0.85 : 0) }
             else { ServiceMark(familyID: source.familyID) }
         }.frame(width: 16).accessibilityHidden(true)
-    }
-}
-struct QuotaBar: View {
-    let remaining: Double
-    var tint: Color?
-    var height: CGFloat = 3
-    var track = Color.primary.opacity(0.12)
-    var body: some View {
-        GeometryReader { bounds in
-            Capsule().fill(track).overlay(alignment: .leading) {
-                Capsule().fill(tint ?? Color.primary.opacity(0.85)).frame(width: bounds.size.width * remaining / 100)
-            }
-        }.frame(height: height).accessibilityHidden(true)
     }
 }
 /// A service's own colours, only where a service is being chosen.

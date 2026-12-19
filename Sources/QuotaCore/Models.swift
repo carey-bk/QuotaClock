@@ -136,6 +136,8 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
     public var providers: [ProviderQuota]
     public var heroSelection: HeroSelection = .automatic
     public var platformPreferences: PlatformPreferences?
+    /// Tokens of the last days, as the app's overview counts them.
+    public var tokens: TokenDays?
     public var hero: ProviderQuota? {
         if platformPreferences?.providerDisplay != nil { return providersInDisplayOrder.first }
         if followsCurrentCodexAccount { return currentCodexHero }
@@ -159,7 +161,7 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
     public func displayProjection() -> Self { DisplaySnapshot(from: self).value }
     public func validated() throws -> Self {
         guard schemaVersion == 1 else { throw SnapshotError.unsupportedVersion(schemaVersion) }
-        guard Set(providers.map(\.id)).count == providers.count else { throw SnapshotError.invalidData }
+        guard Set(providers.map(\.id)).count == providers.count, tokens?.isValid ?? true else { throw SnapshotError.invalidData }
         for provider in providers {
             if let account = provider.account {
                 guard ProviderAccount.validSignature(account.signature),
@@ -259,7 +261,7 @@ public struct DisplaySnapshot: Sendable {
         }
         var safe = QuotaSnapshot(revision: canonical.revision, generatedAt: canonical.generatedAt, providers: providers)
         safe.heroSelection = canonical.heroSelection
-        safe.platformPreferences = canonical.platformPreferences
+        safe.platformPreferences = canonical.platformPreferences; safe.tokens = canonical.tokens
         value = safe
     }
 }

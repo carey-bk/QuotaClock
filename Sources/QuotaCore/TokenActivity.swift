@@ -77,6 +77,17 @@ public struct TokenActivity: Codable, Equatable, Sendable {
         return found.map { ModelTokens(name: $0.key, tokens: $0.value) }.sorted { $0.tokens == $1.tokens ? $0.name < $1.name : $0.tokens > $1.tokens }
     }
 
+    /// The last days of every source and service, small enough to travel with the snapshot.
+    public func recent(_ count: Int = 14, sources: [(id: String, service: String)], now: Date, calendar: Calendar = .current) -> TokenDays {
+        let keys = Self.days(count, now: now, calendar: calendar).map(\.key), shared = Dictionary(grouping: sources, by: \.service).filter { $0.value.count > 1 }
+        var result = TokenDays(end: keys.last ?? "")
+        for source in sources {
+            if result.services[source.service] == nil { result.services[source.service] = keys.map { tokens(source.service, on: $0) } }
+            if shared[source.service] != nil { result.sources[source.id] = keys.map { reports[source.service]?[source.id]?[$0] ?? 0 } }
+        }
+        return result
+    }
+
     // MARK: Days
 
     static let utc: Calendar = { var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(secondsFromGMT: 0)!; return calendar }()
@@ -86,12 +97,44 @@ public struct TokenActivity: Codable, Equatable, Sendable {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
     private static func isDay(_ key: String) -> Bool { key.count == 10 && key.split(separator: "-").map(\.count) == [4, 2, 2] && key.allSatisfy { $0 == "-" || $0.isASCII && $0.isNumber } }
-    private static func days(_ count: Int, now: Date, calendar: Calendar) -> [(date: Date, key: String)] {
+    static func days(_ count: Int, now: Date, calendar: Calendar) -> [(date: Date, key: String)] {
         let today = calendar.startOfDay(for: now)
         return (0..<max(1, count)).reversed().compactMap { offset in calendar.date(byAdding: .day, value: -offset, to: today).map { ($0, key($0, calendar)) } }
     }
     static func sum<S: Sequence>(_ values: S?) -> Int64 where S.Element == Int64 {
         (values.map(Array.init) ?? []).reduce(0) { let (sum, overflow) = $0.addingReportingOverflow($1); return overflow ? .max : sum }
+    }
+}
+
+/// Tokens of the last days for the widgets and the screen saver, which cannot read the record itself.
+public struct TokenDays: Codable, Equatable, Sendable {
+    /// The day of every last value, such as "2026-12-19".
+    public var end: String
+    public var services: [String: [Int64]] = [:]
+    /// Only accounts that share a service. Any other source has its service's figures.
+    public var sources: [String: [Int64]] = [:]
+
+    public init(end: String, services: [String: [Int64]] = [:], sources: [String: [Int64]] = [:]) { self.end = end; self.services = services; self.sources = sources }
+    var isValid: Bool { [services, sources].flatMap(\.values).allSatisfy { $0.count <= 31 && $0.allSatisfy { $0 >= 0 } } }
+
+    public func days(of provider: ProviderQuota, last count: Int = 14, now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
+        dated(sources[provider.id] ?? (provider.account == nil || sources.isEmpty ? services[provider.baseProviderID] : nil) ?? [], last: count, now: now, calendar: calendar)
+    }
+    /// Services by total, largest first, all covering the same days.
+    public func services(_ shown: [(id: String, title: String)], last count: Int = 7, now: Date, calendar: Calendar = .current) -> [ServiceTokens] {
+        shown.map { ServiceTokens(id: $0.id, title: $0.title, days: dated(services[$0.id] ?? [], last: count, now: now, calendar: calendar)) }
+            .filter { $0.total > 0 }.sorted { $0.total == $1.total ? $0.id < $1.id : $0.total > $1.total }
+    }
+    /// Days up to today, even when midnight passed since the figures were written.
+    private func dated(_ values: [Int64], last count: Int, now: Date, calendar: Calendar) -> [ServiceTokens.Day] {
+        let days = TokenActivity.days(count, now: now, calendar: calendar)
+        guard !values.isEmpty else { return [] }
+        // Counted from the written day, not found by it: it may lie before the first day shown.
+        let written = TokenActivity.days(62, now: now, calendar: calendar).map(\.key).lastIndex(of: end).map { 61 - $0 }
+        return days.enumerated().map { index, day in
+            let place = written.map { values.count - 1 - (days.count - 1 - index) + $0 } ?? -1
+            return .init(date: day.date, tokens: values.indices.contains(place) ? values[place] : 0)
+        }
     }
 }
 

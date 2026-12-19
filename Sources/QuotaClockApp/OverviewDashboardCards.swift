@@ -62,23 +62,6 @@ private struct CardSwitchStyle: ToggleStyle {
         LabeledContent { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch).controlSize(.mini).labelsHidden() } label: { configuration.label }
     }
 }
-/// One quiet colour for each AI, the same wherever it appears and whatever its rank. The hues keep clear of
-/// orange and red, which mean a low quota, and of the gold of selected controls. Each set was checked so that
-/// any two can be told apart with colour-blind eyes as well; check again before changing one.
-enum ServiceInk {
-    private static let light: [UInt32] = [0x4F9C6F, 0x9A4E77, 0x346FAA, 0xA284CF]
-    private static let dark: [UInt32] = [0x3F8C60, 0xC77EA3, 0x4DA6D8, 0x6D6AB3]
-    private static let places = ["codex": 0, "claude-code": 1, "antigravity": 2, "gemini": 2, "deepseek": 3]
-    /// Services without a colour of their own take one that no connected service uses. What is left stays grey.
-    static func color(_ id: String, among services: [String], _ scheme: ColorScheme) -> Color {
-        let taken = Set(services.compactMap { places[$0] }), free = light.indices.filter { !taken.contains($0) }
-        let rest = services.filter { places[$0] == nil }.sorted()
-        guard let place = places[id] ?? rest.firstIndex(of: id).flatMap({ free.indices.contains($0) ? free[$0] : nil }) else { return .secondary.opacity(0.55) }
-        let hex = (scheme == .dark ? dark : light)[place]
-        return Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
 // MARK: Tokens
 
 /// Today's tokens over the line of the past two weeks.

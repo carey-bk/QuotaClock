@@ -184,7 +184,7 @@ public extension QuotaSnapshot {
         if let display = platformPreferences?.providerDisplay {
             switch surface {
             case .menuBar: result.providers = Array(providersInDisplayOrder.filter { (platformPreferences?.preference($0.id) ?? .init()).menuBarVisible }.prefix(display.effectiveMenuLimit))
-            case .screenSaver: result.providers = Array(providersInDisplayOrder.filter { (platformPreferences?.preference($0.id) ?? .init()).screenSaverVisible }.prefix(display.effectiveSaverLimit))
+            case .screenSaver: result.providers = Array(providersInDisplayOrder.filter { (platformPreferences?.preference($0.id) ?? .init()).screenSaverVisible }.prefix(ProviderDisplayConfiguration.saverSources))
             case .widget: result.providers = providersInConnectionOrder
             }
             return result

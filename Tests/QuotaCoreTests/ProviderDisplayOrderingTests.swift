@@ -55,8 +55,8 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         value.providers[2].quotaChangedAt = date.addingTimeInterval(100)
         XCTAssertEqual(value.hero?.id, "a")
         XCTAssertEqual(value.forSurface(.menuBar).providers.map(\.id), ["a", "b", "c"])
-        XCTAssertEqual(value.forSurface(.screenSaver).providers.map(\.id), ["a", "b", "c"])
-        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["b", "c"])
+        XCTAssertEqual(value.forSurface(.screenSaver).providers.map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["b", "c", "d"])
         XCTAssertEqual(WidgetDisplaySelection.provider(in: value, sourceID: WidgetDisplaySelection.heroID, metric: nil)?.id, "a")
         XCTAssertEqual(MenuBarIndicator(snapshot: value).providerID, "a")
     }
@@ -68,8 +68,8 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         XCTAssertEqual(value.platformPreferences?.connectionOrder, ["a", "b", "c", "d"])
         XCTAssertEqual(value.forSurface(.menuBar).providers.map(\.id), ["c", "a", "b"])
         XCTAssertEqual(value.forSurface(.screenSaver).hero?.id, "c")
-        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["a", "b"])
-        XCTAssertEqual(value.saverSecondaryProviders(portrait: true).map(\.id), ["a"])
+        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["a", "b", "d"])
+        XCTAssertEqual(value.saverSecondaryProviders(portrait: true).map(\.id), ["a", "b", "d"])
         XCTAssertEqual(value.forSurface(.widget).providers.map(\.id), ["a", "b", "c", "d"])
         XCTAssertEqual(WidgetDisplaySelection.provider(in: value, sourceID: "d", metric: nil)?.id, "d")
         XCTAssertEqual(WidgetDisplaySelection.provider(in: value, sourceID: WidgetDisplaySelection.heroID, metric: nil)?.id, "c")
@@ -81,6 +81,20 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         XCTAssertEqual(value.hero?.id, "a")
         value.platformPreferences?.connectionOrder = ["d", "c", "b", "a"]
         XCTAssertEqual(value.forSurface(.menuBar).providers.map(\.id), ["d", "c", "b"])
+    }
+    func testOverviewWidgetLeavesOutSourcesKeptOutOfWidgets() {
+        var value = snapshot()
+        value.platformPreferences?.providerDisplay?.heroProviderID = "c"
+        XCTAssertEqual(value.overviewProviders.map(\.id), ["c", "a", "b", "d"], "flags from before the queue do not count")
+        var hidden = ProviderDisplayPreference(); hidden.availableInWidgets = false
+        value.platformPreferences?.display["a"] = hidden
+        XCTAssertEqual(value.overviewProviders.map(\.id), ["c", "b", "d"])
+    }
+    func testScreenSaverShowsNoMoreSourcesThanItHasRoomFor() {
+        var value = snapshot()
+        value.providers = (0..<20).map { ProviderQuota(id: "p\($0)", displayName: "P", planName: nil, limits: [], lastUpdated: date) }
+        value.platformPreferences?.connectionOrder = value.providers.map(\.id)
+        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).count, AmbientLayoutEngine.maximumRows)
     }
     func testOneSavedAccountCanStayFeatured() {
         let ids = [UUID(), UUID()], sources = ids.map { DisplaySourceID.make(provider: "codex", account: $0) }
@@ -105,10 +119,10 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         var value = snapshot()
         XCTAssertEqual(value.hero?.id, "a") // Equal timestamps use the user's order.
         value.platformPreferences?.providerDisplay?.menuLimit = 1
-        value.platformPreferences?.providerDisplay?.saverLimit = 2
+        value.platformPreferences?.providerDisplay?.saverLimit = 2 // Left by an older version, which had a choice of two or three cards.
         XCTAssertEqual(value.forSurface(.menuBar).providers.map(\.id), ["a"])
-        XCTAssertEqual(value.forSurface(.screenSaver).providers.map(\.id), ["a", "b"])
-        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["b"])
+        XCTAssertEqual(value.forSurface(.screenSaver).providers.map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(value.saverSecondaryProviders(portrait: false).map(\.id), ["b", "c", "d"])
         value.platformPreferences?.connectionOrder = ["removed", "b", "b", "a"]
         value.providers.removeAll { $0.id == "a" }
         XCTAssertEqual(value.providersInDisplayOrder.map(\.id), ["b", "c", "d"])
@@ -148,10 +162,7 @@ final class ProviderDisplayOrderingTests: XCTestCase {
         let defaults = try JSONDecoder().decode(ProviderDisplayConfiguration.self, from: Data("{}".utf8))
         XCTAssertTrue(defaults.autoHero)
         XCTAssertEqual(defaults.effectiveMenuLimit, 3)
-        XCTAssertEqual(defaults.effectiveSaverLimit, 3)
         XCTAssertEqual(ProviderDisplayConfiguration(menuLimit: 0, saverLimit: 1).effectiveMenuLimit, 1)
-        XCTAssertEqual(ProviderDisplayConfiguration(menuLimit: 0, saverLimit: 1).effectiveSaverLimit, 2)
-        XCTAssertEqual(ProviderDisplayConfiguration(menuLimit: 100, saverLimit: 100).effectiveSaverLimit, 3)
         var preferences = try JSONDecoder().decode(PlatformPreferences.self, from: Data("{}".utf8))
         XCTAssertNil(preferences.providerDisplay) // The app migrates once after loading actual connections.
         preferences.providerDisplay = .init(autoHero: false, menuLimit: 2, saverLimit: 2, heroProviderID: "b")

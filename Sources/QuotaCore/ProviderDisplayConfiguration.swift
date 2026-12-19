@@ -7,9 +7,11 @@ public struct ProviderDisplayConfiguration: Codable, Equatable, Sendable {
     public var heroProviderID: String?
     public var autoHero: Bool
     public var menuLimit: Int
+    /// Kept for older versions, which showed two or three cards.
     public var saverLimit: Int
     public var effectiveMenuLimit: Int { min(8, max(1, menuLimit)) }
-    public var effectiveSaverLimit: Int { min(3, max(2, saverLimit)) }
+    /// The featured card and the rows beside it.
+    public static let saverSources = 1 + AmbientLayoutEngine.maximumRows
     public init(autoHero: Bool = true, menuLimit: Int = 3, saverLimit: Int = 3, heroProviderID: String? = nil) {
         self.heroProviderID = heroProviderID
         self.autoHero = autoHero; self.menuLimit = menuLimit; self.saverLimit = saverLimit
@@ -51,6 +53,11 @@ public extension QuotaSnapshot {
         var missing = ProviderQuota(id: first.baseProviderID, displayName: first.displayName, planName: nil, limits: [], lastUpdated: generatedAt)
         missing.health = .init(state: .unavailable, reason: "Current account unavailable")
         return missing
+    }
+    /// What the overview widget lists: the featured source first, without those kept out of widgets.
+    var overviewProviders: [ProviderQuota] {
+        guard platformPreferences?.providerDisplay != nil else { return forSurface(.widget).providers }
+        return providersInDisplayOrder.filter { (platformPreferences?.preference($0.id) ?? .init()).availableInWidgets }
     }
     var providersInDisplayOrder: [ProviderQuota] {
         let ordered = providersInConnectionOrder

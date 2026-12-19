@@ -6,9 +6,9 @@ import QuotaCore
     static func main() async throws {
         let choices = try await WidgetSourceQuery().suggestedEntities()
         precondition(choices.first?.id == WidgetDisplaySelection.heroID)
-        precondition(choices.first?.title == "Hero")
+        precondition(choices.first?.title.isEmpty == false && choices.first?.title != "Hero")
         let resolved = try await WidgetSourceQuery().entities(for: [WidgetDisplaySelection.heroID, "missing-source"])
-        precondition(resolved[0].title == "Hero")
+        precondition(resolved[0].title == choices[0].title)
         precondition(resolved[1].title == "Unavailable account")
         let snapshot = try SnapshotStore(url: SnapshotLocations.shared()).read()
         let hero = WidgetDisplaySelection.provider(in: snapshot, sourceID: choices[0].id, metric: nil)

@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
+import WidgetKit
 @testable import QuotaCore
 
-/// Renders production views for visual review. `cards` is offline and uses synthetic data;
+/// Renders production views for visual review. `cards`, `widgets` and `saver` are offline and use synthetic data;
 /// `menu` uses a real window, because live glass cannot be rendered offline.
 @main struct RenderRedesign {
     static let args = CommandLine.arguments
@@ -19,6 +20,8 @@ import SwiftUI
         let language = AppLanguage(rawValue: option("--language", "english")) ?? .english
         switch mode {
         case "menu": try menu(output: output, language: language)
+        case "widgets": try widgets(output: output, language: language)
+        case "saver": try saver(output: output, language: language)
         default: try cards(output: output, language: language)
         }
     }
@@ -28,8 +31,7 @@ import SwiftUI
     @MainActor static func cards(output: URL, language: AppLanguage) throws {
         let sizes: [(String, ProviderCardDensity, CGSize)] = [
             ("full", .full, .init(width: 360, height: 360)), ("medium", .medium, .init(width: 360, height: 170)),
-            ("compact", .compact, .init(width: 170, height: 170)), ("ambient", .ambientHero, .init(width: 360, height: 360)),
-            ("rail", .ambientRail, .init(width: 360, height: 170))]
+            ("compact", .compact, .init(width: 170, height: 170))]
         for (name, provider) in try providers() {
             for (size, density, frame) in sizes {
                 for tinted in [false, true] {
@@ -42,8 +44,60 @@ import SwiftUI
             }
         }
     }
-    @MainActor static func write(_ view: some View, to url: URL) throws {
-        let renderer = ImageRenderer(content: view); renderer.scale = 2
+    // MARK: Widgets and screen saver
+
+    static var tokens: TokenDays? {
+        get throws {
+            guard args.contains("--live") else { return RedesignFixtures.tokens }
+            let snapshot = try liveSnapshot()
+            let activity = try JSONDecoder().decode(TokenActivity.self, from: Data(contentsOf: TokenActivityStore.defaultURL))
+            return activity.recent(sources: snapshot.providers.map { ($0.id, $0.baseProviderID) }, now: .now)
+        }
+    }
+    /// Every source at every size, as the system would draw the widget, then the overview.
+    @MainActor static func widgets(output: URL, language: AppLanguage) throws {
+        let tokens = try tokens, tinted = args.contains("--tinted"), mode: WidgetRenderingMode = tinted ? .accented : .fullColor
+        func frame(_ view: some View, _ family: WidgetFamily) -> some View {
+            let size = SourceCard.base(family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
+            return view.frame(width: size.width, height: size.height)
+                .background { if tinted { Color.primary.opacity(0.10) } else { WidgetCardBackground() } }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        func sheet(_ view: some View, _ name: String) throws {
+            try write(view.padding(16).background(tinted && !args.contains("--dark") ? Color(white: 0.86) : Color(white: 0.34)).environment(\.colorScheme, args.contains("--dark") ? .dark : .light), to: output.appendingPathComponent(name + ".png"))
+        }
+        for (name, provider) in try providers() {
+            try sheet(HStack(alignment: .top, spacing: 14) {
+                ForEach([WidgetFamily.systemSmall, .systemMedium, .systemLarge], id: \.self) { family in
+                    frame(WidgetCardContent(provider: provider, tokens: tokens, family: family, language: language, renderingMode: mode), family)
+                }
+            }, name)
+        }
+        var snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
+        snapshot.tokens = tokens
+        func overview(_ count: Int, _ family: WidgetFamily, tokens: Bool = true) -> some View {
+            var part = snapshot; part.providers = Array(snapshot.providersInDisplayOrder.prefix(count)); if !tokens { part.tokens = nil }
+            return frame(OverviewWidgetContent(snapshot: part, family: family, language: language, renderingMode: mode), family)
+        }
+        try sheet(HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 14) { overview(20, .systemMedium); overview(2, .systemMedium) }
+            overview(20, .systemLarge); overview(3, .systemLarge); overview(20, .systemLarge, tokens: false)
+        }, "overview")
+    }
+    @MainActor static func saver(output: URL, language: AppLanguage) throws {
+        var snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
+        snapshot.tokens = try tokens
+        var preferences = args.contains("--live") ? AmbientPreferences.read() : AmbientPreferences()
+        preferences.saverLanguage = language; preferences.useAppLanguageForSurfaces = false
+        for (name, width, height) in [("wide", 2560.0, 1440.0), ("laptop", 1512, 982), ("ultrawide", 3440, 1440), ("portrait", 1080, 1920), ("preview", 296, 184)] {
+            for count in name == "wide" || name == "portrait" ? [1, 2, 3, 20] : [20] {
+                var part = snapshot; part.providers = Array(snapshot.providersInDisplayOrder.prefix(count))
+                let view = AmbientDisplay(snapshot: part, preferences: preferences, now: .now, page: 0, preview: name == "preview", accelerated: false, allowsMotion: false).frame(width: width, height: height).environment(\.colorScheme, .dark)
+                try write(view, to: output.appendingPathComponent("\(name)-\(count).png"), scale: name == "preview" ? 2 : 1)
+            }
+        }
+    }
+    @MainActor static func write(_ view: some View, to url: URL, scale: CGFloat = 2) throws {
+        let renderer = ImageRenderer(content: view); renderer.scale = scale
         guard let image = renderer.cgImage,
               let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: url)
@@ -133,6 +187,14 @@ enum RedesignFixtures {
             dailyHistory: values.enumerated().map { UsageDay(date: now.addingTimeInterval(Double($0.offset - 7) * 86_400), tokens: $0.element) },
             localScope: scope, localStatus: scope == nil ? nil : .available)
     }
+    static func trend(_ meter: String, _ values: [Double]) -> QuotaTrend { QuotaTrend(meterID: meter, start: now.addingTimeInterval(-86_400), end: now, values: values) }
+    static var tokens: TokenDays {
+        func days(_ peak: Int64, _ shape: [Double]) -> [Int64] { shape.map { Int64($0 * Double(peak)) } }
+        let claude: [Double] = [0.2, 0.5, 0, 0.1, 0.7, 1, 0.4, 0.6, 0.3, 0, 0.5, 0.8, 0.4, 0.3], codex: [Double] = [0.6, 0.2, 0.4, 0.9, 1, 0.5, 0.2, 0, 0.3, 0.7, 0.6, 0.9, 0.5, 0.4]
+        var value = TokenDays(end: TokenActivity.key(now, .current), services: ["claude-code": days(124_600_000, claude), "codex": days(380_000_000, codex), "antigravity": days(21_000_000, claude.reversed()), "deepseek": days(640_000, codex.reversed())])
+        for provider in snapshot.providers where provider.account != nil { value.sources[provider.id] = days(95_000_000, codex) }
+        return value
+    }
     static func quota(_ id: String, _ name: String, plan: String? = nil, limits: [LimitWindow] = [], nickname: String? = nil,
                       state: ProviderHealthState = .healthy, age: TimeInterval = 20, configure: (inout ProviderQuota) -> Void = { _ in }) -> ProviderQuota {
         var value = ProviderQuota(id: id, displayName: name, planName: plan, limits: limits, lastUpdated: now.addingTimeInterval(-age))
@@ -176,10 +238,10 @@ enum RedesignFixtures {
          ("claude-nologs", quota("claude-code", "Claude Code", plan: "Pro", limits: [limit("five_hour", "Session", 8, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800)])),
          ("claude-max", quota("claude-code", "Claude Code", plan: "Max 20x", limits: [limit("five_hour", "Session", 55, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800), limit("weekly_scoped.fable", "Fable Weekly", 33, resetIn: 60, window: 604_800)]) { $0.usage = usage(.claudeCLI); $0.bankResetCount = 3 }),
          ("antigravity", antigravity), ("deepseek", deepSeek),
-         ("kimi", quota("kimi", "Kimi", plan: "Allegro", limits: [limit("5h", "5-hour", 71, resetIn: 2, window: 18_000, primary: true), limit("week", "Weekly", 38, resetIn: 80, window: 604_800)])),
+         ("kimi", quota("kimi", "Kimi", plan: "Allegro", limits: [limit("5h", "5-hour", 71, resetIn: 2, window: 18_000, primary: true), limit("week", "Weekly", 38, resetIn: 80, window: 604_800)]) { $0.trend = trend("5h", [100, 96, 88, 71, 60, 41, 100, 93, 80, 80, 75, 71]) }),
          ("glm", quota("glm", "GLM / Zhipu", limits: [limit("tokens", "5-hour", 93, resetIn: 4, window: 18_000, primary: true)])),
          ("generic", quota("engine-cursor", "Grok Build", plan: "Pro", limits: [limit("monthly", "Monthly", 64, resetIn: 300, window: 2_592_000, primary: true)])),
-         ("usd", quota("engine-openai", "OpenAI") { $0.balances = [BalanceAmount(currency: "USD", total: 1234.56, granted: 10, toppedUp: 1224.56)]; $0.balanceAvailable = true }),
+         ("usd", quota("engine-openai", "OpenAI") { $0.balances = [BalanceAmount(currency: "USD", total: 12345.67, granted: 10, toppedUp: 12335.67)]; $0.balanceAvailable = true; $0.trend = trend("balance", [1500, 1490, 1420, 1400, 1330, 1280, 1234.56]) }),
          ("auth", quota("claude-code", "Claude Code", state: .authenticationRequired)),
          ("auth-values", quota("codex", "Codex", plan: "Plus", limits: [limit("5h", "5-hour", 40, resetIn: 2, window: 18_000, primary: true)], state: .authenticationRequired, age: 90_000)),
          ("stale", quota("codex", "Codex", plan: "Plus", limits: [limit("5h", "5-hour", 40, resetIn: 2, window: 18_000, primary: true), limit("week", "Weekly", 36, resetIn: 70, window: 604_800)], state: .stale, age: 4000)),

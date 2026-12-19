@@ -85,7 +85,8 @@ import Network
     private var periodicTask: Task<Void, Never>?
     private var accountObservationTask: Task<Void, Never>?
     private var widgetReloadTask: Task<Void, Never>?
-    private var lastWidgetFingerprint: [ProviderQuota]?
+    private var lastWidgetFingerprint: [String]?
+    private var lastWidgetReload = Date.distantPast
     private let logger = Logger(subsystem: "com.quotaclock", category: "publisher")
     init(onboardingPreview: Bool = false) {
         self.onboardingPreview = onboardingPreview
@@ -181,7 +182,7 @@ import Network
         preferences = next
         applyAppearance()
         UserDefaults(suiteName: SnapshotLocations.appGroup)?.set(next.effectiveWidgetLanguage.rawValue, forKey: "ui.widgetLanguage")
-        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotLocations.widgetKind)
+        WidgetCenter.shared.reloadAllTimelines()
     }
     func enabled(_ providerID: String) -> Bool {
         if let account = accounts.first(where: { $0.sourceID == providerID }) { return platform.isProductEnabled(account.productID) }
@@ -298,6 +299,17 @@ import Network
         Task {
             let next = await change(store)
             if next != activity { activity = next }
+            shareTokens()
+        }
+    }
+    /// Hands the days counted here to the widgets and the screen saver, so that all of them tell the same figures.
+    private func shareTokens() {
+        guard let coordinator, let snapshot else { return }
+        let next = activity.recent(sources: snapshot.providers.map { ($0.id, $0.baseProviderID) }, now: .now)
+        guard next != snapshot.tokens else { return }
+        Task {
+            do { if let published = try await coordinator.setTokens(next) { show(published) } }
+            catch { logger.error("Token days not published: \(String(describing: type(of: error)), privacy: .public)") }
         }
     }
     /// Counts the local logs again, unless that happened within `age`.
@@ -309,6 +321,7 @@ import Network
             let next = await store.readLogs(of: services, olderThan: age)
             if next != activity { activity = next }
             readingTokenLogs = false
+            shareTokens()
         }
     }
     func forgetActivity(source: String, service: String, isLast: Bool) {
@@ -316,14 +329,26 @@ import Network
     }
     private func scheduleWidgetReload(for next: QuotaSnapshot) {
         guard !onboardingPreview else { return }
-        let widgetProviders = next.forSurface(.widget).providers
-        guard widgetProviders != lastWidgetFingerprint else { return }
-        lastWidgetFingerprint = widgetProviders
+        // Reading times change with every refresh without changing a figure. Still, figures must not look old on a widget.
+        let fingerprint = Self.widgetFingerprint(next)
+        guard fingerprint != lastWidgetFingerprint || Date().timeIntervalSince(lastWidgetReload) >= 600 else { return }
+        lastWidgetFingerprint = fingerprint
         widgetReloadTask?.cancel()
         widgetReloadTask = Task {
             do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
-            WidgetCenter.shared.reloadTimelines(ofKind: SnapshotLocations.widgetKind)
+            lastWidgetReload = Date()
+            WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+    private static func widgetFingerprint(_ snapshot: QuotaSnapshot) -> [String] {
+        let now = Date()
+        let sources = snapshot.forSurface(.widget).providers.map { provider in
+            let source = SourcePresentation(provider, now: now)
+            let windows = source.windows.map { "\($0.id) \(Int($0.remaining.rounded())) \($0.notStarted ? 0 : Int((($0.resetAt?.timeIntervalSince1970 ?? 0) / 120).rounded()))" }
+            return ([source.id, source.nickname ?? "", source.plan ?? "", source.headline ?? "", String(source.isOutdated(at: now)), String(provider.bankResetCount ?? -1)] + windows).joined(separator: "|")
+        }
+        let tokens = snapshot.tokens.map { [$0.end] + ($0.services.merging($0.sources) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" } } ?? []
+        return [snapshot.hero?.id ?? "", snapshot.overviewProviders.map(\.id).joined(separator: "|")] + sources + tokens
     }
     func refreshAll(manual: Bool = true) async {
         guard let coordinator, !refreshing, switchingAccountID == nil else { return }
@@ -429,8 +454,9 @@ import Network
             Task { @MainActor in
                 switch result {
                 case .success(let widgets):
-                    self.widgetInstances = widgets.filter { $0.kind == SnapshotLocations.widgetKind }.count
-                    self.widgetStatus = "Configured QuotaClock widgets: \(widgets.filter { $0.kind == SnapshotLocations.widgetKind }.count)."
+                    let count = widgets.filter { SnapshotLocations.widgetKinds.contains($0.kind) }.count
+                    self.widgetInstances = count
+                    self.widgetStatus = "Configured QuotaClock widgets: \(count)."
                 case .failure: self.widgetStatus = "Widget configuration check failed."
                 }
             }

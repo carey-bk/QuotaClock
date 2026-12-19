@@ -304,9 +304,6 @@ struct OnboardingView: View {
             Text(t("Auto Hero shows your Hero provider first: its signed-in account, or the one account you pick. When off, displays follow your provider order."))
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
-            Picker(t("Screen saver cards"), selection: displayPreference(\.saverLimit)) {
-                ForEach(2...3, id: \.self) { Text(String($0)).tag($0) }
-            }
             ScreenSaverSetupView(language: language, preview: model.onboardingPreview)
         }.font(.system(size: 14)).padding(24).background(panel)
     }

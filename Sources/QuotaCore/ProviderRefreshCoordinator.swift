@@ -125,6 +125,14 @@ public actor ProviderRefreshCoordinator {
         snapshot.heroSelection = selection
         return try publish(at: .now)
     }
+    /// Republishes when the counted tokens changed. Nil otherwise.
+    public func setTokens(_ tokens: TokenDays) throws -> QuotaSnapshot? {
+        guard tokens != snapshot.tokens else { return nil }
+        let previous = snapshot.tokens
+        snapshot.tokens = tokens
+        do { return try publish(at: .now) }
+        catch { snapshot.tokens = previous; throw error }
+    }
     public func hasAutomaticRefreshDue(at date: Date = .now) -> Bool {
         preferences.enabledProducts.contains { id in
             guard preferences.isProductEnabled(id), let adapter = adapters[id], !inFlight.contains(id) else { return false }
@@ -303,7 +311,7 @@ public actor ProviderRefreshCoordinator {
             return ($0.id == "codex" ? "" : $0.id) < ($1.id == "codex" ? "" : $1.id)
         }
         var next = QuotaSnapshot(generatedAt: date, providers: providers)
-        next.heroSelection = snapshot.heroSelection.followingCodexLogin; next.platformPreferences = preferences
+        next.heroSelection = snapshot.heroSelection.followingCodexLogin; next.platformPreferences = preferences; next.tokens = snapshot.tokens
         try publisher.publish(next); snapshot = next; publicationFailed = false; publishSequence &+= 1
         return next
     }

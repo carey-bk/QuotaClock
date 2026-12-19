@@ -278,12 +278,6 @@ private struct SurfaceSettings: View {
         self.model = model
         _system = StateObject(wrappedValue: ScreenSaverSystemController(preview: model.onboardingPreview))
     }
-    private var saverLimit: Binding<Int> {
-        Binding(get: { model.displayConfiguration.saverLimit }, set: { value in
-            var next = model.platform, configuration = model.displayConfiguration
-            configuration.saverLimit = value; next.providerDisplay = configuration; model.savePlatform(next)
-        })
-    }
     var body: some View {
         Section(t("Screen Saver")) {
             preview
@@ -304,9 +298,6 @@ private struct SurfaceSettings: View {
                 InfoLabel(title: t("Automatically start screen saver"), info: t("Controls automatic screen saver startup for this Mac. Turning it off saves the waiting time; turning it on restores it (5 minutes if none was saved). Choose QuotaClock separately in System Settings."))
             }.disabled(system.idleSeconds == nil)
             if let error = system.error { Text(t(error)).font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker(selection: saverLimit) { ForEach(2...3, id: \.self) { Text(String($0)).tag($0) } } label: {
-                InfoLabel(title: t("Number of cards"), info: t("Portrait shows the featured card and the one after it."))
-            }.pickerStyle(.segmented)
             LabeledContent { Button(t("Install or Update Screen Saver…")) { updater.installScreenSaver() }.disabled(updater.bundledScreenSaver == nil) } label: {
                 InfoLabel(title: t("Screen saver file"), info: t("App updates include the widget. Update the screen saver separately using this button."))
             }
@@ -330,7 +321,7 @@ private struct SurfaceSettings: View {
                 }
             }
         }
-        SourceToggles(model: model, title: "Sources on the screen saver") { model.binding(source: $0, \.screenSaverVisible) }
+        SourceToggles(model: model, title: "Sources on the screen saver", footer: t("The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.", AmbientLayoutEngine.maximumRows)) { model.binding(source: $0, \.screenSaverVisible) }
             .onAppear { system.refresh(); model.inspectWidgets() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh(); model.inspectWidgets() }
     }

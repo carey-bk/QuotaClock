@@ -112,6 +112,19 @@ final class SourcePresentationTests: XCTestCase {
         // A stale figure must not be projected forward.
         XCTAssertNil(SourcePresentation(provider("codex", limits, state: .stale, age: 4_000), now: now).primary?.pace)
     }
+    func testOneFailedReadingDoesNotMakeFreshFiguresOutdated() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        func source(_ state: ProviderHealthState, minutesAgo: Double?) -> SourcePresentation {
+            var value = ProviderQuota(id: "codex", displayName: "Codex", planName: nil, limits: [LimitWindow(id: "5h", displayName: "5-hour", remainingPercentage: 40, resetAt: nil, isPrimary: true)], lastUpdated: now)
+            value.health = ProviderHealth(state: state, lastSuccess: minutesAgo.map { now.addingTimeInterval(-$0 * 60) }, usingLastKnownGood: state == .stale)
+            return SourcePresentation(value, now: now)
+        }
+        XCTAssertFalse(source(.healthy, minutesAgo: 2).isOutdated(at: now))
+        XCTAssertTrue(source(.stale, minutesAgo: 2).isStale); XCTAssertFalse(source(.stale, minutesAgo: 2).isOutdated(at: now))
+        XCTAssertTrue(source(.stale, minutesAgo: 20).isOutdated(at: now)); XCTAssertTrue(source(.stale, minutesAgo: nil).isOutdated(at: now))
+        XCTAssertTrue(source(.healthy, minutesAgo: 20).isOutdated(at: now), "nothing was read for a while, whatever the last state was")
+        XCTAssertTrue(source(.authenticationRequired, minutesAgo: 2).isOutdated(at: now), "figures no longer follow the account")
+    }
     func testBalanceHasNoWindows() {
         var value = ProviderQuota(id: "deepseek", displayName: "DeepSeek", planName: nil, limits: [], lastUpdated: now,
                                   balances: [BalanceAmount(currency: "CNY", total: 5.3, granted: 0, toppedUp: 5.3)])

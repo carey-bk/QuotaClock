@@ -59,7 +59,7 @@ Connection|接続|연결|Connexion
 No quota data yet|利用枠データはまだありません|아직 한도 데이터가 없습니다|Aucune donnée de quota
 LOCAL|ローカル|로컬|LOCAL
 API KEY|API キー|API 키|CLÉ API
-Weekly|週間|주간|Hebdomadaire
+Weekly|週間|주간|Hebdo
 5-hour|5 時間|5시간|5 heures
 Session|セッション|세션|Session
 Uses your local Codex session.|ローカルの Codex セッションを使用します。|로컬 Codex 세션을 사용합니다.|Utilise votre session Codex locale.
@@ -94,7 +94,6 @@ Save Key|キーを保存|키 저장|Enregistrer la clé
 Validate / Refresh|検証／更新|확인 / 새로고침|Vérifier / Actualiser
 Delete Key|キーを削除|키 삭제|Supprimer la clé
 API key is stored in macOS Keychain. Balance comes from DeepSeek's official API.|API キーは macOS キーチェーンに保存され、残高は DeepSeek 公式 API から取得します。|API 키는 macOS 키체인에 저장됩니다. 잔액은 DeepSeek 공식 API에서 조회합니다.|La clé est stockée dans le trousseau macOS. Le solde provient de l’API officielle DeepSeek.
-Hero Provider|メインカードのサービス|메인 카드 서비스|Fournisseur principal
 Automatic — most recently changed|自動 — 利用枠の最新変更|자동 — 최근 한도 변경|Automatique — dernier quota modifié
 Screen Saver|スクリーンセーバ|화면 보호기|Économiseur d’écran
 Clock|時計|시계|Horloge
@@ -281,7 +280,6 @@ Card 3|カード3|카드 3|Carte 3
 Screen Saver Cards|スクリーンセーバーのカード|화면 보호기 카드|Cartes de l’économiseur d’écran
 Secondary Card 1|サブカード1|보조 카드 1|Carte secondaire 1
 Secondary Card 2|サブカード2|보조 카드 2|Carte secondaire 2
-Portrait shows the Hero and Secondary Card 1.|縦画面ではメインカードとサブカード1を表示します。|세로 화면에는 주 카드와 보조 카드 1만 표시됩니다.|En portrait, seules la carte principale et la carte secondaire 1 s’affichent.
 Show AM/PM|AM/PMを表示|AM/PM 표시|Afficher AM/PM
 Save|保存|저장|Enregistrer
 Rename|名前を変更|이름 변경|Renommer
@@ -357,7 +355,6 @@ No Codex login found. Open Codex, sign in, then retry.|Codexのログインが�
 Check your Codex login and nickname, then retry. You can also set this up later.|Codexのログインと名前を確認して再試行してください。後で設定することもできます。|Codex 로그인과 별명을 확인한 뒤 다시 시도하거나 나중에 설정하세요.|Vérifiez votre connexion Codex et le surnom, puis réessayez ou configurez plus tard.
 Use saved connections|保存済みの接続を使う|저장된 연결 사용|Utiliser les connexions enregistrées
 Menu bar cards|メニューバーのカード数|메뉴 막대 카드 수|Cartes dans la barre des menus
-Screen saver cards|スクリーンセーバのカード数|화면 보호기 카드 수|Cartes de l’économiseur
 Show the account with the latest quota change first. Turn off to follow your saved order.|残量が最後に変化したアカウントを先頭に。オフにすると保存順になります。|한도가 가장 최근에 바뀐 계정을 먼저 표시합니다. 끄면 저장된 순서를 따릅니다.|Affichez d’abord le compte au quota récemment modifié. Désactivez pour suivre l’ordre enregistré.
 Widgets and the screen saver are added in macOS. These choices do not activate them.|ウィジェットとスクリーンセーバはmacOSで追加します。ここでは有効化されません。|위젯과 화면 보호기는 macOS에서 추가해야 합니다. 여기서는 표시 설정만 저장합니다.|Ajoutez widgets et économiseur dans macOS. Ces choix ne les activent pas.
 Saved connections|保存済みの接続|저장된 연결|Connexions enregistrées
@@ -610,7 +607,6 @@ Not checked yet|未確認|아직 확인하지 않음|Pas encore vérifié
 Not installed|未インストール|설치되지 않음|Non installé
 Not selected in macOS|macOS で選択されていません|macOS에서 선택되지 않음|Non sélectionné dans macOS
 Nothing found. A service with a Responses-compatible API can be added as a custom API.|見つかりませんでした。Responses 互換 API のサービスはカスタム API として追加できます。|찾을 수 없습니다. Responses 호환 API를 제공하는 서비스는 사용자 지정 API로 추가할 수 있습니다.|Aucun résultat. Un service compatible avec l’API Responses peut être ajouté comme API personnalisée.
-Number of cards|カードの枚数|카드 수|Nombre de cartes
 OK|OK|확인|OK
 Open Again…|もう一度開く…|다시 열기…|Rouvrir…
 Open…|開く…|열기…|Ouvrir…
@@ -623,7 +619,6 @@ Paused|一時停止中|일시 정지됨|En pause
 Paused. Turn on “Read this source” below to continue.|一時停止中です。下の「このソースを読み取る」をオンにすると再開します。|일시 정지되었습니다. 아래의 ‘이 소스 읽기’를 켜면 다시 시작합니다.|En pause. Activez « Lire cette source » ci-dessous pour reprendre.
 Peak day|1 日の最高|일일 최고|Jour record
 Popular|よく使われるサービス|자주 쓰는 서비스|Les plus courants
-Portrait shows the featured card and the one after it.|縦向きではメインカードと次の 1 枚だけを表示します。|세로 화면에서는 메인 카드와 다음 카드 하나만 표시합니다.|En portrait, seules la carte principale et la suivante sont affichées.
 Position under the icon|アイコンに対する位置|아이콘 기준 위치|Position sous l’icône
 Product|プロダクト|제품|Produit
 Provider response changed|サービスの応答形式が変わりました|서비스 응답 형식이 변경됨|La réponse du service a changé
@@ -719,3 +714,11 @@ Choose…|選択…|선택…|Choisir…
 Past year|過去 1 年|지난 1년|Sur un an
 Counted for the whole account, other devices included.|アカウント全体の集計です。ほかのデバイスでの使用も含みます。|다른 기기를 포함한 계정 전체 사용량입니다.|Compté pour tout le compte, autres appareils compris.
 Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.|この Mac のログから集計しています（入力、出力、キャッシュ）。通常のデスクトップチャットは含みません。|이 Mac의 로그에서 입력, 출력, 캐시를 집계합니다. 일반 데스크톱 채팅은 포함되지 않습니다.|Compté d’après les journaux de ce Mac : entrée, sortie et cache. Les discussions ordinaires du bureau ne sont pas incluses.
+Until %@|%@ まで|%@까지|Jusqu’au %@
+One source|1 つのソース|소스 하나|Une source
+Quota, resets and tokens of one service or account.|1 つのサービスまたはアカウントの残量、リセット、トークン使用量。|서비스나 계정 하나의 한도, 재설정 시간, 토큰 사용량.|Quota, réinitialisations et tokens d’un service ou d’un compte.
+Every source in one place.|すべてのソースをまとめて表示します。|모든 소스를 한곳에 표시합니다.|Toutes les sources au même endroit.
+The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.|メインカードを大きく表示し、横に最大 %d 件のソースを並べます。縦向きでは下に並びます。|메인 카드를 크게 표시하고 옆에 소스를 최대 %d개 더 나열합니다. 세로 화면에서는 아래에 표시됩니다.|La carte principale est affichée en grand. Jusqu’à %d autres sources figurent à côté, ou en dessous en portrait.
+Default account|デフォルトのアカウント|기본 계정|Compte par défaut
+Monthly|月間|월간|Mensuel
+Daily|1 日|일간|Quotidien

@@ -1,7 +1,7 @@
 import SwiftUI
 import QuotaCore
 
-/// The app preview and the legacy saver host share this placement of ProviderCard compositions.
+/// The app preview and the legacy saver host share this placement of cards and rows.
 struct AmbientDisplay: View {
     let snapshot: QuotaSnapshot?
     let preferences: AmbientPreferences
@@ -37,14 +37,13 @@ struct AmbientDisplay: View {
                                    alignment: .topTrailing)
                             .offset(x: layout.clock.x, y: layout.clock.y)
                     }
-                    scaledCard(provider: hero, density: layout.preview ? .compact : .ambientHero,
-                               base: layout.preview ? CGSize(width: 170, height: 170) : CGSize(width: 360, height: 360))
+                    card(hero, size: layout.preview ? .small : .large)
                         .frame(width: layout.hero.width, height: layout.hero.height)
                         .offset(x: layout.hero.x, y: layout.hero.y)
                         .id(hero?.id ?? "empty")
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
                     if let rail = layout.rail {
-                        railCards(layout: layout, cards: selectedOthers)
+                        Group { if layout.railDensity == .list { list(selectedOthers, rail: rail) } else { railCards(layout: layout, cards: selectedOthers) } }
                             .frame(width: rail.width, height: rail.height, alignment: .bottom)
                             .offset(x: rail.x, y: rail.y)
                     }
@@ -105,34 +104,27 @@ struct AmbientDisplay: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func scaledCard(provider: ProviderQuota?, density: ProviderCardDensity, base: CGSize) -> some View {
+    /// Text is laid out at its final size: scaling a small rendered card blurs it in the saver host.
+    private func card(_ provider: ProviderQuota?, size: SourceCard.Size) -> some View {
         GeometryReader { area in
-            let scale = max(0.45, min(area.size.width / base.width, area.size.height / base.height))
-            // Typography and spacing are laid out at the destination size.
-            // Scaling a small rendered card blurs text in the saver host.
-            ProviderCard(provider: provider, density: density,
-                saverPanel: true,
-                language: preferences.effectiveSaverLanguage, layoutScale: scale)
+            let base = SourceCard.base(size), scale = max(0.45, min(area.size.width / base.width, area.size.height / base.height))
+            SourceCard(provider: provider, tokens: shown?.tokens, size: size, language: preferences.effectiveSaverLanguage, now: now, scale: scale)
                 .frame(width: area.size.width, height: area.size.height)
+                .background { GlassCardBackground(radius: ProviderCardTokens.radius * scale, saverPanel: true) }
         }
     }
-
+    private func list(_ providers: [ProviderQuota], rail: AmbientRect) -> some View {
+        let scale = rail.width / SourceList.baseWidth
+        return SourceList(sources: providers.map { SourcePresentation($0, now: now) }, height: rail.height - 30 * scale, language: preferences.effectiveSaverLanguage, now: now, scale: scale)
+            .padding(.horizontal, 20 * scale).padding(.top, 17 * scale).padding(.bottom, 13 * scale)
+            .background { GlassCardBackground(radius: ProviderCardTokens.radius * scale, saverPanel: true) }
+    }
     private func railCards(layout: AmbientLayout, cards: [ProviderQuota]) -> some View {
-        let slots = max(1, layout.itemsPerPage)
-        let visible = Array(cards.prefix(slots))
-        let square = layout.railDensity == .square
-        let desiredHeight = square ? layout.rail!.width : layout.rail!.width / 360 * 170
-        let rowHeight = min(desiredHeight, (layout.rail!.height - CGFloat(max(0, visible.count - 1)) * 12
-                               ) / CGFloat(max(1, visible.count)))
+        let square = layout.railDensity == .square, visible = Array(cards.prefix(max(1, layout.itemsPerPage))), rail = layout.rail!
+        let height = min(square ? rail.width : rail.width / 360 * 170, (rail.height - CGFloat(max(0, visible.count - 1)) * 12) / CGFloat(max(1, visible.count)))
         return VStack(spacing: 12) {
             Spacer(minLength: 0)
-            ForEach(visible) { provider in
-                scaledCard(provider: provider, density: square ? .full : .ambientRail, base: CGSize(width: 360, height: square ? 360 : 170))
-                    .frame(height: max(70, rowHeight))
-            }
-
-        }
-        .foregroundStyle(ProviderCardTokens.ink)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: page)
+            ForEach(visible) { card($0, size: square ? .large : .medium).frame(height: max(70, height)) }
+        }.animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: page)
     }
 }

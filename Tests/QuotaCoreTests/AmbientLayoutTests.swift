@@ -1,6 +1,9 @@
 import XCTest
 @testable import QuotaCore
 
+private extension AmbientRect {
+    func moved(to x: Double) -> Self { var value = self; value.x = x; return value }
+}
 final class AmbientLayoutTests: XCTestCase {
     func testScreenFamiliesCapVisibleCards() {
         for (w, h) in [(1920.0,1080.0),(2560,1600),(3024,1964),(3440,1440),(5120,1440),(1080,1920),(1440,2560),(1024,768)] {
@@ -35,7 +38,7 @@ final class AmbientLayoutTests: XCTestCase {
             for count in [1, 2, 3, 6] {
                 let layout = AmbientLayoutEngine.layout(width: w, height: h, providerCount: count)
                 XCTAssertEqual(layout.hero.y + layout.hero.height / 2, h / 2, accuracy: 0.001)
-                XCTAssertEqual(layout.itemsPerPage, count == 2 ? 1 : 2)
+                XCTAssertEqual(layout.itemsPerPage, count - 1)
                 let rail = layout.rail!
                 XCTAssertEqual(rail.y + rail.height, layout.hero.y + layout.hero.height, accuracy: 0.001)
                 XCTAssertGreaterThan(layout.clock.x, layout.hero.x + layout.hero.width)
@@ -65,6 +68,7 @@ final class AmbientLayoutTests: XCTestCase {
             XCTAssertEqual(one.railDensity, .square)
             XCTAssertEqual(one.rail?.width, one.rail?.height)
             XCTAssertEqual(two.itemsPerPage, h > w * 1.15 ? 1 : 2)
+            XCTAssertEqual(two.railDensity, h > w * 1.15 ? .square : .medium)
             XCTAssertEqual(two.pageCount, 1)
         }
     }
@@ -80,6 +84,25 @@ final class AmbientLayoutTests: XCTestCase {
         }
         let portrait = AmbientLayoutEngine.layout(width: 2160, height: 3840, providerCount: 2)
         XCTAssertGreaterThan(portrait.hero.width / 2160, 0.8)
+    }
+    func testManySourcesShareOneListThatFitsEveryScreen() {
+        for (w, h) in [(1512.0, 982.0), (2560, 1440), (3024, 1964), (5120, 2880), (5120, 1440), (1024, 768), (1080, 1920), (1440, 2560)] {
+            let portrait = h > w * 1.15
+            for count in 4...20 {
+                let layout = AmbientLayoutEngine.layout(width: w, height: h, providerCount: count), rail = layout.rail!
+                XCTAssertEqual(layout.railDensity, .list)
+                XCTAssertEqual(layout.itemsPerPage, min(AmbientLayoutEngine.maximumRows, count - 1))
+                // Rows may tighten when there are many, but never below what a name and a bar need.
+                XCTAssertGreaterThan(rail.height / Double(layout.itemsPerPage) / (rail.width / 360), 31, "\(w)×\(h) with \(count)")
+                XCTAssertGreaterThanOrEqual(min(rail.x, layout.hero.x, layout.hero.y), 0)
+                XCTAssertLessThanOrEqual(rail.x + rail.width, w + 0.01); XCTAssertLessThanOrEqual(rail.y + rail.height, h + 0.01)
+                XCTAssertEqual(rail.width, portrait ? layout.hero.width : layout.hero.width * 0.72, accuracy: 0.5)
+                if !portrait { XCTAssertGreaterThan(rail.y - layout.clock.y, layout.hero.height * 0.25, "the clock keeps its place") }
+            }
+        }
+        let wide = AmbientLayoutEngine.layout(width: 2560, height: 1440, providerCount: 7)
+        XCTAssertGreaterThan((wide.rail!.x + wide.rail!.width - wide.hero.x) / 2560, 0.78)
+        XCTAssertEqual(wide.hero, AmbientLayoutEngine.layout(width: 2560, height: 1440, providerCount: 2).hero.moved(to: wide.hero.x), "the featured card keeps its size")
     }
     func testBurnInBounds() {
         for step in 0..<1000 {

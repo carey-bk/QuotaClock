@@ -1,0 +1,69 @@
+import SwiftUI
+import QuotaCore
+
+/// Wording, dates and figures for the windows, in the app's own language.
+struct WindowText {
+    let language: AppLanguage
+    func callAsFunction(_ key: String) -> String { AppText.value(key, language) }
+    func callAsFunction(_ key: String, _ values: CVarArg...) -> String { String(format: AppText.value(key, language), arguments: values) }
+    var locale: Locale { Locale(identifier: language.localeIdentifier) }
+
+    func date(_ date: Date, _ pattern: String) -> String {
+        let formatter = DateFormatter(); formatter.locale = locale; formatter.dateFormat = pattern
+        return formatter.string(from: date)
+    }
+    /// The time today, or with the date on any other day.
+    func clock(_ date: Date) -> String { self.date(date, Calendar.current.isDateInToday(date) ? "HH:mm" : "MM/dd HH:mm") }
+    func ago(_ date: Date, now: Date) -> String {
+        guard now.timeIntervalSince(date) >= 60 else { return self("Just now") }
+        let formatter = RelativeDateTimeFormatter(); formatter.locale = locale
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+    func duration(_ seconds: TimeInterval) -> String {
+        var calendar = Calendar.current; calendar.locale = locale
+        let formatter = DateComponentsFormatter(); formatter.calendar = calendar; formatter.unitsStyle = .full
+        return formatter.string(from: seconds) ?? ""
+    }
+    func tokens(_ value: Int64) -> String {
+        let number = Double(value)
+        for (size, suffix, digits) in [(1e9, "B", 2), (1e6, "M", 1), (1e3, "K", 0)] where number >= size { return String(format: "%.\(digits)f%@", number / size, suffix) }
+        return String(value)
+    }
+    /// "5-hour quota", or with its model family when a service has several pools.
+    func window(_ window: QuotaWindowPresentation, of source: SourcePresentation) -> String {
+        let span = window.span == .fiveHour ? self("5-hour quota") : window.span == .weekly ? self("Weekly quota") : self(window.name)
+        guard let matrix = source.matrix, let family = matrix.families.first(where: { family in matrix.windows.contains { matrix.item(family, $0)?.id == window.id } }) else { return span }
+        return family + " · " + span
+    }
+}
+
+struct QuotaBar: View {
+    let remaining: Double
+    var tint: Color?
+    var height: CGFloat = 3
+    var track = Color.primary.opacity(0.12)
+    var body: some View {
+        GeometryReader { bounds in
+            Capsule().fill(track).overlay(alignment: .leading) {
+                Capsule().fill(tint ?? Color.primary.opacity(0.85)).frame(width: bounds.size.width * remaining / 100)
+            }
+        }.frame(height: height).accessibilityHidden(true)
+    }
+}
+
+/// One quiet colour for each AI, the same wherever it appears and whatever its rank. The hues keep clear of
+/// orange and red, which mean a low quota, and of the gold of selected controls. Each set was checked so that
+/// any two can be told apart with colour-blind eyes as well; check again before changing one.
+enum ServiceInk {
+    private static let light: [UInt32] = [0x4F9C6F, 0x9A4E77, 0x346FAA, 0xA284CF]
+    private static let dark: [UInt32] = [0x3F8C60, 0xC77EA3, 0x4DA6D8, 0x6D6AB3]
+    private static let places = ["codex": 0, "claude-code": 1, "antigravity": 2, "gemini": 2, "deepseek": 3]
+    /// Services without a colour of their own take one that no connected service uses. What is left stays grey.
+    static func color(_ id: String, among services: [String], _ scheme: ColorScheme) -> Color {
+        let taken = Set(services.compactMap { places[$0] }), free = light.indices.filter { !taken.contains($0) }
+        let rest = services.filter { places[$0] == nil }.sorted()
+        guard let place = places[id] ?? rest.firstIndex(of: id).flatMap({ free.indices.contains($0) ? free[$0] : nil }) else { return .secondary.opacity(0.55) }
+        let hex = (scheme == .dark ? dark : light)[place]
+        return Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}

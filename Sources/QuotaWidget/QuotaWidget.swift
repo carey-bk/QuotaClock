@@ -4,11 +4,14 @@ import AppIntents
 import QuotaCore
 import OSLog
 
+private var widgetLanguage: AppLanguage { AppLanguage(rawValue: UserDefaults(suiteName: SnapshotLocations.appGroup)?.string(forKey: "ui.widgetLanguage") ?? "english") ?? .english }
+private func text(_ key: String) -> String { AppText.value(key, widgetLanguage) }
+
 enum WidgetProviderChoice: String, AppEnum {
     case automatic, codex, claudeCode, deepseek
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .automatic: "Hero Provider", .codex: "Codex", .claudeCode: "Claude Code", .deepseek: "DeepSeek"
+        .automatic: "Featured card", .codex: "Codex", .claudeCode: "Claude Code", .deepseek: "DeepSeek"
     ]
     var providerID: String? {
         switch self { case .automatic: nil; case .codex: "codex"; case .claudeCode: "claude-code"; case .deepseek: "deepseek" }
@@ -33,7 +36,7 @@ struct WidgetSourceChoice: AppEntity {
     static var defaultQuery = WidgetSourceQuery()
     var id: String
     var title: String
-    static let hero = WidgetSourceChoice(id: WidgetDisplaySelection.heroID, title: "Hero")
+    static var hero: WidgetSourceChoice { WidgetSourceChoice(id: WidgetDisplaySelection.heroID, title: text("Featured card")) }
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
 }
 struct WidgetSourceQuery: EntityQuery {
@@ -83,7 +86,7 @@ struct WidgetFamilyQuery: EntityQuery {
         return identifiers.map { id in choices.first { $0.id == id } ?? WidgetFamilyChoice(id: id, title: "Unavailable provider") }
     }
     func suggestedEntities() async throws -> [WidgetFamilyChoice] {
-        WidgetAccountSelection.providers(in: widgetSnapshot()).map { WidgetFamilyChoice(id: $0.id, title: $0.title) }
+        WidgetAccountSelection.providers(in: widgetSnapshot()).map { WidgetFamilyChoice(id: $0.id, title: $0.id == WidgetDisplaySelection.heroID ? text("Featured card") : $0.title) }
     }
     func defaultResult() async -> WidgetFamilyChoice? {
         let id = WidgetAccountSelection.migratedProviderID(in: widgetSnapshot(), sourceID: sourceIntent?.source.id,
@@ -98,7 +101,7 @@ struct WidgetAccountChoice: AppEntity {
     var title: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
     init(_ provider: ProviderQuota) {
-        id = provider.id; title = provider.nickname ?? "Default account"
+        id = provider.id; title = provider.nickname ?? text("Default account")
     }
     init(id: String, title: String) { self.id = id; self.title = title }
 }
@@ -150,53 +153,101 @@ struct QuotaWidgetIntent: WidgetConfigurationIntent {
 }
 struct QuotaEntry: TimelineEntry {
     let date: Date
-    /// Store only the single resolved provider for this widget to keep timeline archives minimal.
-    let provider: ProviderQuota?
+    /// Only what this widget draws: one source, or all of them for the overview.
+    var provider: ProviderQuota?
+    var tokens: TokenDays?
+    var overview: QuotaSnapshot?
 }
-struct QuotaTimelineProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> QuotaEntry { QuotaEntry(date: .now, provider: nil) }
-    func snapshot(for configuration: QuotaWidgetIntent, in context: Context) async -> QuotaEntry { read(configuration) }
-    func timeline(for configuration: QuotaWidgetIntent, in context: Context) async -> Timeline<QuotaEntry> {
-        Timeline(entries: [read(configuration)], policy: .after(Date().addingTimeInterval(900)))
+/// A widget cannot tick, so the countdowns of the coming hours are drawn ahead. The app reloads widgets
+/// whenever a figure changes, so most of these are never shown.
+private func widgetTimeline(_ entry: QuotaEntry) -> Timeline<QuotaEntry> {
+    let minutes = Array(0..<20) + Array(stride(from: 20, through: 120, by: 5))
+    let entries = minutes.map { minute in
+        QuotaEntry(date: entry.date.addingTimeInterval(Double(minute) * 60), provider: entry.provider, tokens: entry.tokens, overview: entry.overview)
     }
+    return Timeline(entries: entries, policy: .after(entry.date.addingTimeInterval(900)))
+}
+private func readSnapshot() -> QuotaSnapshot? {
+    let logger = Logger(subsystem: "com.quotaclock", category: "widget")
+    do {
+        let value = try SnapshotStore(url: SnapshotLocations.shared()).read()
+        logger.notice("Read revision=\(value.revision.uuidString, privacy: .public)")
+        return value
+    } catch {
+        logger.error("Could not read shared snapshot: \(error.localizedDescription, privacy: .private)")
+        return nil
+    }
+}
+
+// MARK: One source
+
+struct QuotaTimelineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> QuotaEntry { QuotaEntry(date: .now) }
+    func snapshot(for configuration: QuotaWidgetIntent, in context: Context) async -> QuotaEntry { read(configuration) }
+    func timeline(for configuration: QuotaWidgetIntent, in context: Context) async -> Timeline<QuotaEntry> { widgetTimeline(read(configuration)) }
     private func read(_ configuration: QuotaWidgetIntent) -> QuotaEntry {
-        let logger = Logger(subsystem: "com.quotaclock", category: "widget")
-        let provider: ProviderQuota?
-        do {
-            let value = try SnapshotStore(url: SnapshotLocations.shared()).read()
-            provider = WidgetAccountSelection.provider(in: value, providerID: configuration.family?.id, accountID: configuration.account?.id,
+        let value = readSnapshot()
+        let provider = value.flatMap {
+            WidgetAccountSelection.provider(in: $0, providerID: configuration.family?.id, accountID: configuration.account?.id,
                 legacySourceID: configuration.source?.id, legacyMetric: configuration.metric.map { $0.components ?? [] },
                 legacyProviderID: configuration.provider?.providerID)
-            logger.notice("Read revision=\(value.revision.uuidString, privacy: .public)")
-        } catch {
-            provider = nil
-            logger.error("Could not read shared snapshot: \(error.localizedDescription, privacy: .private)")
         }
-        return QuotaEntry(date: .now, provider: provider)
+        return QuotaEntry(date: .now, provider: provider, tokens: value?.tokens)
     }
 }
 struct QuotaWidgetView: View {
     let entry: QuotaEntry
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
-    private var language: AppLanguage {
-        AppLanguage(rawValue: UserDefaults(suiteName: SnapshotLocations.appGroup)?.string(forKey: "ui.widgetLanguage") ?? "english") ?? .english
-    }
     var body: some View {
-        WidgetCardContent(provider: entry.provider, family: family, language: language, renderingMode: renderingMode)
-            .containerBackground(for: .widget) {
-                if renderingMode == .fullColor { WidgetCardBackground() }
-                else { Color.clear }
-            }
+        WidgetCardContent(provider: entry.provider, tokens: entry.tokens, family: family, language: widgetLanguage, renderingMode: renderingMode, now: entry.date)
+            .modifier(CardBackground(renderingMode: renderingMode))
     }
 }
-@main struct QuotaClockWidget: Widget {
+private struct CardBackground: ViewModifier {
+    let renderingMode: WidgetRenderingMode
+    func body(content: Content) -> some View {
+        content.containerBackground(for: .widget) { if renderingMode == .fullColor { WidgetCardBackground() } else { Color.clear } }
+    }
+}
+struct QuotaClockWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: SnapshotLocations.widgetKind, intent: QuotaWidgetIntent.self, provider: QuotaTimelineProvider()) { QuotaWidgetView(entry: $0) }
-            .configurationDisplayName("QuotaClock")
-            .description("Live provider quota or balance · Small, Medium, Large")
+            .configurationDisplayName(text("One source"))
+            .description(text("Quota, resets and tokens of one service or account."))
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
             .containerBackgroundRemovable(true)
     }
+}
+
+// MARK: Overview
+
+struct OverviewTimelineProvider: TimelineProvider {
+    func placeholder(in context: Context) -> QuotaEntry { QuotaEntry(date: .now) }
+    func getSnapshot(in context: Context, completion: @escaping (QuotaEntry) -> Void) { completion(QuotaEntry(date: .now, overview: readSnapshot())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaEntry>) -> Void) { completion(widgetTimeline(QuotaEntry(date: .now, overview: readSnapshot()))) }
+}
+struct OverviewWidgetView: View {
+    let entry: QuotaEntry
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    var body: some View {
+        OverviewWidgetContent(snapshot: entry.overview, family: family, language: widgetLanguage, renderingMode: renderingMode, now: entry.date)
+            .modifier(CardBackground(renderingMode: renderingMode))
+    }
+}
+struct QuotaClockOverviewWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: SnapshotLocations.overviewWidgetKind, provider: OverviewTimelineProvider()) { OverviewWidgetView(entry: $0) }
+            .configurationDisplayName(text("Overview"))
+            .description(text("Every source in one place."))
+            .supportedFamilies([.systemMedium, .systemLarge])
+            .contentMarginsDisabled()
+            .containerBackgroundRemovable(true)
+    }
+}
+
+@main struct QuotaClockWidgets: WidgetBundle {
+    var body: some Widget { QuotaClockWidget(); QuotaClockOverviewWidget() }
 }

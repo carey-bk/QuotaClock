@@ -4,6 +4,8 @@ import Darwin
 public enum SnapshotLocations {
     public static let appGroup = "666N9BJMD7.com.quotaclock.shared"
     public static let widgetKind = "QuotaClockProviderCardV2"
+    public static let overviewWidgetKind = "QuotaClockOverview"
+    public static let widgetKinds: Set<String> = [widgetKind, overviewWidgetKind]
     public static func shared() throws -> URL {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { throw SnapshotError.groupUnavailable }
         return container.appendingPathComponent("Library/Application Support/QuotaClock/snapshot.json")
