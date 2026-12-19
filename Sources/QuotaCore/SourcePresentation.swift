@@ -94,10 +94,18 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         let fiveHour = rowWindows.first { $0.span == .fiveHour }, weekly = rowWindows.first { $0.span == .weekly }
         return fiveHour == nil && weekly == nil ? nil : (fiveHour, weekly)
     }
-    /// `rowWindows`, and any low window of another pool, which a compact card must not hide.
-    public var cardWindows: [QuotaWindowPresentation] {
+    /// What the overview lists: the headline's pool, then every other pool or extra window that has been used.
+    public var pools: [QuotaPool] {
+        guard !windows.isEmpty else { return [] }
+        if let matrix, let headline = rowFamily {
+            return ([headline] + matrix.families.filter { $0 != headline }).compactMap { family in
+                let items = matrix.windows.compactMap { matrix.item(family, $0) }
+                return family == headline || items.contains { $0.remaining < 99.5 } ? QuotaPool(name: family, windows: items) : nil
+            }
+        }
         let row = rowWindows
-        return row + windows.filter { window in window.tone >= .caution && !row.contains { $0.id == window.id } }
+        return [QuotaPool(name: nil, windows: row)] + windows.filter { window in window.remaining < 99.5 && !row.contains { $0.id == window.id } }
+            .map { QuotaPool(name: $0.name, windows: [$0]) }
     }
     /// The window that holds the source back: the lowest one in use.
     public var tightestWindow: QuotaWindowPresentation? {
@@ -140,6 +148,22 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         if provider.baseProviderID == "claude-code" { return "Session Remaining" }
         guard let meter = provider.primaryMeter else { return provider.primaryBalance == nil ? "Remaining" : "Balance" }
         return meter.kind == .usage || meter.kind == .spend ? meter.displayName : meter.label
+    }
+}
+
+/// Windows that belong together, under fixed "5-hour" and "weekly" headings. Other periods keep their own names.
+public struct QuotaPool: Identifiable, Equatable, Sendable {
+    /// Model family or window name, a localization key. Nil for a source's only pool.
+    public let name: String?
+    public let fiveHour: QuotaWindowPresentation?
+    public let weekly: QuotaWindowPresentation?
+    public let others: [QuotaWindowPresentation]
+    public var id: String { name ?? "" }
+    init(name: String?, windows: [QuotaWindowPresentation]) {
+        self.name = name
+        fiveHour = windows.first { $0.span == .fiveHour }; weekly = windows.first { $0.span == .weekly }
+        let placed = [fiveHour?.id, weekly?.id]
+        others = windows.filter { !placed.contains($0.id) }
     }
 }
 

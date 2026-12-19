@@ -35,8 +35,13 @@ public struct UsageStatistics: Codable, Equatable, Sendable {
     public var peakDailyTokens: Int64?
     public var lastDailyTokens: Int64?
     public var dailyHistory: [UsageDay]?
+    /// Every day the service told, for the record of tokens. Never written with a snapshot.
+    public var reportedDays: [UsageDay]?
     public var localScope: LocalTokenScope?
     public var localStatus: LocalTokenStatus?
+    private enum CodingKeys: String, CodingKey {
+        case totalTokens, totalDays, peakDailyTokens, lastDailyTokens, dailyHistory, localScope, localStatus
+    }
     public init(totalTokens: Int64? = nil, totalDays: Int? = nil, peakDailyTokens: Int64? = nil,
                 lastDailyTokens: Int64? = nil, dailyHistory: [UsageDay]? = nil,
                 localScope: LocalTokenScope? = nil, localStatus: LocalTokenStatus? = nil) {

@@ -67,15 +67,25 @@ final class SourcePresentationTests: XCTestCase {
         XCTAssertNil(columns([month]))
         XCTAssertNil(columns([]))
     }
-    func testCardShowsLowWindowsOfOtherPools() {
-        func pools(_ other: Double) -> SourcePresentation {
+    func testOtherPoolsAppearOnceTheyAreUsed() {
+        func source(_ other: Double) -> SourcePresentation {
             SourcePresentation(provider("antigravity", [limit("a", "Gemini 5h", 65, left: 9_000, window: 18_000, primary: true), limit("b", "Gemini Weekly", 71, left: 60_000, window: 604_800),
-                limit("c", "Claude/GPT 5h", other, left: 9_000, window: 18_000), limit("d", "Claude/GPT Weekly", 90, left: 60_000, window: 604_800)]), now: now)
+                limit("c", "Claude/GPT 5h", other, left: 9_000, window: 18_000), limit("d", "Claude/GPT Weekly", 100, left: 60_000, window: 604_800)]), now: now)
         }
-        XCTAssertEqual(pools(100).cardWindows.map(\.id), ["a", "b"])
-        XCTAssertEqual(pools(12).cardWindows.map(\.id), ["a", "b", "c"])
-        XCTAssertEqual(pools(100).tightestWindow?.id, "a")
-        XCTAssertEqual(pools(12).tightestWindow?.id, "c")
+        XCTAssertEqual(source(100).pools.map(\.name), ["Gemini"])
+        XCTAssertEqual(source(80).pools.map(\.name), ["Gemini", "Claude/GPT"])
+        XCTAssertEqual(source(80).pools[1].fiveHour?.id, "c"); XCTAssertEqual(source(80).pools[1].weekly?.id, "d")
+        XCTAssertEqual(source(80).tightestWindow?.id, "a"); XCTAssertEqual(source(12).tightestWindow?.id, "c")
+    }
+    func testPoolsKeepOtherPeriodsAndExtraWindowsApart() {
+        func pools(_ limits: [LimitWindow]) -> [QuotaPool] { SourcePresentation(provider("x", limits), now: now).pools }
+        let session = limit("s", "Session", 40, left: 9_000, window: 18_000, primary: true), week = limit("w", "Weekly", 60, left: 60_000, window: 604_800)
+        XCTAssertEqual(pools([session, week]).map { [$0.fiveHour?.id, $0.weekly?.id] }, [["s", "w"]])
+        XCTAssertEqual(pools([session, week, limit("f", "Fable Weekly", 30, left: 60_000, window: 604_800)]).last?.weekly?.id, "f")
+        XCTAssertEqual(pools([session, week, limit("f", "Fable Weekly", 100, left: 60_000, window: 604_800)]).count, 1)
+        let month = pools([limit("m", "Monthly", 70, left: 900_000, window: 2_592_000, primary: true)])
+        XCTAssertEqual(month.map { $0.others.map(\.id) }, [["m"]])
+        XCTAssertEqual(pools([]), [])
     }
     func testTightestWindowPrefersOneInUse() {
         func tightest(_ limits: [LimitWindow]) -> String? { SourcePresentation(provider("codex", limits), now: now).tightestWindow?.id }

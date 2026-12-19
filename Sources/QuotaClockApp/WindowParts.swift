@@ -102,9 +102,10 @@ struct QuotaBar: View {
     let remaining: Double
     var tint: Color?
     var height: CGFloat = 3
+    var track = Color.primary.opacity(0.12)
     var body: some View {
         GeometryReader { bounds in
-            Capsule().fill(Color.primary.opacity(0.12)).overlay(alignment: .leading) {
+            Capsule().fill(track).overlay(alignment: .leading) {
                 Capsule().fill(tint ?? Color.primary.opacity(0.85)).frame(width: bounds.size.width * remaining / 100)
             }
         }.frame(height: height).accessibilityHidden(true)

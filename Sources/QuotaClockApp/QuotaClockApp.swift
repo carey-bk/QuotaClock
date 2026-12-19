@@ -73,6 +73,10 @@ import Network
     let onboardingPreview: Bool
     var previewReduceMotion = false
     var coordinator: ProviderRefreshCoordinator?
+    /// Tokens by day, service and model, for the overview.
+    @Published var activity = TokenActivity()
+    private let activityStore = TokenActivityStore()
+    private var readingTokenLogs = false
     private var statusPanel: StatusPanelController?
     private let pathMonitor = NWPathMonitor()
     private var wasNetworkAvailable: Bool?
@@ -245,6 +249,7 @@ import Network
             Task {
                 if let next = await coordinator?.invalidate(product.id) { show(next) }
                 await coordinator?.removeHistory(product.id)
+                forgetActivity(source: product.providerID, service: product.providerID, isLast: true)
                 refreshProduct(product.id)
             }
         } catch { self.error = "Could not remove API key" }
@@ -284,8 +289,30 @@ import Network
         if let current = snapshot, next.generatedAt < current.generatedAt { return }
         if !onboardingPreview { QuotaNotifications.shared.consume(next, language: preferences.language) }
         snapshot = next
+        if !onboardingPreview { updateActivity { await $0.record(next.providers) } }
         scheduleWidgetReload(for: next)
         logger.notice("Published revision=\(next.revision.uuidString, privacy: .public) providers=\(next.providers.count)")
+    }
+    private func updateActivity(_ change: @escaping @Sendable (TokenActivityStore) async -> TokenActivity) {
+        let store = activityStore
+        Task {
+            let next = await change(store)
+            if next != activity { activity = next }
+        }
+    }
+    /// Counts the local logs again, unless that happened within `age`.
+    func readTokenLogs(olderThan age: TimeInterval) {
+        guard !onboardingPreview, !readingTokenLogs else { return }
+        readingTokenLogs = true
+        let services = Set(connectedSources.map { quota($0).baseProviderID }), store = activityStore
+        Task {
+            let next = await store.readLogs(of: services, olderThan: age)
+            if next != activity { activity = next }
+            readingTokenLogs = false
+        }
+    }
+    func forgetActivity(source: String, service: String, isLast: Bool) {
+        updateActivity { await $0.remove(source: source, service: service, isLast: isLast) }
     }
     private func scheduleWidgetReload(for next: QuotaSnapshot) {
         guard !onboardingPreview else { return }
@@ -310,6 +337,8 @@ import Network
         if let stale = try? await coordinator.markStale() { show(stale) }
         await updateRetryStatus()
         refreshing = false
+        // Often enough to keep a record of every day. The overview asks more often while it is open.
+        readTokenLogs(olderThan: manual ? 30 : 3_600)
         status = await coordinator.lastPublicationFailed() ? "Refresh finished; display export needs repair." : "Refresh finished."
     }
     func refresh(_ id: String) {

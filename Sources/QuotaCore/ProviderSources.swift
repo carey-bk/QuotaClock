@@ -127,10 +127,12 @@ public enum CodexUsageParser {
                   let tokens = count(bucket["tokens"]) else { return nil }
             return UsageDay(date: date, tokens: tokens)
         }.sorted { $0.date < $1.date }
-        return UsageStatistics(totalTokens: count(summary["lifetimeTokens"]),
-                               peakDailyTokens: count(summary["peakDailyTokens"]),
-                               lastDailyTokens: days.last?.tokens,
-                               dailyHistory: Array(days.suffix(7)))
+        var usage = UsageStatistics(totalTokens: count(summary["lifetimeTokens"]),
+                                    peakDailyTokens: count(summary["peakDailyTokens"]),
+                                    lastDailyTokens: days.last?.tokens,
+                                    dailyHistory: Array(days.suffix(7)))
+        usage.reportedDays = days
+        return usage
     }
 }
 

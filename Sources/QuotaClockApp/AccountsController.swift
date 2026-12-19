@@ -200,6 +200,7 @@ extension SnapshotController {
                 try await codexAccounts.remove(account.id)
                 await coordinator?.unregister(account.productID)
                 await coordinator?.removeHistory(account.productID)
+                forgetActivity(source: account.sourceID, service: account.providerID, isLast: !accounts.contains { $0.id != account.id && $0.providerID == account.providerID })
                 var next = platform; next.enabledProducts.remove(account.productID); next.display[account.sourceID] = nil
                 next.menuOrder.removeAll { $0 == account.sourceID }; next.saverOrder.removeAll { $0 == account.sourceID }
                 try next.save(); platform = next

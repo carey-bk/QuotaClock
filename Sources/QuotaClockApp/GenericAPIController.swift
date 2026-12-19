@@ -71,6 +71,7 @@ extension SnapshotController {
             try next.save(); platform = next
             await coordinator?.unregister(config.productID)
             await coordinator?.removeHistory(config.productID)
+            forgetActivity(source: config.providerID, service: config.providerID, isLast: true)
             if let coordinator { show(try await coordinator.configure(next)) }
             try ProductKeychain(config.credentialIdentity).delete()
             try await usageStore.remove(productID: config.productID)

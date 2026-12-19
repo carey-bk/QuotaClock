@@ -126,7 +126,8 @@ struct MenuSourceRow: View {
                 Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 16, design: .serif)).monospacedDigit()
                     .foregroundStyle(tint ?? .primary).lineLimit(1).fixedSize().contentTransition(.numericText())
                 Spacer(minLength: 3)
-                if let reset = window.resetAt {
+                // An untouched window would count down from its full length forever.
+                if let reset = window.resetAt, !window.notStarted {
                     // Ticks in step with the reset. Pointing at the row shows the exact time.
                     TimelineView(.periodic(from: reset.addingTimeInterval(-2_592_000), by: 60)) { _ in
                         Text(QuotaFormat.countdown(to: reset))

@@ -172,7 +172,7 @@ private struct SidebarView: View {
 
 /// What is left of the 5-hour and the weekly window, or the balance; a symbol while there is nothing to read.
 private struct SidebarFigures: View {
-    static let width: CGFloat = 36, spacing: CGFloat = 4
+    static let width: CGFloat = 34, spacing: CGFloat = 8
     let source: SourcePresentation
     let paused: Bool
     let text: WindowText
@@ -196,8 +196,10 @@ private struct SidebarFigures: View {
     }
     @ViewBuilder private func figure(_ window: QuotaWindowPresentation?) -> some View {
         if let window {
-            Text(QuotaFormat.percentage(window.remaining)).foregroundStyle(ink(window.tone.color(scheme)))
-                .frame(width: Self.width, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(QuotaFormat.percentage(window.remaining)).foregroundStyle(ink(window.tone.color(scheme)))
+                QuotaBar(remaining: window.remaining, tint: ink(window.tone.color(scheme)), height: 2.5, track: ink(.primary).opacity(prominence == .increased ? 0.3 : 0.12))
+            }.frame(width: Self.width)
                 .help(text.window(window, of: source)).accessibilityLabel(text.window(window, of: source) + " " + QuotaFormat.percentage(window.remaining))
         } else { Color.clear.frame(width: Self.width, height: 1) }
     }

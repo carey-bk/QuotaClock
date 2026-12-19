@@ -569,7 +569,6 @@ All time|累計|누적|Total cumulé
 Antigravity on this Mac|この Mac の Antigravity|이 Mac의 Antigravity|Antigravity sur ce Mac
 App on this Mac|この Mac のアプリ|이 Mac의 앱|App sur ce Mac
 At the current pace|現在のペースでの見込み|현재 속도 기준|Au rythme actuel
-%1$@ · at this pace runs out around %2$@, %3$@ before it resets|%1$@ · このペースだと %2$@ 頃に尽きます（リセットの %3$@ 前）|%1$@ · 이 속도라면 %2$@쯤 소진됩니다(초기화 %3$@ 전)|%1$@ · à ce rythme, épuisé vers %2$@, %3$@ avant la réinitialisation
 Balance is low|残高が少ない|잔액 부족|Solde bas
 Based on the average pace since the last reset. You are told once, with the time it would run out.|前回のリセット以降の平均ペースから計算します。尽きる時刻の目安とともに 1 回だけ通知します。|마지막 초기화 이후의 평균 속도로 계산합니다. 소진 예상 시각과 함께 한 번만 알립니다.|Calculé d’après le rythme moyen depuis la dernière réinitialisation. Une seule alerte, avec l’heure d’épuisement prévue.
 Below|しきい値|기준값 미만|En dessous de
@@ -610,7 +609,6 @@ Menu bar, widgets and screen saver|メニューバー、ウィジェット、ス
 More services|その他のサービス|더 많은 서비스|Autres services
 Moves everything by a few points every few minutes, so nothing stays on the same pixels.|数分ごとに表示全体を少しずらし、同じ画素に表示し続けないようにします。|몇 분마다 화면을 조금씩 옮겨 같은 픽셀에 계속 표시되지 않게 합니다.|Décale l’affichage de quelques points toutes les quelques minutes, pour ne jamais rester sur les mêmes pixels.
 Name and connection|名前と接続|이름 및 연결|Nom et connexion
-Needs attention|要確認|확인 필요|À surveiller
 No services yet|サービスがまだありません|아직 서비스가 없음|Aucun service
 Not checked yet|未確認|아직 확인하지 않음|Pas encore vérifié
 Not installed|未インストール|설치되지 않음|Non installé
@@ -655,7 +653,6 @@ Remove Service…|サービスを削除…|서비스 제거…|Retirer le servic
 Request failed|リクエストに失敗しました|요청 실패|Échec de la requête
 Request timed out|リクエストがタイムアウトしました|요청 시간 초과|Délai de la requête dépassé
 Required|必須|필수|Obligatoire
-Reset credit expires|リセットクレジットの期限|초기화 이용권 만료|Expiration d’un crédit de réinit.
 Reset credits|リセットクレジット|초기화 이용권|Crédits de réinit.
 Resets in %@|%@後にリセット|%@ 후 초기화|Réinit. dans %@
 Results for “%@”|「%@」の検索結果|‘%@’ 검색 결과|Résultats pour « %@ »
@@ -673,7 +670,6 @@ Setup guide|設定ガイド|설정 안내|Guide d’installation
 Show|表示|보기|Afficher
 Show How|方法を見る|방법 보기|Voir comment
 Show in|表示先|표시 위치|Afficher dans
-Sign in again to keep reading this quota.|利用枠を読み取るには、もう一度ログインしてください。|한도를 계속 읽으려면 다시 로그인하세요.|Reconnectez-vous pour continuer à lire ce quota.
 Signed in|ログイン中|로그인됨|Connecté
 Signed in on this Mac|この Mac でログイン済み|이 Mac에서 로그인됨|Connectés sur ce Mac
 Soonest expires %@|最短の期限 %@|가장 빠른 만료 %@|Premier expire le %@
@@ -693,7 +689,6 @@ This removes its saved login and its quota history. Codex remains signed in.|保
 This window|今回|이번 주기|Période en cours
 Tokens, last 7 days|直近 7 日のトークン|최근 7일 토큰|Tokens, 7 derniers jours
 Topped up|チャージ|충전|Rechargé
-Total|合計|합계|Total
 Trend|推移|추이|Évolution
 Version %@ is available|バージョン %@ が利用できます|버전 %@ 사용 가능|La version %@ est disponible
 View Update…|アップデートを表示…|업데이트 보기…|Voir la mise à jour…
@@ -705,34 +700,22 @@ Will run out before it resets|リセット前に尽きる見込み|초기화 전
 Workspace, project or deployment ID|ワークスペース、プロジェクト、またはデプロイメント ID|작업공간, 프로젝트 또는 배포 ID|ID d’espace de travail, de projet ou de déploiement
 You have the latest version.|最新バージョンです。|최신 버전입니다.|Vous avez la dernière version.
 macOS is waiting for your approval.|macOS で許可が必要です。|macOS에서 승인이 필요합니다.|macOS attend votre accord.
-used up|使い切り|소진됨|épuisé
-Quota health|クォータ状況|할당량 상태|État des quotas
-Next reset|次のリセット|다음 초기화|Prochain reset
-Active Codex|使用中の Codex|현재 Codex|Codex actif
-7-day tokens|直近7日のトークン|최근 7일 토큰|Jetons (7 j)
-Balances|残高|잔액|Soldes
-All|すべて|전체|Tout
-Attention|要注意|주의 필요|À surveiller
-Subscriptions & quotas|サブスクリプションとクォータ|구독 및 할당량|Abonnements et quotas
-Codex accounts|Codex アカウント|Codex 계정|Comptes Codex
-Usage & balances|残高と従量課金|잔액 및 종량제|Soldes et facturation
 Upcoming resets|今後のリセット予定|초기화 예정|Prochains resets
-%d more alerts|他 %d 件の通知|알림 %d개 더보기|%d autres alertes
-Show less|折りたたむ|접기|Réduire
 Current|現在|현재|Actuel
 Confirm|確認|확인|Confirmer
-Best available: %@|おすすめの予備: %@|추천 계정: %@|Meilleur disponible : %@
 Updated %@|更新: %@|업데이트 %@|Mis à jour %@
-No upcoming resets in 7 days.|今後7日間のリセット予定はありません。|향후 7일간 초기화 예정이 없습니다.|Aucun reset prévu sous 7 jours.
-%d healthy|%d 件正常|%d개 정상|%d sains
-%d critical|%d 件緊急|%d개 긴급|%d critiques
-%d low|%d 件低下|%d개 부족|%d bas
-All clear|すべて正常|모두 정상|Tout va bien
-No reset scheduled|リセット予定なし|초기화 예정 없음|Aucun reset prévu
-No matching sources.|条件に一致するソースはありません。|일치하는 소스가 없습니다.|Aucune source correspondante.
-Show All|すべて表示|전체 보기|Tout afficher
-Best: %@|推奨 %@|추천 %@|Idéal : %@
-%d may run out early|%d 件は早めに切れそう|%d개 조기 소진 예상|%d bientôt à court
 Starts with the first use|初回使用時に開始|첫 사용 시 시작|Débute à la première utilisation
 Last %d days|過去 %d 日間|최근 %d일|%d derniers jours
 Total, last %d days|過去 %d 日間の合計|최근 %d일 합계|Total sur %d jours
+Today's tokens|今日のトークン|오늘 토큰|Jetons du jour
+Yesterday %@|昨日 %@|어제 %@|Hier %@
+Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.|今日の分も含みます。Codex はアカウント単位で、ほかのデバイスの分も数えます。Claude と Antigravity はこの Mac で使った分だけです。|오늘 사용량도 포함됩니다. Codex는 다른 기기를 포함한 계정 전체 기준이며, Claude와 Antigravity는 이 Mac에서 사용한 양만 셉니다.|Aujourd’hui est inclus. Codex compte chaque compte avec tous ses appareils. Claude et Antigravity comptent l’usage sur ce Mac.
+Daily activity|日ごとの使用|일별 활동|Activité quotidienne
+%d active days in the past year|過去 1 年で %d 日使用|지난 1년간 %d일 사용|%d jours actifs sur un an
+Less|少|적음|Moins
+More|多|많음|Plus
+Top models|モデル|주요 모델|Modèles
+Today|今日|오늘|Auj.
+%d days|%d 日|%d일|%d j
+No records yet|記録はまだありません|아직 기록이 없습니다|Aucune donnée
+Counted from the logs on this Mac. Use on other devices does not name its models.|この Mac のログから集計しています。ほかのデバイスでの使用にはモデル名が含まれません。|이 Mac의 로그에서 집계합니다. 다른 기기의 사용량에는 모델 이름이 없습니다.|Compté d’après les journaux de ce Mac. L’usage sur d’autres appareils n’indique pas les modèles.

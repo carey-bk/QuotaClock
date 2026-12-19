@@ -59,6 +59,22 @@ import SwiftUI
         } catch { print("No figures: \(error.localizedDescription)") }
         return model
     }()
+    /// Token counts saved as "claude.json" and so on stand in for the engine, which this check does not bundle.
+    private struct SavedLogs: ProviderEngineTransport {
+        let folder: URL
+        func usage(provider: String) async throws -> Data { throw CocoaError(.featureUnsupported) }
+        func cost(provider: String, days: Int) async throws -> Data? { try Data(contentsOf: folder.appendingPathComponent(provider + ".json")) }
+    }
+    static func loadActivity() async {
+        guard let snapshot = model.snapshot else { return }
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-activity-\(ProcessInfo.processInfo.processIdentifier).json")
+        let folder = option("--logs").map { URL(fileURLWithPath: $0) }
+        if folder == nil { try? FileManager.default.copyItem(at: TokenActivityStore.defaultURL, to: copy) }
+        let store = TokenActivityStore(url: copy, transport: SavedLogs(folder: folder ?? copy))
+        _ = await store.record(snapshot.providers)
+        model.activity = folder == nil ? await store.current() : await store.readLogs(of: Set(snapshot.providers.map(\.baseProviderID)), olderThan: 0)
+        try? FileManager.default.removeItem(at: copy)
+    }
     /// A login that ended, figures that went stale and quotas that are nearly gone.
     private static func trouble(_ snapshot: inout QuotaSnapshot) {
         for (index, state) in [ProviderHealthState.authenticationRequired, .stale, .rateLimited].enumerated() where snapshot.providers.indices.contains(index) {
@@ -144,6 +160,7 @@ import SwiftUI
     private static var failures = 0
 
     static func run() async {
+        await loadActivity()
         let navigator = AppNavigator.shared, tall = option("--height").flatMap(Double.init)
         drawAsActive(); navigator.comesForward = args.contains("--activate")
         _ = await until { front != nil }
@@ -159,7 +176,8 @@ import SwiftUI
             }
             flow.finish(); await settle(900)
         }
-        if let tall, let front { front.setContentSize(NSSize(width: 1020, height: tall)) }
+        let wide = option("--width").flatMap(Double.init)
+        if let front, tall != nil || wide != nil { front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720)) }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
             navigator.destination = .source(id); await capture("2-source-\(index)")

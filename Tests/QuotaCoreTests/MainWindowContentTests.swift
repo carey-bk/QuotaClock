@@ -17,64 +17,10 @@ final class MainWindowContentTests: XCTestCase {
         LimitWindow(id: id, displayName: id, remainingPercentage: remaining, resetAt: now.addingTimeInterval(left), windowDuration: length)
     }
 
-    // MARK: Needs attention
-
-    func testNoticesKeepOneLinePerSourceInOrderOfUrgency() {
-        let notices = SourceNotice.all([
-            source("calm", [window("s", 80, left: 9_000, length: 18_000)]),
-            // 60% used in the first half: gone after 2.5 h × 40/60, 50 minutes before the reset.
-            source("early", [window("s", 40, left: 9_000, length: 18_000)]),
-            source("low", [window("s", 25, left: 600, length: 18_000), window("w", 12, left: 300_000, length: 604_800)]),
-            source("empty", [window("s", 3, left: 600, length: 18_000)]),
-            source("out", [window("s", 50, left: 600, length: 18_000)], state: .authenticationRequired)
-        ])
-        XCTAssertEqual(notices.map(\.id), ["out", "empty", "low", "early"])
-        XCTAssertEqual(notices[0].kind, .signIn)
-        guard case .low(let windows) = notices[2].kind else { return XCTFail("expected low windows") }
-        XCTAssertEqual(windows.map(\.id), ["w", "s"])
-        guard case .runsOutEarly(let early, let date) = notices[3].kind else { return XCTFail("expected an early run-out") }
-        XCTAssertEqual(early.id, "s")
-        XCTAssertEqual(date.timeIntervalSince(now), 6_000, accuracy: 1)
-    }
-    func testBarelyEarlyRunOutIsNotWorthALine() {
-        // Gone 18 minutes before the reset of a 5-hour window, below the 30-minute share.
-        XCTAssertEqual(SourceNotice.all([source("a", [window("s", 47, left: 9_000, length: 18_000)])]), [])
-    }
-
-    // MARK: Resets
-
-    func testMarkersMergeWindowsThatResetTogether() {
-        var value = provider("codex", [window("s", 50, left: 7_200, length: 18_000), window("w", 50, left: 7_300, length: 604_800), window("m", 50, left: 900_000, length: 2_592_000)])
-        value.bankResetCount = 1; value.bankResetExpiresAt = now.addingTimeInterval(200_000)
-        func markers() -> [ResetMarker] { ResetMarker.all(value, source: SourcePresentation(value, now: now), from: now, to: now.addingTimeInterval(604_800)) }
-        XCTAssertEqual(markers().map(\.kind), [.long, .credit])
-        XCTAssertEqual(markers()[0].date, now.addingTimeInterval(7_300))
-        value.bankResetCount = 0
-        XCTAssertEqual(markers().map(\.kind), [.long])
-    }
-
     // MARK: Tokens
 
-    func testTokenDaysAddAccountsAndFillGaps() {
-        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
-        var utc = calendar; utc.timeZone = TimeZone(secondsFromGMT: 0)!
-        let noon = calendar.date(from: DateComponents(year: 2026, month: 10, day: 6, hour: 12))! // The week clocks change.
-        func day(_ number: Int) -> Date { utc.date(from: DateComponents(year: 2026, month: 10, day: number))! }
-        let services = ServiceTokens.lastDays(7, [
-            provider("a", family: "codex", days: [(day(5), 10), (day(6), 999)]), provider("b", family: "codex", days: [(day(5), 5), (day(1), 7), (day(1).addingTimeInterval(-86_400 * 9), 999)]),
-            provider("claude-code", days: [(day(3), 100)]), provider("idle", days: [(day(3), 0)])
-        ], now: noon, calendar: calendar)
-        XCTAssertEqual(services.map(\.id), ["claude-code", "codex"])
-        XCTAssertEqual(services[1].days.map(\.tokens), [0, 0, 7, 0, 0, 0, 15])
-        XCTAssertEqual(services[1].total, 22)
-        XCTAssertEqual(services[0].days.map(\.date), services[1].days.map(\.date))
-        XCTAssertEqual(services[0].days.map { calendar.component(.day, from: $0.date) }, [29, 30, 1, 2, 3, 4, 5])
-        XCTAssertEqual(services[0].title, "Claude")
-    }
-
     func testSmallServicesFoldIntoOne() {
-        let day = now.addingTimeInterval(-86_400)
-        let services = ServiceTokens.lastDays(7, (1...5).map { provider("s\($0)", days: [(day, Int64($0 * 10))]) }, now: now)
+        let services = (1...5).reversed().map { ServiceTokens(id: "s\($0)", title: "s\($0)", days: [.init(date: now, tokens: Int64($0 * 10))]) }
         let folded = ServiceTokens.folded(services, limit: 3, title: "Other")
         XCTAssertEqual(folded.map(\.title), ["s5", "s4", "Other"])
         XCTAssertEqual(folded.map(\.total), [50, 40, 60])
@@ -159,80 +105,19 @@ final class MainWindowContentTests: XCTestCase {
         XCTAssertNil(unknown)
     }
 
-    // MARK: OverviewDashboard
+    // MARK: Resets
 
-    func testDashboardAggregatesKPIsSectionsCodexRecommendationAndUpcomingResets() {
-        var claude = provider("claude-code", family: "claude-code", [
-            window("5h", 0, left: 3_600, length: 18_000),
-            window("w", 57, left: 100_000, length: 604_800)
-        ])
-        claude.displayName = "Claude"
-
-        var codexCurrent = provider("codex.account.1", family: "codex", [
-            window("5h", 77, left: 10_800, length: 18_000),
-            window("w", 43, left: 380_000, length: 604_800)
-        ])
-        codexCurrent.account = AccountPresentation(id: UUID(), signature: "Alpha", isCurrent: true)
-
-        var codexBest = provider("codex.account.2", family: "codex", [
-            window("5h", 22, left: 6_300, length: 18_000),
-            window("w", 88, left: 550_000, length: 604_800)
-        ])
-        codexBest.account = AccountPresentation(id: UUID(), signature: "Beta", isCurrent: false)
-
-        var codexExhausted = provider("codex.account.3", family: "codex", [
-            window("5h", 100, left: 18_000, length: 18_000),
-            window("w", 0, left: 300_000, length: 604_800)
-        ])
-        codexExhausted.account = AccountPresentation(id: UUID(), signature: "Gamma", isCurrent: false)
-        codexExhausted.bankResetCount = 2
-        codexExhausted.bankResetExpiresAt = now.addingTimeInterval(200_000)
-
-        var deepseek = ProviderQuota(
-            id: "deepseek", displayName: "DeepSeek", planName: nil, limits: [], lastUpdated: now,
-            balances: [BalanceAmount(currency: "CNY", total: Decimal(string: "8.80")!)], balanceAvailable: true
-        )
-        deepseek.health = ProviderHealth(state: .healthy, lastSuccess: now)
-
-        let allProviders = [claude, codexCurrent, codexBest, codexExhausted, deepseek]
-        let presentations = allProviders.map { SourcePresentation($0, now: now) }
-        let quotaMap = Dictionary(uniqueKeysWithValues: allProviders.map { ($0.id, $0) })
-        let enabled = Set(allProviders.map(\.id))
-
-        let dashboard = OverviewDashboard(
-            sources: presentations,
-            quotas: quotaMap,
-            enabled: enabled,
-            switchableCodexIDs: ["codex.account.2", "codex.account.3"],
-            now: now
-        )
-
-        XCTAssertTrue(dashboard.hasCodexPool)
-        XCTAssertEqual(dashboard.urgentNotices.map(\.id), ["claude-code", "codex.account.3"])
-        XCTAssertEqual(dashboard.summary.totalActive, 5)
-        XCTAssertEqual(dashboard.summary.criticalCount, 2)
-        XCTAssertEqual(dashboard.summary.nextReset?.source.id, "claude-code")
-        XCTAssertEqual(dashboard.summary.activeCodex?.id, "codex.account.1")
-        XCTAssertEqual(dashboard.summary.recommendedCodex?.id, "codex.account.2")
-        XCTAssertEqual(dashboard.summary.balances.map(\.id), ["deepseek"])
-
-        let allSections = dashboard.sections(for: .all)
-        XCTAssertEqual(allSections.subscriptionSources.map(\.id), ["claude-code"])
-        XCTAssertEqual(allSections.codexPool.map(\.id), ["codex.account.1", "codex.account.2", "codex.account.3"])
-        XCTAssertEqual(allSections.balanceSources.map(\.id), ["deepseek"])
-
-        let codexOnly = dashboard.sections(for: .codex)
-        XCTAssertTrue(codexOnly.subscriptionSources.isEmpty)
-        XCTAssertTrue(codexOnly.balanceSources.isEmpty)
-        XCTAssertEqual(codexOnly.codexPool.count, 3)
-
-        XCTAssertEqual(dashboard.upcomingResets, dashboard.upcomingResets.sorted { $0.date <= $1.date })
-        XCTAssertTrue(dashboard.upcomingResets.contains { $0.kind == .credit && $0.creditCount == 2 })
+    private func resets(_ providers: [ProviderQuota], at date: Date? = nil) -> [UpcomingReset] {
+        UpcomingReset.all(providers.map { SourcePresentation($0, now: date ?? now) }, quotas: Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0) }), now: date ?? now)
     }
-    private func dashboard(_ providers: [ProviderQuota], at date: Date? = nil) -> OverviewDashboard {
-        let date = date ?? now
-        return OverviewDashboard(sources: providers.map { SourcePresentation($0, now: date) }, quotas: Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0) }),
-                                 enabled: Set(providers.map(\.id)), now: date)
+    func testResetsMergeWindowsThatEndTogetherAndNameCredits() {
+        var value = provider("codex", [window("5-hour", 50, left: 7_200, length: 18_000), window("w", 50, left: 7_300, length: 604_800), window("m", 50, left: 900_000, length: 2_592_000)])
+        value.bankResetCount = 2; value.bankResetExpiresAt = now.addingTimeInterval(200_000)
+        XCTAssertEqual(resets([value]).map(\.id), ["codex|w", "codex|credit"])
+        XCTAssertEqual(resets([value]).map(\.kind), [.longer, .credit])
+        XCTAssertEqual(resets([value]).last?.creditCount, 2)
+        value.bankResetCount = 0
+        XCTAssertEqual(resets([value]).map(\.id), ["codex|w"])
     }
     func testUntouchedWindowsHaveNoResetToWaitFor() {
         let idle = provider("idle", [window("5-hour", 100, left: 17_990, length: 18_000), window("w", 18, left: 300_000, length: 604_800)])
@@ -242,28 +127,18 @@ final class MainWindowContentTests: XCTestCase {
         // Judged when it was read: a minute-old or an hour-old reading tells the same.
         XCTAssertEqual(SourcePresentation(idle, now: now.addingTimeInterval(3_600)).windows.map(\.notStarted), [true, false])
         for later in [0, 600.0] {
-            let shown = dashboard([idle, begun], at: now.addingTimeInterval(later))
-            XCTAssertEqual(shown.upcomingResets.map(\.id), ["begun|5-hour", "idle|w"])
-            XCTAssertEqual(shown.summary.nextReset?.source.id, "begun")
+            XCTAssertEqual(resets([idle, begun], at: now.addingTimeInterval(later)).map(\.id), ["begun|5-hour", "idle|w"])
         }
     }
     func testShortResetsLeaveRoomForWeeklyOnes() {
         func source(_ id: Int, week: TimeInterval?) -> ProviderQuota {
             provider("s\(id)", [window("5-hour", 50, left: Double(id) * 1_000, length: 18_000)] + (week.map { [window("w", 50, left: $0, length: 604_800)] } ?? []))
         }
-        func ids(_ providers: [ProviderQuota], limit: Int = 6) -> [String] { OverviewDashboard.listed(dashboard(providers).upcomingResets, limit: limit).map(\.id) }
+        func ids(_ providers: [ProviderQuota], limit: Int = 6) -> [String] { UpcomingReset.listed(resets(providers), limit: limit).map(\.id) }
         let many = (1...8).map { source($0, week: $0 <= 4 ? Double($0) * 100_000 : nil) }
         XCTAssertEqual(ids(many), ["s1|5-hour", "s2|5-hour", "s3|5-hour", "s1|w", "s2|w", "s3|w"])
         XCTAssertEqual(ids((1...8).map { source($0, week: nil) }).count, 6)
         XCTAssertEqual(ids([source(1, week: 100_000)]), ["s1|5-hour", "s1|w"])
         XCTAssertEqual(ids((1...2).map { source($0, week: Double($0) * 100_000) }, limit: 3), ["s1|5-hour", "s2|5-hour", "s1|w"])
-    }
-    func testEarlyRunOutsAreNotCountedAsLow() {
-        let shown = dashboard([
-            provider("early", [window("w", 41, left: 380_000, length: 604_800)]), provider("low", [window("w", 18, left: 300_000, length: 604_800)]),
-            provider("gone", [window("w", 0, left: 300_000, length: 604_800)]), provider("calm", [window("w", 90, left: 300_000, length: 604_800)])
-        ]).summary
-        XCTAssertEqual([shown.criticalCount, shown.cautionCount, shown.earlyCount, shown.healthyCount], [1, 1, 1, 1])
-        XCTAssertEqual(shown.attentionCount, 3)
     }
 }
