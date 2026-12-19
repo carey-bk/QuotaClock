@@ -74,13 +74,13 @@ import WidgetKit
         }
         var snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
         snapshot.tokens = tokens
-        func overview(_ count: Int, _ family: WidgetFamily, tokens: Bool = true) -> some View {
-            var part = snapshot; part.providers = Array(snapshot.providersInDisplayOrder.prefix(count)); if !tokens { part.tokens = nil }
+        func overview(_ count: Int, _ family: WidgetFamily, tokens: Bool = true, only service: String? = nil) -> some View {
+            var part = snapshot; part.providers = Array(snapshot.providersInDisplayOrder.filter { service == nil || $0.baseProviderID == service }.prefix(count)); if !tokens { part.tokens = nil }
             return frame(OverviewWidgetContent(snapshot: part, family: family, language: language, renderingMode: mode), family)
         }
         try sheet(HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 14) { overview(20, .systemMedium); overview(2, .systemMedium) }
-            overview(20, .systemLarge); overview(3, .systemLarge); overview(20, .systemLarge, tokens: false)
+            overview(20, .systemLarge); overview(3, .systemLarge); overview(20, .systemLarge, tokens: false); overview(20, .systemLarge, only: "codex")
         }, "overview")
     }
     @MainActor static func saver(output: URL, language: AppLanguage) throws {

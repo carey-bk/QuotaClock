@@ -1,18 +1,21 @@
 import SwiftUI
 import QuotaCore
 
-/// Greys of a widget or screen saver card, which stay in view all day: nothing on them has a colour, a low quota included.
-/// Both are dark in either appearance, unless the system colours a widget itself.
+/// Widget and screen saver cards are grey, with two exceptions: a low quota is orange or red, and several services
+/// in one chart have a colour each. They are dark in either appearance, unless the system colours a widget itself.
 struct CardInk: Equatable {
     var tinted = false
     var main: Color { tinted ? .primary : Color(white: 0.95) }
     var muted: Color { tinted ? .primary.opacity(0.72) : Color(white: 0.7) }
     var rule: Color { tinted ? .primary.opacity(0.22) : .white.opacity(0.14) }
     var track: Color { tinted ? .primary.opacity(0.18) : .white.opacity(0.13) }
+    func quota(_ window: QuotaWindowPresentation) -> Color { (tinted ? nil : window.tone.color(.dark)) ?? main }
     /// The tokens of one source step back behind its quota.
     var bars: Color { main.opacity(0.6) }
-    /// Services in one chart differ by how light they are.
-    func service(_ id: String, among services: [String]) -> Color { main.opacity(ServiceInk.strength(id, among: services)) }
+    /// For a chart with several services. Where the system colours the widget, they differ by how light they are.
+    func service(_ id: String, among services: [String]) -> Color {
+        tinted ? main.opacity(ServiceInk.strength(id, among: services)) : ServiceInk.color(id, among: services, .dark)
+    }
 }
 
 /// One source on a widget or the screen saver: how much is left, when it fills up again and what was used.
@@ -102,10 +105,10 @@ struct SourceCard: View {
     }
     private func figure(_ window: QuotaWindowPresentation, family: String? = nil, value: CGFloat, bar: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            number(QuotaFormat.percentage(window.remaining), size: value, color: ink.main)
+            number(QuotaFormat.percentage(window.remaining), size: value, color: ink.quota(window))
             caption([family, name(window)].compactMap { $0 }.joined(separator: " · "), countdown(window))
                 .frame(height: s(pick(13, 13, 17))).padding(.top, s(pick(8, 8, 14))).padding(.bottom, s(pick(4, 4, 7)))
-            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(bar), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(bar), track: ink.track)
         }
     }
     /// Name and time shrink together, and only when both do not fit.
@@ -157,14 +160,14 @@ struct SourceCard: View {
     private func cell(_ window: QuotaWindowPresentation, value: CGFloat, label: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: s(3)) {
             HStack(alignment: .firstTextBaseline, spacing: s(4)) {
-                Text(QuotaFormat.percentage(window.remaining)).font(serif(value)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
+                Text(QuotaFormat.percentage(window.remaining)).font(serif(value)).monospacedDigit().foregroundStyle(ink.quota(window)).fixedSize()
                 if let label {
                     Text(label).font(sans(10)).foregroundStyle(ink.muted)
                     Spacer(minLength: 0)
                     if let left = countdown(window) { Text(left).font(sans(10)).monospacedDigit().foregroundStyle(ink.muted).fixedSize() }
                 }
             }.lineLimit(1).minimumScaleFactor(0.8)
-            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(3), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(3), track: ink.track)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -198,11 +201,11 @@ struct SourceCard: View {
             if let partner = source.rowWindows.first(where: { $0.id != source.primary?.id }) {
                 HStack(alignment: .firstTextBaseline, spacing: s(5)) {
                     Text(name(partner)).foregroundStyle(ink.muted)
-                    Text(QuotaFormat.percentage(partner.remaining)).font(serif(15)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
+                    Text(QuotaFormat.percentage(partner.remaining)).font(serif(15)).monospacedDigit().foregroundStyle(ink.quota(partner)).fixedSize()
                     Spacer(minLength: 0)
                     if let left = countdown(partner) { Text(left).monospacedDigit().foregroundStyle(ink.muted).fixedSize() }
                 }
-                QuotaBar(remaining: partner.remaining, tint: ink.main, height: s(4), track: ink.track)
+                QuotaBar(remaining: partner.remaining, tint: ink.quota(partner), height: s(4), track: ink.track)
             } else {
                 ForEach(stats.prefix(2)) { stat in
                     HStack(alignment: .firstTextBaseline) { Text(stat.title).foregroundStyle(ink.muted); Spacer(minLength: s(4)); Text(stat.value).font(serif(13)).monospacedDigit() }

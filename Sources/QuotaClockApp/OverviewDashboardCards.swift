@@ -120,6 +120,7 @@ struct WeekCard: View {
     @State private var pointed: Int?
     @Environment(\.colorScheme) private var scheme
     private func value(_ service: ServiceTokens) -> Int64 { pointed.map { service.days[$0].tokens } ?? service.total }
+    private func color(_ service: ServiceTokens) -> Color { services.count > 1 ? ServiceInk.color(service.id, among: connected, scheme) : ServiceInk.alone }
     var body: some View {
         OverviewCard {
             VStack(alignment: .leading, spacing: 4) {
@@ -132,7 +133,7 @@ struct WeekCard: View {
                 VStack(spacing: 4) {
                     ForEach(services) { service in
                         HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 2).fill(ServiceInk.color(service.id, among: connected, scheme)).frame(width: 8, height: 8).accessibilityHidden(true)
+                            RoundedRectangle(cornerRadius: 2).fill(color(service)).frame(width: 8, height: 8).accessibilityHidden(true)
                             Text(service.title).font(.system(size: 11.5)).lineLimit(1)
                             Spacer(minLength: 4)
                             Text(text.tokens(value(service))).font(.system(size: 12, design: .serif)).monospacedDigit().fixedSize()
@@ -153,7 +154,7 @@ struct WeekCard: View {
                         // The largest service stands at the bottom, where days compare best.
                         ForEach(services.reversed()) { service in
                             let height = area.size.height * Double(service.days[day].tokens) / top
-                            if height > 0 { RoundedRectangle(cornerRadius: min(2, height / 2)).fill(ServiceInk.color(service.id, among: connected, scheme)).frame(height: max(1, height - 1)) }
+                            if height > 0 { RoundedRectangle(cornerRadius: min(2, height / 2)).fill(color(service)).frame(height: max(1, height - 1)) }
                         }
                         if totals[day] == 0 { Capsule().fill(Color.primary.opacity(0.12)).frame(height: 2) }
                     }
@@ -171,7 +172,6 @@ struct SourceUsageCard: View {
     let days: [ServiceTokens.Day]
     let stats: [Stat]
     let info: String?
-    let ink: Color
     let text: WindowText
     @State private var pointed: Int?
     var body: some View {
@@ -210,7 +210,7 @@ struct SourceUsageCard: View {
                     let height = area.size.height * Double(days[day].tokens) / top
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        if height > 0 { RoundedRectangle(cornerRadius: min(2.5, height / 2)).fill(ink).frame(maxWidth: 22).frame(height: max(2, height)) }
+                        if height > 0 { RoundedRectangle(cornerRadius: min(2.5, height / 2)).fill(ServiceInk.alone).frame(maxWidth: 22).frame(height: max(2, height)) }
                         else { Capsule().fill(Color.primary.opacity(0.12)).frame(maxWidth: 22).frame(height: 2) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity).opacity(pointed == nil || pointed == day ? 1 : 0.4)
@@ -458,7 +458,7 @@ struct ModelsCard: View {
     @AppStorage("overview.modelDays") private var days = 7
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let models = Array(activity.models(last: days, of: services, now: now).prefix(5)), top = Double(models.first?.tokens ?? 1)
+        let models = Array(activity.models(last: days, of: services, now: now).prefix(5)), top = Double(models.first?.tokens ?? 1), mixed = Set(models.map(\.makerID)).count > 1
         OverviewCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
@@ -481,7 +481,7 @@ struct ModelsCard: View {
                                 Spacer(minLength: 4)
                                 Text(text.tokens(model.tokens)).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                             }
-                            QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: ServiceInk.color(model.makerID ?? "", among: connected, scheme), height: 3)
+                            QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: mixed ? ServiceInk.color(model.makerID ?? "", among: connected, scheme) : ServiceInk.alone, height: 3)
                         }.accessibilityElement(children: .combine)
                     }
                 }

@@ -228,7 +228,7 @@ struct SourceDetailView: View {
         if !stats.isEmpty {
             let reported = !(model.activity.reports[source.familyID] ?? [:]).isEmpty && source.familyID == "codex"
             let card = SourceUsageCard(days: Array(year.suffix(30)), stats: stats, info: year.contains { $0.tokens > 0 } ? t(reported ? "Counted for the whole account, other devices included." : "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.") : nil,
-                                       ink: ServiceInk.color(source.familyID, among: services, scheme), text: t)
+                                       text: t)
             // Logs do not tell which account used a model.
             if !shared, !model.activity.models(last: 30, of: [source.familyID], now: now).isEmpty {
                 HStack(alignment: .top, spacing: 12) {

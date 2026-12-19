@@ -60,11 +60,11 @@ struct SourceList: View {
     private func cell(_ window: QuotaWindowPresentation, note: String?) -> some View {
         VStack(alignment: .leading, spacing: s(3)) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(QuotaFormat.percentage(window.remaining)).font(.system(size: s(16), design: .serif)).monospacedDigit().foregroundStyle(ink.main).fixedSize()
+                Text(QuotaFormat.percentage(window.remaining)).font(.system(size: s(16), design: .serif)).monospacedDigit().foregroundStyle(ink.quota(window)).fixedSize()
                 Spacer(minLength: s(3))
                 if let note { Text(note).font(.system(size: s(10))).monospacedDigit().foregroundStyle(ink.muted).minimumScaleFactor(0.75) }
             }.lineLimit(1)
-            QuotaBar(remaining: window.remaining, tint: ink.main, height: s(3), track: ink.track)
+            QuotaBar(remaining: window.remaining, tint: ink.quota(window), height: s(3), track: ink.track)
         }.frame(width: s(Self.cell))
     }
 }
@@ -72,7 +72,7 @@ struct SourceList: View {
 /// Every service's tokens together: today, the week and who used them.
 struct TokenSummary: View {
     let services: [ServiceTokens]
-    /// Every connected service, so that a shade does not depend on who is in the chart.
+    /// Every connected service, so that a colour does not depend on who is in the chart.
     let connected: [String]
     let language: AppLanguage
     var scale: CGFloat = 1
@@ -80,6 +80,7 @@ struct TokenSummary: View {
     private var t: WindowText { WindowText(language: language) }
     private func s(_ value: CGFloat) -> CGFloat { value * scale }
     private func sum(_ values: [Int64]) -> Int64 { values.reduce(0, +) }
+    private func color(_ service: ServiceTokens) -> Color { services.count > 1 ? ink.service(service.id, among: connected) : ink.bars }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: s(16)) {
@@ -92,7 +93,7 @@ struct TokenSummary: View {
                 HStack(spacing: s(9)) {
                     ForEach(services.prefix(4)) { service in
                         HStack(spacing: s(3.5)) {
-                            RoundedRectangle(cornerRadius: s(1.5)).fill(ink.service(service.id, among: connected)).frame(width: s(6), height: s(6))
+                            RoundedRectangle(cornerRadius: s(1.5)).fill(color(service)).frame(width: s(6), height: s(6))
                             Text(service.title)
                         }
                     }
@@ -117,7 +118,7 @@ struct TokenSummary: View {
                         // The largest service stands at the bottom, where days compare best.
                         ForEach(services.reversed()) { service in
                             let height = area.size.height * Double(service.days[day].tokens) / top
-                            if height > 0 { RoundedRectangle(cornerRadius: min(s(1.5), height / 2)).fill(ink.service(service.id, among: connected)).frame(height: max(s(1), height - s(1))) }
+                            if height > 0 { RoundedRectangle(cornerRadius: min(s(1.5), height / 2)).fill(color(service)).frame(height: max(s(1), height - s(1))) }
                         }
                         if totals[day] == 0 { Capsule().fill(ink.track).frame(height: s(2)) }
                     }.frame(maxWidth: .infinity)
