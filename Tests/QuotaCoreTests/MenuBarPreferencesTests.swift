@@ -77,4 +77,28 @@ final class MenuBarPreferencesTests: XCTestCase {
             }
         }
     }
+
+    func testDetailedIconFiguresAndCountdown() {
+        let now = Date(timeIntervalSince1970: 1_797_700_000)
+        func limit(_ id: String, _ remaining: Double, _ reset: TimeInterval?, _ duration: TimeInterval) -> LimitWindow {
+            LimitWindow(id: id, displayName: id, remainingPercentage: remaining, resetAt: reset.map { now.addingTimeInterval($0) }, windowDuration: duration, isPrimary: id == "five_hour")
+        }
+        func details(_ limits: [LimitWindow], balances: [BalanceAmount]? = nil, at date: Date? = nil) -> MenuBarDetails {
+            let provider = ProviderQuota(id: "claude-code", displayName: "Claude", planName: nil, limits: limits, lastUpdated: now, balances: balances)
+            return MenuBarDetails(snapshot: QuotaSnapshot(generatedAt: now, providers: [provider]), now: date ?? now)
+        }
+        let both = [limit("five_hour", 81, 13_250, 18_000), limit("seven_day", 28, 100_000, 604_800)]
+        let live = details(both)
+        XCTAssertEqual(live.value, "81%"); XCTAssertEqual(live.countdown, "3:41"); XCTAssertEqual(live.weekly, 0.28)
+        XCTAssertEqual(live.changesAt, now.addingTimeInterval(50))
+        XCTAssertEqual(details(both, at: now.addingTimeInterval(49)).countdown, "3:41")
+        XCTAssertEqual(details(both, at: now.addingTimeInterval(50)).countdown, "3:40")
+        XCTAssertNil(details(both, at: now.addingTimeInterval(13_251)).countdown, "Nothing counts down once the quota has reset")
+        let idle = details([limit("five_hour", 100, 18_000, 18_000), both[1]])
+        XCTAssertEqual(idle.value, "100%"); XCTAssertNil(idle.countdown); XCTAssertNil(idle.changesAt); XCTAssertEqual(idle.weekly, 0.28)
+        XCTAssertEqual(MenuBarDetails(snapshot: nil, now: now).value, "—")
+        XCTAssertEqual(details([limit("five_hour", 8, 540, 18_000), both[1]]).countdown, "0:09")
+        let weekOnly = details([both[1]])
+        XCTAssertEqual(weekOnly.value, "28%"); XCTAssertEqual(weekOnly.countdown, "1d3h")
+    }
 }

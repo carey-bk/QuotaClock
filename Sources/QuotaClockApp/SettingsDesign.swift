@@ -48,6 +48,32 @@ struct VisualSelectionTile<Content: View>: View {
             .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+/// The real menu bar icon with its present figures, enlarged on a piece of menu bar.
+struct MenuBarIconTile: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    let icon: (NSAppearance?) -> NSImage
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    private static let scale: CGFloat = 1.7
+    var body: some View {
+        let dark = scheme == .dark, image = icon(NSAppearance(named: dark ? .darkAqua : .aqua))
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(nsImage: image).resizable().frame(width: image.size.width * Self.scale, height: image.size.height * Self.scale)
+                    .foregroundStyle(dark ? Color.white : .black)
+                    .frame(width: 138, height: 54)
+                    .background(LinearGradient(colors: dark ? [Color(red: 0.17, green: 0.19, blue: 0.23), Color(red: 0.31, green: 0.27, blue: 0.21)] : [Color(red: 0.87, green: 0.90, blue: 0.94), Color(red: 0.96, green: 0.89, blue: 0.74)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? QuotaClockColors.accent : .clear, lineWidth: 3))
+                Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular)).foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(width: 144)
+            }.opacity(enabled ? 1 : 0.5).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
 /// Vector miniatures stay crisp at every backing scale; Auto shares one scene
 /// split down the middle so its light/dark relationship is immediately visible.
 private struct AppearanceMiniature: View {

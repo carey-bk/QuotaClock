@@ -17,6 +17,7 @@ struct MenuBarStatusLabel: View {
     }
     var statusImage: NSImage {
         let reading = reading
+        if iconStyle == .detailed, reading.providerID != nil { return detailedImage }
         let label = showValue && reading.providerID != nil ? reading.text : ""
         let asset = ProviderCatalog.providers.first { $0.id == reading.providerID }?.asset
         let logo = iconStyle == .provider ? asset.flatMap { NSImage(named: $0) } : nil
@@ -41,6 +42,50 @@ struct MenuBarStatusLabel: View {
             return true
         }
         image.isTemplate = !colored
+        image.cacheMode = .never
+        return image
+    }
+    /// Logo over the weekly bar, 5-hour percentage over its countdown.
+    private var detailedImage: NSImage {
+        let reading = reading, details = MenuBarDetails(snapshot: snapshot)
+        let logo = ProviderCatalog.providers.first { $0.id == reading.providerID }?.asset.flatMap { NSImage(named: $0) }
+        return Self.detailed(logo: logo, reading: reading, value: details.value, countdown: details.countdown, weekly: details.weekly)
+    }
+    static func detailed(logo: NSImage?, reading: MenuBarIndicator, value: String, countdown: String?, weekly: Double?) -> NSImage {
+        // A figure without a countdown stands alone in the middle and may be larger.
+        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: countdown == nil ? 11 : 10, weight: .semibold)
+        let noteFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
+        func width(_ text: String, _ font: NSFont) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
+        let left: CGFloat = 14, gap: CGFloat = 3
+        let text = max(width(value, valueFont), countdown.map { width($0, noteFont) } ?? 0)
+        let image = NSImage(size: NSSize(width: ceil(left + gap + text), height: 18), flipped: false) { _ in
+            let side: CGFloat = weekly == nil ? 14 : 13.5
+            let box = NSRect(x: (left - side) / 2, y: weekly == nil ? 1.5 : 4.5, width: side, height: side)
+            if let logo { logo.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1) }
+            else {
+                NSGraphicsContext.saveGraphicsState()
+                let fit = NSAffineTransform(); fit.translateX(by: box.minX, yBy: box.minY); fit.scale(by: side / 18); fit.concat()
+                Self.drawGauge(fraction: reading.fraction, tone: reading.tone, colored: false, ink: .black)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            if let weekly {
+                let track = NSRect(x: 0, y: 0.5, width: left, height: 2.5)
+                let shape = NSBezierPath(roundedRect: track, xRadius: 1.25, yRadius: 1.25)
+                NSColor.black.withAlphaComponent(0.28).setFill(); shape.fill()
+                // Cut to the track, so that a small rest keeps its round end.
+                NSGraphicsContext.saveGraphicsState(); shape.addClip()
+                NSColor.black.setFill(); NSRect(x: 0, y: track.minY, width: left * weekly, height: track.height).fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            /// Centres the digits, not the line with its room for descenders.
+            func draw(_ text: String, _ font: NSFont, middle: CGFloat) {
+                (text as NSString).draw(at: NSPoint(x: left + gap, y: middle - font.capHeight / 2 + font.descender), withAttributes: [.font: font, .foregroundColor: NSColor.black])
+            }
+            draw(value, valueFont, middle: countdown == nil ? 8.4 : 13)
+            if let countdown { draw(countdown, noteFont, middle: 3.3) }
+            return true
+        }
+        image.isTemplate = true
         image.cacheMode = .never
         return image
     }

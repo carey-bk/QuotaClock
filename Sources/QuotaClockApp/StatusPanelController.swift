@@ -93,9 +93,12 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         let iconStyle: MenuBarIconStyle
         let showValue: Bool
         let gaugeColor: MenuBarGaugeColor
+        let details: MenuBarDetails?
     }
     private var lastStatusKey: StatusLabelKey?
+    private var nextMinute: Task<Void, Never>?
     deinit {
+        nextMinute?.cancel()
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let item { NSStatusBar.system.removeStatusItem(item) }
@@ -107,7 +110,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
             GlobalHotKey.shared.isActive = visibleInMenuBar && !model.onboardingPreview
         }
         if !model.platform.showMenuBar {
-            close()
+            close(); nextMinute?.cancel()
             if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil; lastStatusKey = nil }
             return
         }
@@ -123,19 +126,37 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         let language = model.preferences.effectiveMenuLanguage
         let iconStyle = model.platform.effectiveMenuBarIconStyle(hasConfiguredProviders: !unconfigured)
         let indicator = MenuBarIndicator(snapshot: unconfigured ? nil : model.snapshot)
+        let details = iconStyle == .detailed ? MenuBarDetails(snapshot: model.snapshot) : nil
         let key = StatusLabelKey(unconfigured: unconfigured, indicator: indicator, language: language,
                                  iconStyle: iconStyle, showValue: model.platform.menuBarShowValue,
-                                 gaugeColor: model.platform.menuBarGaugeColor)
+                                 gaugeColor: model.platform.menuBarGaugeColor, details: details)
+        keepCounting(until: details?.changesAt)
         if key != lastStatusKey {
             lastStatusKey = key
             let emptyLabel = AppText.value("No providers configured", language)
-            let liveSummary = unconfigured ? emptyLabel : "\(indicator.providerName) \(indicator.text)"
+            let liveSummary = unconfigured ? emptyLabel : details.map { summary($0, of: indicator, language) } ?? "\(indicator.providerName) \(indicator.text)"
             item?.button?.title = ""
             item?.button?.toolTip = liveSummary
             item?.button?.image = MenuBarStatusLabel(snapshot: unconfigured ? nil : model.snapshot, language: language, iconStyle: iconStyle, showValue: model.platform.menuBarShowValue, gaugeColor: model.platform.menuBarGaugeColor).statusImage
             item?.button?.setAccessibilityLabel("QuotaClock — \(liveSummary)")
         }
         if panel?.isVisible == true { position() }
+    }
+
+    /// Draws the countdown anew when its minute is over. Nothing runs while nothing counts down.
+    private func keepCounting(until date: Date?) {
+        nextMinute?.cancel()
+        guard let date else { return }
+        nextMinute = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(max(1, date.timeIntervalSinceNow + 0.2)), tolerance: .seconds(3)) } catch { return }
+            self?.update()
+        }
+    }
+    private func summary(_ details: MenuBarDetails, of indicator: MenuBarIndicator, _ language: AppLanguage) -> String {
+        var parts = [indicator.providerName + " " + details.value]
+        if let reset = details.resetAt { parts.append(String(format: AppText.value("Resets in %@", language), QuotaFormat.countdown(to: reset))) }
+        if let weekly = details.weekly { parts.append(AppText.value("Weekly quota", language) + " " + QuotaFormat.percentage(weekly * 100)) }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: Status item

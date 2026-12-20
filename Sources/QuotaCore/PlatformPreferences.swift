@@ -16,7 +16,11 @@ public struct ProviderDisplayPreference: Codable, Equatable, Sendable {
 }
 public enum AppLogoStyle: String, Codable, CaseIterable, Sendable { case classic, glow }
 
-public enum MenuBarIconStyle: String, Codable, CaseIterable, Sendable { case clock, provider }
+public enum MenuBarIconStyle: String, Codable, CaseIterable, Sendable {
+    case clock, provider
+    /// The logo over a weekly bar, beside the 5-hour percentage over the time until it resets.
+    case detailed
+}
 
 public enum MenuBarAlignment: String, Codable, CaseIterable, Sendable {
     case left, center, right

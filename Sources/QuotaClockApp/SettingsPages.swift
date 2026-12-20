@@ -169,15 +169,19 @@ private struct MenuBarSettings: View {
         }
         if model.platform.showMenuBar {
             Section(t("Icon")) {
-                Picker(t("Style"), selection: Binding(get: { icon }, set: { model.binding(platform: \.menuBarIconStyle).wrappedValue = $0 })) {
-                    Text(t("Gauge icon")).tag(MenuBarIconStyle.clock); Text(t("Featured service's logo")).tag(MenuBarIconStyle.provider)
-                }.pickerStyle(.segmented).disabled(!hasSources)
+                choices(t("Style")) {
+                    tile("Gauge icon", style: .clock, selected: icon == .clock) { model.binding(platform: \.menuBarIconStyle).wrappedValue = .clock }
+                    tile("Featured service's logo", style: .provider, selected: icon == .provider) { model.binding(platform: \.menuBarIconStyle).wrappedValue = .provider }
+                    tile("Quota and reset", style: .detailed, selected: icon == .detailed) { model.binding(platform: \.menuBarIconStyle).wrappedValue = .detailed }
+                }.disabled(!hasSources)
                 if icon == .clock {
-                    Picker(t("Icon color"), selection: model.binding(platform: \.menuBarGaugeColor)) {
-                        Text(t("Monochrome")).tag(MenuBarGaugeColor.monochrome); Text(t("Color")).tag(MenuBarGaugeColor.color)
-                    }.pickerStyle(.segmented)
+                    choices(t("Icon color")) {
+                        ForEach(MenuBarGaugeColor.allCases, id: \.self) { color in
+                            tile(color == .color ? "Color" : "Monochrome", style: .clock, color: color, selected: model.platform.menuBarGaugeColor == color) { model.binding(platform: \.menuBarGaugeColor).wrappedValue = color }
+                        }
+                    }
                 }
-                Toggle(t("Show percentage or balance"), isOn: model.binding(platform: \.menuBarShowValue))
+                if icon != .detailed { Toggle(t("Show percentage or balance"), isOn: model.binding(platform: \.menuBarShowValue)) }
             }
         }
         Section(t("Panel")) {
@@ -196,6 +200,18 @@ private struct MenuBarSettings: View {
             }
         }
         SourceToggles(model: model, title: "Sources in the panel") { model.binding(source: $0, \.menuBarVisible) }
+    }
+    private func choices<Tiles: View>(_ title: String, @ViewBuilder tiles: () -> Tiles) -> some View {
+        VStack(alignment: .leading, spacing: SettingsTokens.sectionTitleSpacing) {
+            Text(title).font(.system(size: 13, weight: .medium))
+            HStack(alignment: .top, spacing: 14) { tiles() }
+        }.padding(.vertical, 4)
+    }
+    private func tile(_ title: String, style: MenuBarIconStyle, color: MenuBarGaugeColor? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
+        MenuBarIconTile(title: t(title), selected: selected, action: action) { appearance in
+            MenuBarStatusLabel(snapshot: hasSources ? model.snapshot : nil, language: model.preferences.effectiveMenuLanguage, iconStyle: style,
+                               showValue: model.platform.menuBarShowValue, gaugeColor: color ?? model.platform.menuBarGaugeColor, appearance: appearance).statusImage
+        }
     }
 }
 private struct SourceToggles: View {
