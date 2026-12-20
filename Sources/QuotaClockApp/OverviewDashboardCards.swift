@@ -29,6 +29,11 @@ private struct BigFigure: View {
     let value: String
     var body: some View { Text(value).font(.system(size: 28, design: .serif)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText()) }
 }
+/// The other unit beside a big figure.
+private struct SideFigure: View {
+    let value: String
+    var body: some View { Text(value).font(.system(size: 15, design: .serif)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText()) }
+}
 /// Settings on the same surface as the figures. A grouped form has margins and a widest size of its own and would not line up.
 struct SettingsCard<Content: View>: View {
     let title: String
@@ -78,69 +83,162 @@ private struct CostCoverage: View {
     let text: WindowText
     var body: some View {
         if let percent = ServiceTokens.costCoverage(days), CostEstimate.sum(days.compactMap(\.cost)) != nil {
-            Text(text("USD covers this Mac only: %d%% of the tokens", percent)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(text("USD covers this Mac only: %d%% of the tokens", percent)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-/// Today's tokens over the line of the past two weeks.
+/// Everything the first card tells about today.
+struct TodayFacts {
+    /// Two weeks that end with today.
+    var days: [ServiceTokens.Day] = []
+    /// The services that were used today.
+    var services: [ServiceTokens] = []
+    /// What went of each weekly quota since midnight, in percentage points.
+    var quotas: [(source: SourcePresentation, used: Double)] = []
+    var model: ModelTokens?
+    var cacheShare: Double?
+    var month: ServiceTokens.Day?
+    var today: ServiceTokens.Day? { days.last }
+    var yesterday: ServiceTokens.Day? { days.dropLast().last }
+    /// Today against the mean of the seven days before it.
+    func share(_ unit: UsageUnit) -> Double? {
+        let week = days.dropLast().suffix(7).map { $0.value(unit) }, mean = week.reduce(0, +) / Double(max(1, week.count))
+        return mean > 0 ? (today?.value(unit) ?? 0) / mean : nil
+    }
+}
+
+/// How much today came to, who used it, how it compares with the days before, and what it took of the weekly quotas.
 struct TodayCard: View {
-    let days: [ServiceTokens.Day]
+    let facts: TodayFacts
+    /// Every connected service, so that a colour does not depend on who was used today.
+    let connected: [String]
+    let unit: UsageUnit
+    let width: CGFloat
     let text: WindowText
     @State private var pointed: Date?
+    @Environment(\.colorScheme) private var scheme
+    private var hasCost: Bool { facts.days.contains { $0.cost?.hasValue == true } }
+
     var body: some View {
-        let today = days.last?.tokens ?? 0, todayCost = days.last?.cost, day = days.first { $0.date == pointed }
-        let yesterday = days.dropLast().last
-        let hasAnyCost = days.contains { $0.cost?.hasValue == true }
+        let inner = width - 28
         OverviewCard {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    CardTitle(title: text("Today's tokens"))
-                    if hasAnyCost {
-                        InfoButton(text: text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded."))
-                    }
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .top, spacing: 24) {
+                    total.frame(width: min(230, max(158, inner * 0.27)), alignment: .leading)
+                    agents.frame(maxWidth: .infinity)
+                    curve.frame(width: min(300, max(128, inner * 0.25)))
+                }.fixedSize(horizontal: false, vertical: true)
+                if !facts.quotas.isEmpty || facts.model != nil || facts.month != nil {
+                    Divider().opacity(0.6)
+                    VStack(alignment: .leading, spacing: 7) { quotas; habits }.font(.system(size: 11.5)).lineLimit(1)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    BigFigure(value: text.tokens(today)).layoutPriority(1)
-                    if let todayCost, todayCost.hasValue {
-                        Text(text.cost(todayCost, approx: todayCost.usd > 0))
-                            .font(.system(size: 15, design: .serif)).monospacedDigit()
-                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                            .contentTransition(.numericText())
-                            .help(costNote(todayCost, text: text))
-                    }
-                }
-                CostCoverage(days: days.suffix(1), text: text)
-                Text(day.map { text.date($0.date, "MM/dd") + "  " + text.tokens($0.tokens) + inlineCostSuffix($0, text: text) }
-                     ?? (text("Yesterday %@", text.tokens(yesterday?.tokens ?? 0)) + inlineCostSuffix(yesterday, text: text)))
-                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 6)
-                curve.frame(minHeight: 46, idealHeight: 100)
-                Text(text("Last %d days", days.count)).font(.system(size: 10)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }
-    /// Drawn by hand: every drawing of a Swift Charts view takes over 200 MB of graphics memory for a moment, and this one is always on show.
-    private var curve: some View {
-        let top = max(1, Double(days.map(\.tokens).max() ?? 1)) * 1.08, values = days.map { Double($0.tokens) / top }
-        let marked = days.firstIndex { $0.date == pointed } ?? days.count - 1
-        return GeometryReader { area in
-            let width = area.size.width - 8, step = width / Double(max(1, days.count - 1))
-            ZStack(alignment: .topLeading) {
-                SmoothLine(values: values, filled: true).fill(LinearGradient(colors: [.primary.opacity(0.14), .primary.opacity(0)], startPoint: .top, endPoint: .bottom))
-                SmoothLine(values: values).stroke(Color.primary.opacity(0.75), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                if values.indices.contains(marked) {
-                    Circle().fill(Color.primary).frame(width: 6, height: 6).position(x: Double(marked) * step, y: area.size.height * (1 - values[marked]))
-                }
+    private var total: some View {
+        let today = facts.today, figures = text.figures(today?.tokens ?? 0, today?.cost, unit)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                CardTitle(title: text("Today"))
+                if hasCost { InfoButton(text: text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.")) }
             }
-            .frame(width: max(0, width)).padding(.horizontal, 4).contentShape(Rectangle())
-            .onContinuousHover { phase in
-                guard case .active(let point) = phase, step > 0, !days.isEmpty else { pointed = nil; return }
-                pointed = days[min(days.count - 1, max(0, Int(((point.x - 4) / step).rounded())))].date
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                BigFigure(value: figures.main).layoutPriority(1)
+                if let other = figures.other { SideFigure(value: other).help(costNote(today?.cost, text: text)) }
+            }
+            CostCoverage(days: facts.days.suffix(1), text: text)
+            if let yesterday = facts.yesterday {
+                let figures = text.figures(yesterday.tokens, yesterday.cost, unit, compact: true)
+                Text(text("Yesterday %@", [figures.main, figures.other].compactMap { $0 }.joined(separator: " · "))).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            if let share = facts.share(unit) {
+                Spacer(minLength: 4)
+                QuotaBar(remaining: min(100, share * 100), tint: .primary.opacity(0.6), height: 4)
+                Text(text("%d%% of the 7-day average", Int((share * 100).rounded()))).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
             }
         }
+    }
+    private var agents: some View {
+        let used = facts.services.filter { ($0.days.last?.tokens ?? 0) > 0 }.ranked(by: unit) { $0.days.last?.value($1) ?? 0 }
+        let top = max(1e-9, used.first?.days.last?.value(unit) ?? 1)
+        return VStack(alignment: .leading, spacing: 9) {
+            if used.isEmpty { Text(text("Nothing used yet today")).font(.system(size: 12)).foregroundStyle(.secondary) }
+            ForEach(used) { service in
+                let day = service.days.last, figures = text.figures(day?.tokens ?? 0, day?.cost, unit, compact: true)
+                VStack(spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(service.title).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 4)
+                        Text(figures.main).font(.system(size: 12.5, design: .serif)).monospacedDigit().fixedSize()
+                        if hasCost { Text(figures.other ?? "—").font(.system(size: 11.5, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize().frame(minWidth: 46, alignment: .trailing).help(costNote(day?.cost, text: text)) }
+                    }
+                    QuotaBar(remaining: 100 * (day?.value(unit) ?? 0) / top, tint: used.count > 1 ? ServiceInk.color(service.id, among: connected, scheme) : ServiceInk.alone, height: 5)
+                }.accessibilityElement(children: .combine)
+            }
+        }.frame(maxHeight: .infinity, alignment: .center)
+    }
+    /// Drawn by hand: every drawing of a Swift Charts view takes over 200 MB of graphics memory for a moment, and this one is always on show.
+    private var curve: some View {
+        let days = facts.days, top = max(1e-9, days.map { $0.value(unit) }.max() ?? 1) * 1.08, values = days.map { $0.value(unit) / top }
+        let marked = days.firstIndex { $0.date == pointed } ?? days.count - 1
+        return VStack(alignment: .trailing, spacing: 4) {
+            GeometryReader { area in
+                let width = area.size.width - 8, step = width / Double(max(1, days.count - 1))
+                ZStack(alignment: .topLeading) {
+                    SmoothLine(values: values, filled: true).fill(LinearGradient(colors: [.primary.opacity(0.14), .primary.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    SmoothLine(values: values).stroke(Color.primary.opacity(0.75), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    if values.indices.contains(marked) {
+                        Circle().fill(Color.primary).frame(width: 6, height: 6).position(x: Double(marked) * step, y: area.size.height * (1 - values[marked]))
+                    }
+                }
+                .frame(width: max(0, width)).padding(.horizontal, 4).contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    guard case .active(let point) = phase, step > 0, !days.isEmpty else { pointed = nil; return }
+                    pointed = days[min(days.count - 1, max(0, Int(((point.x - 4) / step).rounded())))].date
+                }
+            }.frame(minHeight: 64)
+            Group {
+                if let day = days.first(where: { $0.date == pointed }) {
+                    let figures = text.figures(day.tokens, day.cost, unit, compact: true)
+                    Text(text.date(day.date, "MM/dd") + "  " + [figures.main, figures.other].compactMap { $0 }.joined(separator: " · ")).monospacedDigit().foregroundStyle(.secondary)
+                } else { Text(text("Last %d days", days.count)).foregroundStyle(.secondary) }
+            }.font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.8)
+        }
         .accessibilityElement().accessibilityLabel(text("Last %d days", days.count))
-        .accessibilityValue(days.map { text.date($0.date, "MM/dd") + " " + text.tokens($0.tokens) }.joined(separator: ", "))
+        .accessibilityValue(days.map { text.date($0.date, "MM/dd") + " " + text.figures($0.tokens, $0.cost, unit).main }.joined(separator: ", "))
+    }
+    @ViewBuilder private var quotas: some View {
+        if !facts.quotas.isEmpty {
+            let mixed = Set(facts.quotas.map(\.source.familyID)).count > 1
+            FlowLayout(spacing: 13) {
+                Text(text("Weekly quota used")).foregroundStyle(.secondary)
+                ForEach(facts.quotas, id: \.source.id) { item in
+                    let alone = facts.quotas.filter { $0.source.familyID == item.source.familyID }.count == 1
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2).fill(mixed ? ServiceInk.color(item.source.familyID, among: connected, scheme) : ServiceInk.alone).frame(width: 7, height: 7)
+                        Text(alone ? item.source.title : item.source.nickname ?? item.source.title)
+                        Text(QuotaFormat.percentage(item.used)).font(.system(size: 12, design: .serif)).monospacedDigit()
+                    }.fixedSize().accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+    private var habits: some View {
+        FlowLayout(spacing: 20) {
+            if let model = facts.model { fact(text("Most used"), model.name) }
+            if let share = facts.cacheShare { fact(text("Read from cache"), QuotaFormat.percentage(share)) }
+            if let month = facts.month {
+                let figures = text.figures(month.tokens, month.cost, unit, compact: true)
+                fact(text("This month"), [figures.main, figures.other].compactMap { $0 }.joined(separator: " · "))
+            }
+        }
+    }
+    private func fact(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 12, design: .serif)).monospacedDigit()
+        }.fixedSize().accessibilityElement(children: .combine)
     }
 }
 /// A smooth line through evenly spaced values between 0 and 1. It levels out at every peak and dip, so it never swings past a value.
@@ -168,67 +266,50 @@ private struct SmoothLine: Shape {
     }
 }
 
-/// The week as stacked days, with the apps that used the tokens from most to least. The list is also the legend.
+/// The week as stacked days, with the apps behind it from most to least. The list is also the legend.
 struct WeekCard: View {
     let services: [ServiceTokens]
     /// Every connected service, so that a colour does not depend on who is in the chart.
     let connected: [String]
+    let unit: UsageUnit
     let text: WindowText
     @State private var pointed: Int?
     @Environment(\.colorScheme) private var scheme
-    private func value(_ service: ServiceTokens) -> Int64 { pointed.map { service.days[$0].tokens } ?? service.total }
-    private func cost(_ service: ServiceTokens) -> CostEstimate? { pointed.map { service.days[$0].cost } ?? service.cost }
     private func shown(_ service: ServiceTokens) -> [ServiceTokens.Day] { pointed.map { [service.days[$0]] } ?? service.days }
     private func rowNote(_ service: ServiceTokens) -> String {
-        [ServiceTokens.costCoverage(shown(service)).map { text("USD covers this Mac only: %d%% of the tokens", $0) } ?? "", costNote(cost(service), text: text)].filter { !$0.isEmpty }.joined(separator: "\n")
+        let days = shown(service)
+        return [ServiceTokens.costCoverage(days).map { text("USD covers this Mac only: %d%% of the tokens", $0) } ?? "", costNote(ServiceTokens.sum(days)?.cost, text: text)].filter { !$0.isEmpty }.joined(separator: "\n")
     }
     private func color(_ service: ServiceTokens) -> Color { services.count > 1 ? ServiceInk.color(service.id, among: connected, scheme) : ServiceInk.alone }
     var body: some View {
-        let totalCost = CostEstimate.sum(services.compactMap { cost($0) })
-        let anyCost = services.contains { (cost($0)?.usd ?? 0) > 0 }
-        let weekHasAnyCost = services.contains { $0.cost?.hasValue == true }
-        let infoText = text("Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.")
-            + (weekHasAnyCost ? "\n\n" + text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.") : "")
+        let hasCost = services.contains { $0.cost?.hasValue == true }, sum = ServiceTokens.sum(services.flatMap { shown($0) })
+        let figures = text.figures(sum?.tokens ?? 0, sum?.cost, unit)
         OverviewCard {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
-                    CardTitle(title: pointed.flatMap { day in services.first.map { text.date($0.days[day].date, "MM/dd") } } ?? text("Tokens, last 7 days"))
-                    if pointed == nil { InfoButton(text: infoText) }
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    BigFigure(value: text.tokens(services.reduce(0) { $0 + value($1) })).layoutPriority(1)
-                    if let totalCost, totalCost.hasValue {
-                        Text(text.cost(totalCost, approx: totalCost.usd > 0))
-                            .font(.system(size: 15, design: .serif)).monospacedDigit()
-                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                            .contentTransition(.numericText())
-                            .help(costNote(totalCost, text: text))
+                    CardTitle(title: pointed.flatMap { day in services.first.map { text.date($0.days[day].date, "MM/dd") } } ?? text("Last %d days", 7))
+                    if pointed == nil {
+                        InfoButton(text: text("Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.")
+                                   + (hasCost ? "\n\n" + text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.") : ""))
                     }
                 }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BigFigure(value: figures.main).layoutPriority(1)
+                    if let other = figures.other { SideFigure(value: other).help(costNote(sum?.cost, text: text)) }
+                }
                 CostCoverage(days: services.flatMap { shown($0) }, text: text)
-                bars.frame(minHeight: 40).padding(.vertical, 4)
+                bars.frame(minHeight: 64).padding(.vertical, 4)
                 VStack(spacing: 4) {
                     ForEach(services) { service in
-                        let serviceCost = cost(service)
+                        let day = ServiceTokens.sum(shown(service)), figures = text.figures(day?.tokens ?? 0, day?.cost, unit, compact: true)
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 2).fill(color(service)).frame(width: 8, height: 8).accessibilityHidden(true)
                             Text(service.title).font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.8)
                             Spacer(minLength: 4)
-                            Text(text.tokens(value(service))).font(.system(size: 12, design: .serif)).monospacedDigit().fixedSize()
-                            if anyCost {
-                                if let serviceCost, serviceCost.usd > 0 {
-                                    Text(text.cost(serviceCost, compact: true))
-                                        .font(.system(size: 11.5, design: .serif)).monospacedDigit()
-                                        .foregroundStyle(.secondary).fixedSize()
-                                        .frame(minWidth: 48, alignment: .trailing)
-                                        .help(rowNote(service))
-                                } else {
-                                    Text("—")
-                                        .font(.system(size: 11.5, design: .serif))
-                                        .foregroundStyle(.tertiary).fixedSize()
-                                        .frame(minWidth: 48, alignment: .trailing)
-                                        .help(rowNote(service))
-                                }
+                            Text(figures.main).font(.system(size: 12, design: .serif)).monospacedDigit().fixedSize()
+                            if hasCost {
+                                Text(figures.other ?? "—").font(.system(size: 11.5, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                    .frame(minWidth: 48, alignment: .trailing).help(rowNote(service))
                             }
                         }.accessibilityElement(children: .combine)
                     }
@@ -238,7 +319,7 @@ struct WeekCard: View {
     }
     private var bars: some View {
         let count = services.first?.days.count ?? 0
-        let totals = (0..<count).map { day in services.reduce(0) { $0 + Double($1.days[day].tokens) } }, top = max(1, totals.max() ?? 1)
+        let totals = (0..<count).map { day in services.reduce(0) { $0 + $1.days[day].value(unit) } }, top = max(1e-9, totals.max() ?? 1)
         return GeometryReader { area in
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(0..<count, id: \.self) { day in
@@ -246,7 +327,7 @@ struct WeekCard: View {
                         Spacer(minLength: 0)
                         // The largest service stands at the bottom, where days compare best.
                         ForEach(services.reversed()) { service in
-                            let height = area.size.height * Double(service.days[day].tokens) / top
+                            let height = area.size.height * service.days[day].value(unit) / top
                             if height > 0 { RoundedRectangle(cornerRadius: min(2, height / 2)).fill(color(service)).frame(height: max(1, height - 1)) }
                         }
                         if totals[day] == 0 { Capsule().fill(Color.primary.opacity(0.12)).frame(height: 2) }
@@ -359,230 +440,129 @@ struct SourceUsageCard: View {
     }
 }
 
-// MARK: Resets
-
-struct ResetsCard: View {
-    let resets: [UpcomingReset]
-    let now: Date
-    let text: WindowText
-    var body: some View {
-        let shown = UpcomingReset.listed(resets, limit: 6)
-        OverviewCard {
-            VStack(alignment: .leading, spacing: 4) {
-                CardTitle(title: text("Upcoming resets"))
-                if let first = shown.first {
-                    BigFigure(value: QuotaFormat.countdown(to: first.date, now: now))
-                    row(first, leads: true)
-                    Divider().padding(.vertical, 4)
-                    VStack(spacing: 5) { ForEach(shown.dropFirst()) { row($0, leads: false) } }
-                }
-            }.fixedSize(horizontal: false, vertical: true) // Names may shrink to fit the width, never the height.
-        }
-    }
-    /// The mark tells the service, so an account needs only its own name here.
-    private func row(_ item: UpcomingReset, leads: Bool) -> some View {
-        Button { AppNavigator.shared.destination = .source(item.source.id) } label: {
-            HStack(spacing: 5) {
-                ServiceMark(familyID: item.source.familyID, size: 12).frame(width: 13)
-                Group { if let nickname = item.source.nickname { Text(nickname).italic() } else { Text(item.source.title) } }
-                    .font(.system(size: 12, design: .serif)).lineLimit(1).minimumScaleFactor(0.65).layoutPriority(1)
-                Text(kind(item)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                Spacer(minLength: 0)
-                if !leads { Text(QuotaFormat.countdown(to: item.date, now: now)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).fixedSize() }
-            }.contentShape(Rectangle())
-        }.buttonStyle(.plain).help(text.clock(item.date)).accessibilityElement(children: .combine)
-    }
-    private func kind(_ item: UpcomingReset) -> String {
-        switch item.kind {
-        case .fiveHour: text("5H")
-        case .longer: item.source.windows.contains { $0.name == item.windowName && $0.span == .weekly } ? text("WEEKLY") : text(item.windowName ?? "")
-        case .credit: text("Reset credits") + (item.creditCount.map { " ×\($0)" } ?? "")
-        }
-    }
-}
-
-// MARK: Quotas
-
-/// Every source in the order of the sidebar, all drawn alike.
-struct QuotaListCard: View {
-    @ObservedObject var model: SnapshotController
-    let sources: [SourcePresentation]
-    let now: Date
-    let width: CGFloat
-    let text: WindowText
-    /// The account to switch to, kept while the dialog closes so that its title does not change.
-    @State private var requested: ProviderAccount?
-    @State private var confirming = false
-    @State private var hovered: String?
-    @Environment(\.colorScheme) private var scheme
-    private static let spacing: CGFloat = 16
-    private var nameWidth: CGFloat { min(240, max(150, width * 0.27)) }
-    /// Room for "Switch" only where some account can be switched at all.
-    private var actionWidth: CGFloat { model.accounts.isEmpty ? 10 : 58 }
-
-    var body: some View {
-        OverviewCard(padding: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: Self.spacing) {
-                    CardTitle(title: text("Quota"), detail: sources.compactMap(\.updatedAt).max().map { text("Updated %@", text.ago($0, now: now)) }).frame(width: nameWidth, alignment: .leading)
-                    let headed = sources.contains { $0.rowColumns != nil }
-                    ForEach(["5H", "WEEKLY"], id: \.self) { key in
-                        Text(headed ? text(key) : "").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }.accessibilityHidden(true)
-                    Color.clear.frame(width: actionWidth, height: 1)
-                }.padding(.horizontal, 14).padding(.top, 13).padding(.bottom, 5)
-                ForEach(sources) { source in row(source) }
-            }.padding(.bottom, 7)
-        }
-        .confirmationDialog(text("Switch to %@?", requested?.signature ?? ""), isPresented: $confirming) {
-            if let requested {
-                Button(text("Switch")) {
-                    // The account may have lost its login since the button was drawn; its page then goes on with signing in.
-                    if !requested.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { open(requested.sourceID) }
-                    model.switchCodexAccount(requested)
-                }
-            }
-            Button(text("Cancel"), role: .cancel) { }
-        } message: { Text(text("This restarts Codex and interrupts running tasks.")) }
-    }
-    private func open(_ id: String) { AppNavigator.shared.destination = .source(id) }
-
-    private func row(_ source: SourcePresentation) -> some View {
-        HStack(alignment: .top, spacing: Self.spacing) {
-            HStack(spacing: 8) {
-                ServiceMark(familyID: source.familyID).frame(width: 16)
-                SourceTitle(source: source, size: 13.5)
-            }.frame(width: nameWidth, alignment: .leading).frame(minHeight: 19)
-            VStack(spacing: 7) {
-                if !model.enabled(source.id) { note(text("Paused")) }
-                else if source.windows.isEmpty { balance(source) }
-                else { ForEach(source.pools) { pool($0, of: source) } }
-            }.opacity(source.isStale ? 0.5 : 1)
-            // The space stays even without a button, so every row's columns line up.
-            ZStack(alignment: .trailing) { Color.clear; action(source) }.frame(width: actionWidth, height: 19)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(Color.primary.opacity(hovered == source.id ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .contentShape(Rectangle()).onTapGesture { open(source.id) }
-        .padding(.horizontal, 6)
-        .onHover { hovered = $0 ? source.id : hovered == source.id ? nil : hovered }
-        .help([source.accountLabel, source.plan, source.isStale ? source.updatedAt.map { text("Updated %@", text.ago($0, now: now)) } : nil].compactMap { $0 }.joined(separator: " · "))
-        .accessibilityElement(children: .contain).accessibilityAddTraits(.isButton).accessibilityAction { open(source.id) }
-    }
-    /// Two columns that always mean the same periods. Any other period brings its own name along.
-    @ViewBuilder private func pool(_ pool: QuotaPool, of source: SourcePresentation) -> some View {
-        let named = source.pools.count > 1 ? pool.name.map { text($0) } : nil
-        if pool.fiveHour != nil || pool.weekly != nil {
-            HStack(alignment: .top, spacing: Self.spacing) { cell(pool.fiveHour, label: pool.fiveHour == nil ? nil : named); cell(pool.weekly, label: pool.fiveHour == nil ? named : nil) }
-        }
-        if !pool.others.isEmpty {
-            HStack(alignment: .top, spacing: Self.spacing) { cell(pool.others[0], label: text(pool.others[0].name)); cell(pool.others.dropFirst().first, label: pool.others.dropFirst().first.map { text($0.name) }) }
-        }
-    }
-    @ViewBuilder private func cell(_ window: QuotaWindowPresentation?, label: String?) -> some View {
-        if let window {
-            let tint = window.tone.color(scheme)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 15, design: .serif)).monospacedDigit().foregroundStyle(tint ?? .primary).fixedSize()
-                    if let label { Text(label).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
-                    Spacer(minLength: 2)
-                    if let reset = window.resetAt {
-                        Text(window.notStarted ? text("Not started") : QuotaFormat.countdown(to: reset, now: now))
-                            .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                }
-                QuotaBar(remaining: window.remaining, tint: tint, height: 4)
-            }.frame(maxWidth: .infinity)
-        } else { Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
-    }
-    private func balance(_ source: SourcePresentation) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let headline = source.headline {
-                Text(headline).font(.system(size: 15, design: .serif)).monospacedDigit()
-                Text(text(source.headlineLabel)).font(.system(size: 10)).foregroundStyle(.secondary)
-            } else { Text(text("No data yet")).font(.system(size: 11)).foregroundStyle(.secondary) }
-            Spacer(minLength: 0)
-        }.frame(minHeight: 19)
-    }
-    private func note(_ value: String) -> some View { Text(value).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 19, alignment: .leading) }
-
-    /// Signing in again, switching to another saved account, or nothing. No service is named here.
-    @ViewBuilder private func action(_ source: SourcePresentation) -> some View {
-        let account = model.accounts.first { $0.sourceID == source.id }
-        if let account, model.switchingAccountID == account.id { ProgressView().controlSize(.mini) }
-        else if case .signInRequired = source.status { quiet(text("Sign In")) { open(source.id) } }
-        else if source.isCurrentLogin == true { Text(text("Current")).font(.system(size: 11)).foregroundStyle(.secondary) }
-        else if let account {
-            quiet(text("Switch")) {
-                if account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { requested = account; confirming = true }
-                else { open(source.id); model.switchCodexAccount(account) }
-            }.disabled(model.switchingAccountID != nil || model.signingIn)
-        }
-    }
-    private func quiet(_ title: String, run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 8).padding(.vertical, 2.5)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-    }
-}
-
 // MARK: Habits
 
-/// One square a day, darker the more was used that day.
+/// One square a day, darker the more was used that day. The squares grow and shrink with the period and the window.
 struct ActivityCard: View {
-    let days: [ServiceTokens.Day]
+    let activity: TokenActivity
+    let services: [String]
+    let unit: UsageUnit
     let width: CGFloat
+    let now: Date
     let text: WindowText
-    @State private var pointed: ActivityGrid.Cell?
-    @Environment(\.colorScheme) private var scheme
-    private static let cell: CGFloat = 11, gap: CGFloat = 3
-    private static let levels: [Double] = [0.06, 0.22, 0.42, 0.64, 0.90]
+    @AppStorage("overview.activityRange") private var range = ActivityRange.half
+    /// Read by the caption and the frame alone, so that moving the pointer draws no square again.
+    @MainActor @Observable final class Pointer {
+        var place: (column: Int, row: Int)?
+        var cell: ActivityGrid.Cell?
+    }
+    @State private var pointer = Pointer()
+    /// The tallest this card has been at its width. The page keeps that height, so that choosing a shorter range does not pull the choices away from the pointer.
+    @State private var tallest = CGSize.zero
+    private static let aside: CGFloat = 150
+
+    /// Squares as large as the width allows, up to a size that keeps the card low.
+    private struct Size { let cell: CGFloat, gap: CGFloat, width: CGFloat, height: CGFloat
+        init(_ columns: Int, _ rows: Int, width: CGFloat, most: CGFloat) {
+            let free = width / CGFloat(max(1, columns)); gap = min(6, max(2, free * 0.16))
+            cell = min(most, max(4, (width - gap * CGFloat(columns - 1)) / CGFloat(max(1, columns))))
+            self.width = cell * CGFloat(columns) + gap * CGFloat(columns - 1); height = cell * CGFloat(rows) + gap * CGFloat(rows - 1)
+        }
+    }
     var body: some View {
-        let step = Self.cell + Self.gap
-        let grid = ActivityGrid(days, weeks: min(52, max(4, Int((width - 28 + Self.gap) / step))))
+        let inner = width - 28, most: CGFloat = switch range { case .month: 46; case .half: 24; case .year: 17 }
+        // One long row where thirty days still make squares of a good size.
+        let grid = ActivityGrid(activity.totals(last: range.days, of: services, now: now), range: range, unit: unit, since: activity.firstDay(of: services), rows: inner >= 1_080 ? 1 : 2)
+        let size = Size(grid.columns.count, grid.rows, width: inner, most: most), beside = inner - size.width >= Self.aside + 20
         OverviewCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: 10) {
                     CardTitle(title: text("Daily activity"))
-                    Spacer()
-                    if let pointed {
-                        Text(text.date(pointed.date, "MM/dd") + "  " + text.tokens(pointed.tokens) + inlineCostSuffix(days.first { $0.date == pointed.date }, text: text)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
-                    }
+                    Spacer(minLength: 0)
+                    Caption(pointer: pointer, unit: unit, text: text)
+                    ChoicePills(choices: [(.month, text("30 days")), (.half, text("Half a year")), (.year, text("1 year"))], selection: $range)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: Self.gap) {
-                        ForEach(grid.weeks.indices, id: \.self) { week in
-                            VStack(spacing: Self.gap) {
-                                ForEach(0..<7, id: \.self) { day in
-                                    if let cell = grid.weeks[week][day] {
-                                        RoundedRectangle(cornerRadius: 2.5).fill(Color.primary.opacity(Self.levels[cell.level]))
-                                            .overlay { if pointed == cell { RoundedRectangle(cornerRadius: 2.5).strokeBorder(Color.primary, lineWidth: 1) } }
-                                            .frame(width: Self.cell, height: Self.cell)
-                                            .onHover { if $0 { pointed = cell } else if pointed == cell { pointed = nil } }
-                                    } else { Color.clear.frame(width: Self.cell, height: Self.cell) }
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        squares(grid, size)
+                        if !grid.months.isEmpty {
+                            ZStack(alignment: .topLeading) {
+                                Color.clear.frame(height: 12)
+                                ForEach(grid.months, id: \.column) { month in
+                                    Text(text.date(month.date, "LLL")).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize().offset(x: CGFloat(month.column) * (size.cell + size.gap))
                                 }
-                            }
+                            }.frame(width: size.width, alignment: .leading)
                         }
                     }
-                    ZStack(alignment: .topLeading) {
-                        Color.clear.frame(height: 12)
-                        ForEach(grid.months, id: \.week) { month in
-                            Text(text.date(month.date, "LLL")).font(.system(size: 10)).foregroundStyle(.tertiary).fixedSize().offset(x: CGFloat(month.week) * step)
-                        }
-                    }
+                    if beside { VStack(alignment: .leading, spacing: 9) { summary(grid, stacked: true) }.frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                Spacer(minLength: 0)
-                HStack(spacing: 3) {
-                    Text(text("%d active days in the past year", days.filter { $0.tokens > 0 }.count)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    Text(text("Less")).font(.system(size: 10)).foregroundStyle(.tertiary)
-                    ForEach(Self.levels.indices, id: \.self) { RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(Self.levels[$0])).frame(width: 8, height: 8) }.accessibilityHidden(true)
-                    Text(text("More")).font(.system(size: 10)).foregroundStyle(.tertiary)
+                if !beside { FlowLayout(spacing: 18) { summary(grid, stacked: false) }.padding(.top, range == .month ? 2 : 0) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            tallest = CGSize(width: size.width, height: size.width == tallest.width ? max(size.height, tallest.height) : size.height)
+        }
+        .frame(minHeight: tallest.width == width ? tallest.height : 0, alignment: .top)
+    }
+    /// One drawing however many squares there are. Only the frame of the pointed one is a view of its own.
+    private func squares(_ grid: ActivityGrid, _ size: Size) -> some View {
+        let step = size.cell + size.gap, levels: [Double] = [0.06, 0.22, 0.42, 0.64, 0.90], radius = min(7, size.cell * 0.22)
+        return Canvas { context, _ in
+            for (column, cells) in grid.columns.enumerated() {
+                for (row, cell) in cells.enumerated() {
+                    guard let cell else { continue }
+                    let square = CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: size.cell, height: size.cell)
+                    if cell.isRecorded { context.fill(Path(roundedRect: square, cornerRadius: radius), with: .color(.primary.opacity(levels[cell.level]))) }
+                    else { context.stroke(Path(roundedRect: square.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius), with: .color(.primary.opacity(0.13)), lineWidth: 1) }
+                    guard grid.months.isEmpty, size.cell >= 22 else { continue }
+                    let ink: Color = cell.level > 2 ? Color(nsColor: .windowBackgroundColor) : .primary
+                    context.draw(Text(text.date(cell.date, "d")).font(.system(size: min(13, size.cell * 0.32), design: .serif)).foregroundStyle(ink.opacity(cell.isRecorded ? 1 : 0.5)), at: CGPoint(x: square.midX, y: square.midY))
                 }
             }
-        }.accessibilityElement(children: .combine)
+        }
+        .frame(width: size.width, height: size.height).contentShape(Rectangle())
+        .onContinuousHover { phase in
+            guard case .active(let point) = phase, step > 0 else { pointer.cell = nil; return }
+            let column = Int(point.x / step), row = Int(point.y / step)
+            let cell = point.x >= 0 && point.y >= 0 && grid.columns.indices.contains(column) && grid.columns[column].indices.contains(row) ? grid.columns[column][row] : nil
+            if cell != pointer.cell { pointer.place = (column, row); pointer.cell = cell }
+        }
+        .overlay(alignment: .topLeading) { Outline(pointer: pointer, cell: size.cell, step: step, radius: radius) }
+    }
+    private struct Caption: View {
+        let pointer: Pointer, unit: UsageUnit, text: WindowText
+        var body: some View {
+            if let cell = pointer.cell {
+                let figures = text.figures(cell.day.tokens, cell.day.cost, unit, compact: true)
+                Text(text.date(cell.date, "MM/dd") + "  " + (cell.isRecorded ? [figures.main, figures.other].compactMap { $0 }.joined(separator: " · ") : text("No records yet")))
+                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+    private struct Outline: View {
+        let pointer: Pointer, cell: CGFloat, step: CGFloat, radius: CGFloat
+        var body: some View {
+            if pointer.cell != nil, let place = pointer.place {
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Color.primary, lineWidth: 1.25).frame(width: cell, height: cell)
+                    .offset(x: CGFloat(place.column) * step, y: CGFloat(place.row) * step).allowsHitTesting(false)
+            }
+        }
+    }
+    @ViewBuilder private func summary(_ grid: ActivityGrid, stacked: Bool) -> some View {
+        let facts = grid.summary(unit), sum = ServiceTokens.sum(grid.cells.map(\.day)), figures = text.figures(sum?.tokens ?? 0, sum?.cost, unit, compact: true)
+        fact(text("Days used"), text("%d of %d", facts.active, grid.cells.filter(\.isRecorded).count), stacked)
+        fact(text("Longest streak"), text("%d days", facts.streak), stacked)
+        if let day = facts.busiest { fact(text("Busiest day"), text.date(day.date, "MM/dd") + " · " + text.figures(day.tokens, day.cost, unit, compact: true).main, stacked) }
+        fact(text("Total"), [figures.main, figures.other].compactMap { $0 }.joined(separator: " · "), stacked)
+        if let first = grid.cells.first(where: { !$0.isRecorded }).flatMap({ _ in grid.cells.first(where: \.isRecorded) }) { fact(text("Recorded since"), text.date(first.date, "yyyy/MM/dd"), stacked) }
+    }
+    private func fact(_ title: String, _ value: String, _ stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        return layout {
+            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 12, design: .serif)).monospacedDigit()
+        }.lineLimit(1).fixedSize()
     }
 }
 
@@ -592,11 +572,13 @@ struct ModelsCard: View {
     let services: [String]
     let connected: [String]
     let now: Date
+    var unit = UsageUnit.tokens
     let text: WindowText
     @AppStorage("overview.modelDays") private var days = 7
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let models = Array(activity.models(last: days, of: services, now: now).prefix(5)), top = Double(models.first?.tokens ?? 1), mixed = Set(models.map(\.makerID)).count > 1
+        let models = Array(activity.models(last: days, of: services, now: now).ranked(by: unit) { $0.value($1) }.prefix(5))
+        let top = max(1e-9, models.first?.value(unit) ?? 1), mixed = Set(models.map(\.makerID)).count > 1
         let anyCost = models.contains { ($0.cost?.usd ?? 0) > 0 }
         let infoText = text("Counted from the logs on this Mac. Use on other devices does not name its models.")
             + (anyCost ? "\n\n" + text("API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.") : "")
@@ -608,9 +590,7 @@ struct ModelsCard: View {
                         InfoButton(text: infoText)
                     }
                     Spacer(minLength: 4)
-                    HStack(spacing: 2) {
-                        period(1, text("Today")); period(7, text("%d days", 7)); period(30, text("%d days", 30))
-                    }
+                    ChoicePills(choices: [(1, text("Today")), (7, text("%d days", 7)), (30, text("%d days", 30))], selection: $days)
                 }
                 if models.isEmpty { Text(text("No records yet")).font(.system(size: 12)).foregroundStyle(.secondary) }
                 VStack(spacing: 8) {
@@ -620,35 +600,19 @@ struct ModelsCard: View {
                                 mark(model).frame(width: 14)
                                 Text(model.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 4)
-                                Text(text.tokens(model.tokens)).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(anyCost ? .primary : .secondary).fixedSize()
+                                let figures = text.figures(model.tokens, model.cost, unit, compact: true)
+                                Text(figures.main).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(anyCost ? .primary : .secondary).fixedSize()
                                 if anyCost {
-                                    if let cost = model.cost, cost.usd > 0 {
-                                        Text(text.cost(cost, compact: true))
-                                            .font(.system(size: 11.5, design: .serif)).monospacedDigit()
-                                            .foregroundStyle(.secondary).fixedSize()
-                                            .frame(minWidth: 48, alignment: .trailing)
-                                            .help(costNote(cost, text: text))
-                                    } else {
-                                        Text("—")
-                                            .font(.system(size: 11.5, design: .serif))
-                                            .foregroundStyle(.tertiary).fixedSize()
-                                            .frame(minWidth: 48, alignment: .trailing)
-                                            .help(costNote(model.cost, text: text))
-                                    }
+                                    Text(figures.other ?? "—").font(.system(size: 11.5, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                        .frame(minWidth: 48, alignment: .trailing).help(costNote(model.cost, text: text))
                                 }
                             }
-                            QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: mixed ? ServiceInk.color(model.makerID ?? "", among: connected, scheme) : ServiceInk.alone, height: 3)
+                            QuotaBar(remaining: 100 * model.value(unit) / top, tint: mixed ? ServiceInk.color(model.makerID ?? "", among: connected, scheme) : ServiceInk.alone, height: 3)
                         }.accessibilityElement(children: .combine)
                     }
                 }
             }
         }
-    }
-    private func period(_ value: Int, _ title: String) -> some View {
-        Button { days = value } label: {
-            Text(title).font(.system(size: 10.5, weight: days == value ? .semibold : .regular)).foregroundStyle(days == value ? .primary : .secondary)
-                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.primary.opacity(days == value ? 0.08 : 0), in: Capsule()).contentShape(Capsule()).fixedSize()
-        }.buttonStyle(.plain).accessibilityAddTraits(days == value ? .isSelected : [])
     }
     @ViewBuilder private func mark(_ model: ModelTokens) -> some View {
         if model.makerID == "gemini" { Image(systemName: "sparkle").font(.system(size: 12)).accessibilityHidden(true) } else { ServiceMark(familyID: model.makerID ?? "", size: 13) }

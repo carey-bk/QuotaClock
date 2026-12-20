@@ -1,43 +1,5 @@
 import Foundation
 
-/// A quota that fills up again, or a reset credit that ends.
-public struct UpcomingReset: Identifiable, Equatable, Sendable {
-    public enum Kind: Sendable { case fiveHour, longer, credit }
-    public let id: String
-    public let source: SourcePresentation
-    public let kind: Kind
-    /// The window's own name, a localization key. Nil for credits.
-    public let windowName: String?
-    public let date: Date
-    public var creditCount: Int?
-
-    /// Everything within the next seven days, soonest first.
-    public static func all(_ sources: [SourcePresentation], quotas: [String: ProviderQuota], now: Date) -> [UpcomingReset] {
-        let end = now.addingTimeInterval(7 * 86_400)
-        var resets: [UpcomingReset] = []
-        for source in sources {
-            var dates: [Date] = []
-            for window in source.windows.sorted(by: { ($0.duration ?? .infinity) > ($1.duration ?? .infinity) }) {
-                // Windows that reset together share one line, named after the longer one.
-                guard let reset = window.resetAt, !window.notStarted, reset > now, reset <= end, !dates.contains(where: { abs($0.timeIntervalSince(reset)) < 3_600 }) else { continue }
-                dates.append(reset)
-                resets.append(UpcomingReset(id: "\(source.id)|\(window.id)", source: source, kind: window.span == .fiveHour ? .fiveHour : .longer, windowName: window.name, date: reset))
-            }
-            if let provider = quotas[source.id], let count = provider.bankResetCount, count > 0, let expires = provider.bankResetExpiresAt, expires > now, expires <= end {
-                resets.append(UpcomingReset(id: "\(source.id)|credit", source: source, kind: .credit, windowName: nil, date: expires, creditCount: count))
-            }
-        }
-        return resets.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
-    }
-    /// The soonest ones in order of time. Many 5-hour resets must not push the weekly ones and the credits out.
-    public static func listed(_ resets: [UpcomingReset], limit: Int) -> [UpcomingReset] {
-        let short = resets.filter { $0.kind == .fiveHour }, long = resets.filter { $0.kind != .fiveHour }
-        let kept = long.prefix(max(limit / 2, limit - short.count))
-        let ids = Set((kept + short.prefix(limit - kept.count)).map(\.id))
-        return resets.filter { ids.contains($0.id) }
-    }
-}
-
 /// Tokens and optional estimated API cost of one service over the last days, all its accounts added up.
 public struct ServiceTokens: Identifiable, Equatable, Sendable {
     public struct Day: Equatable, Sendable {
@@ -77,12 +39,90 @@ public struct ServiceTokens: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Sidebar rows from top to bottom: a heading for services with several accounts, then each source.
+/// What the charts of the overview count and sort by.
+public enum UsageUnit: String, CaseIterable, Sendable {
+    case tokens, cost
+    public func value(_ tokens: Int64, _ cost: CostEstimate?) -> Double { self == .tokens ? Double(tokens) : cost?.usd ?? 0 }
+}
+public extension ServiceTokens.Day { func value(_ unit: UsageUnit) -> Double { unit.value(tokens, cost) } }
+public extension ModelTokens { func value(_ unit: UsageUnit) -> Double { unit.value(tokens, cost) } }
+public extension ServiceTokens {
+    func value(_ unit: UsageUnit) -> Double { unit.value(total, cost) }
+    /// Several days as one.
+    static func sum(_ days: [Day]) -> Day? {
+        days.last.map { Day(date: $0.date, tokens: TokenActivity.sum(days.map(\.tokens)), cost: CostEstimate.sum(days.compactMap(\.cost)), localTokens: TokenActivity.sum(days.map(\.localTokens))) }
+    }
+}
+public extension Sequence {
+    /// Largest first in the chosen unit. Equal ones keep their order.
+    func ranked(by unit: UsageUnit, _ value: (Element, UsageUnit) -> Double) -> [Element] {
+        enumerated().sorted { a, b in
+            let (x, y) = (value(a.element, unit), value(b.element, unit))
+            return x == y ? a.offset < b.offset : x > y
+        }.map(\.element)
+    }
+}
+
+/// One line of the overview's chart: a quota of a source with the turns it took.
+public struct CycleLane: Identifiable, Equatable, Sendable {
+    public let source: SourcePresentation
+    /// Tells the quotas of one source apart, a localization key. Nil where the headings already say it.
+    public let name: String?
+    public let fiveHour: QuotaWindowPresentation?
+    /// The window whose turns are drawn: the weekly one, or whatever else lasts longer than five hours.
+    public let window: QuotaWindowPresentation?
+    public let turns: [QuotaCycle]
+    /// Stands for the source as a whole. Logs do not tell the quotas of one source apart, so only here turns have a cost.
+    public let leads: Bool
+    public var id: String { source.id + "|" + (leads ? "" : window?.id ?? name ?? "-") }
+
+    /// A source that is not read for now: its name stays, its figures do not.
+    public static func paused(_ source: SourcePresentation) -> CycleLane { CycleLane(source: source, name: nil, fiveHour: nil, window: nil, turns: [], leads: true) }
+    /// `turns` by window, as `QuotaCycle.turns` finds them.
+    public static func lanes(of source: SourcePresentation, turns: [String: [QuotaCycle]]) -> [CycleLane] {
+        var lanes: [CycleLane] = []
+        for pool in source.pools {
+            let main = pool.weekly ?? pool.others.first
+            func lane(_ window: QuotaWindowPresentation?, fiveHour: QuotaWindowPresentation?, name: String?) -> CycleLane {
+                CycleLane(source: source, name: name, fiveHour: fiveHour, window: window, turns: window.flatMap { turns[$0.id] } ?? [], leads: lanes.isEmpty)
+            }
+            lanes.append(lane(main, fiveHour: pool.fiveHour, name: main.map { $0.span == .weekly } ?? true ? (lanes.isEmpty ? nil : pool.name) : main?.name))
+            for other in pool.others where other.id != main?.id { lanes.append(lane(other, fiveHour: nil, name: other.name)) }
+        }
+        return lanes.isEmpty ? [CycleLane(source: source, name: nil, fiveHour: nil, window: nil, turns: [], leads: true)] : lanes
+    }
+}
+public extension QuotaCycle {
+    /// The turns of every window of a source that lasts longer than five hours. The figures on show are the latest reading.
+    static func turns(of source: SourcePresentation, history: QuotaHistory, now: Date) -> [String: [QuotaCycle]] {
+        var found: [String: [QuotaCycle]] = [:]
+        for window in source.windows where window.span != .fiveHour {
+            guard let duration = window.duration, duration > 18_000 else { continue }
+            var readings = history.points(window.id)
+            if let at = source.updatedAt, at > readings.last?.at ?? .distantPast { readings.append(QuotaHistoryPoint(at: at, value: window.remaining, resetAt: window.resetAt)) }
+            let turns = all(readings, duration: duration, now: now)
+            if !turns.isEmpty { found[window.id] = turns }
+        }
+        return found
+    }
+}
+public extension UnusedResets {
+    /// For a time axis. Resets that end so close together that their marks would touch share one.
+    func marks(within distance: TimeInterval) -> [(at: Date, count: Int)] {
+        cards.compactMap(\.expiresAt).reduce(into: []) { marks, date in
+            if let last = marks.last, date.timeIntervalSince(last.at) <= distance { marks[marks.count - 1].count += 1 } else { marks.append((date, 1)) }
+        }
+    }
+}
+
+/// Sidebar rows from top to bottom: room above every service but the first, a heading for services with several accounts, then each source.
 public enum SourceRow: Hashable, Sendable {
-    case heading(String), source(String)
+    case gap(String), heading(String), source(String)
 
     public static func rows(_ groups: [SourceGroup]) -> [SourceRow] {
-        groups.flatMap { group in (group.sources.count > 1 ? [.heading(group.id)] : []) + group.sources.map { .source($0.id) } }
+        groups.enumerated().flatMap { index, group in
+            (index > 0 ? [.gap(group.id)] : []) + (group.sources.count > 1 ? [.heading(group.id)] : []) + group.sources.map { .source($0.id) }
+        }
     }
     /// The new source order after rows were dragged. A service moves as one block and its accounts stay
     /// together: an account dropped elsewhere only changes its place among its own service's accounts.

@@ -96,6 +96,11 @@ public struct ProviderEngineAdapter: ProductAdapter {
             guard let count = Int(exactly: NSDecimalNumber(decimal: value).doubleValue), count >= 0 else { throw ProviderFetchError.invalidResponse }
             product.bankResetCount = count
             product.bankResetExpiresAt = (try? MeterJSON.date(reset["nextExpiresAt"])) ?? nil
+            if let dates = reset["expirations"] as? [Any], dates.count <= UnusedResets.most {
+                product.resetCards = dates.compactMap { raw in
+                    do { return ResetCard(expiresAt: try MeterJSON.date(raw)) } catch { return nil }
+                }
+            }
         }
         product.accountLabel = AccountLabel.masked(identity?["accountEmail"] as? String ?? usage["accountEmail"] as? String)
         // Full account emails, diagnostics, cookies, reset IDs and raw detail strings never enter the display snapshot.

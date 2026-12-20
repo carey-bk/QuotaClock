@@ -32,15 +32,16 @@ final class MainWindowContentTests: XCTestCase {
 
     func testDraggingMovesServicesAsBlocksAndKeepsAccountsTogether() {
         let groups = SourceGroup.grouping([source("c1", family: "codex"), source("c2", family: "codex"), source("claude"), source("deep")])
-        XCTAssertEqual(SourceRow.rows(groups), [.heading("codex"), .source("c1"), .source("c2"), .source("claude"), .source("deep")])
+        XCTAssertEqual(SourceRow.rows(groups), [.heading("codex"), .source("c1"), .source("c2"), .gap("claude"), .source("claude"), .gap("deep"), .source("deep")])
         func order(_ from: Int, _ to: Int) -> [String] { SourceRow.order(groups, moving: IndexSet(integer: from), to: to) }
-        XCTAssertEqual(order(0, 5), ["claude", "deep", "c1", "c2"], "the heading takes its accounts along")
+        XCTAssertEqual(order(0, 7), ["claude", "deep", "c1", "c2"], "the heading takes its accounts along")
         XCTAssertEqual(order(1, 3), ["c2", "c1", "claude", "deep"])
-        XCTAssertEqual(order(1, 5), ["c2", "c1", "claude", "deep"], "an account cannot leave its service")
+        XCTAssertEqual(order(1, 7), ["c2", "c1", "claude", "deep"], "an account cannot leave its service")
         XCTAssertEqual(order(2, 0), ["c2", "c1", "claude", "deep"])
-        XCTAssertEqual(order(4, 0), ["deep", "c1", "c2", "claude"])
-        XCTAssertEqual(order(4, 2), ["c1", "c2", "deep", "claude"], "a service dropped between accounts goes below them")
-        XCTAssertEqual(order(3, 3), ["c1", "c2", "claude", "deep"])
+        XCTAssertEqual(order(6, 0), ["deep", "c1", "c2", "claude"])
+        XCTAssertEqual(order(6, 2), ["c1", "c2", "deep", "claude"], "a service dropped between accounts goes below them")
+        for place in [4, 5, 6] { XCTAssertEqual(order(4, place), ["c1", "c2", "claude", "deep"], "dropped right above or below the room next to it") }
+        for place in [3, 4] { XCTAssertEqual(order(6, place), ["c1", "c2", "deep", "claude"], "above or below the room makes no difference") }
         XCTAssertEqual(SourceRow.order(groups, moving: IndexSet([99]), to: 0), ["c1", "c2", "claude", "deep"])
     }
 
@@ -107,18 +108,6 @@ final class MainWindowContentTests: XCTestCase {
 
     // MARK: Resets
 
-    private func resets(_ providers: [ProviderQuota], at date: Date? = nil) -> [UpcomingReset] {
-        UpcomingReset.all(providers.map { SourcePresentation($0, now: date ?? now) }, quotas: Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0) }), now: date ?? now)
-    }
-    func testResetsMergeWindowsThatEndTogetherAndNameCredits() {
-        var value = provider("codex", [window("5-hour", 50, left: 7_200, length: 18_000), window("w", 50, left: 7_300, length: 604_800), window("m", 50, left: 900_000, length: 2_592_000)])
-        value.bankResetCount = 2; value.bankResetExpiresAt = now.addingTimeInterval(200_000)
-        XCTAssertEqual(resets([value]).map(\.id), ["codex|w", "codex|credit"])
-        XCTAssertEqual(resets([value]).map(\.kind), [.longer, .credit])
-        XCTAssertEqual(resets([value]).last?.creditCount, 2)
-        value.bankResetCount = 0
-        XCTAssertEqual(resets([value]).map(\.id), ["codex|w"])
-    }
     func testUntouchedWindowsHaveNoResetToWaitFor() {
         let idle = provider("idle", [window("5-hour", 100, left: 17_990, length: 18_000), window("w", 18, left: 300_000, length: 604_800)])
         let begun = provider("begun", [window("5-hour", 100, left: 17_000, length: 18_000)])
@@ -126,19 +115,5 @@ final class MainWindowContentTests: XCTestCase {
         XCTAssertEqual(SourcePresentation(begun, now: now).windows.map(\.notStarted), [false])
         // Judged when it was read: a minute-old or an hour-old reading tells the same.
         XCTAssertEqual(SourcePresentation(idle, now: now.addingTimeInterval(3_600)).windows.map(\.notStarted), [true, false])
-        for later in [0, 600.0] {
-            XCTAssertEqual(resets([idle, begun], at: now.addingTimeInterval(later)).map(\.id), ["begun|5-hour", "idle|w"])
-        }
-    }
-    func testShortResetsLeaveRoomForWeeklyOnes() {
-        func source(_ id: Int, week: TimeInterval?) -> ProviderQuota {
-            provider("s\(id)", [window("5-hour", 50, left: Double(id) * 1_000, length: 18_000)] + (week.map { [window("w", 50, left: $0, length: 604_800)] } ?? []))
-        }
-        func ids(_ providers: [ProviderQuota], limit: Int = 6) -> [String] { UpcomingReset.listed(resets(providers), limit: limit).map(\.id) }
-        let many = (1...8).map { source($0, week: $0 <= 4 ? Double($0) * 100_000 : nil) }
-        XCTAssertEqual(ids(many), ["s1|5-hour", "s2|5-hour", "s3|5-hour", "s1|w", "s2|w", "s3|w"])
-        XCTAssertEqual(ids((1...8).map { source($0, week: nil) }).count, 6)
-        XCTAssertEqual(ids([source(1, week: 100_000)]), ["s1|5-hour", "s1|w"])
-        XCTAssertEqual(ids((1...2).map { source($0, week: Double($0) * 100_000) }, limit: 3), ["s1|5-hour", "s2|5-hour", "s1|w"])
     }
 }

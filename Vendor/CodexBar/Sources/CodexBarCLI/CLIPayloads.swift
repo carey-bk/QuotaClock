@@ -96,7 +96,7 @@ struct ProviderPayload: Encodable {
         self.usage = usage
         self.rateWindowLabels = Self.makeRateWindowLabels(providerID: providerID, usage: usage)
         self.credits = credits
-        self.resetCredits = usage?.codexResetCredits.map { ProviderResetCreditsPayload($0) }
+        self.resetCredits = usage.flatMap { ProviderResetCreditsPayload(usage: $0) }
         self.antigravityPlanInfo = antigravityPlanInfo
         self.openaiDashboard = openaiDashboard
         self.diagnostic = diagnostic
@@ -122,11 +122,26 @@ struct ProviderPayload: Encodable {
 struct ProviderResetCreditsPayload: Encodable {
     let available: Int
     let nextExpiresAt: Date?
+    /// QuotaClock: the expiry of every unused reset, soonest first, and null for one that has none.
+    let expirations: [Date?]
 
-    init(_ snapshot: CodexRateLimitResetCreditsSnapshot, now: Date = Date()) {
-        let inventory = snapshot.availableInventory(at: now)
-        self.available = inventory.count
-        self.nextExpiresAt = inventory.nextExpiringCredit?.expiresAt
+    init(expirations: [Date?]) {
+        self.available = expirations.count
+        self.nextExpiresAt = expirations.compactMap(\.self).first
+        self.expirations = expirations
+    }
+
+    /// QuotaClock: the same block for every service that hands out resets, not only Codex.
+    init?(usage: UsageSnapshot, now: Date = Date()) {
+        if let codex = usage.codexResetCredits {
+            self.init(expirations: codex.availableCredits(at: now).map(\.expiresAt))
+        } else if let claude = usage.claudeResetCredits {
+            self.init(expirations: claude.availableExpirations(at: now))
+        } else if let grok = usage.grokResetCredits {
+            self.init(expirations: grok.availableExpirations(at: now))
+        } else {
+            return nil
+        }
     }
 }
 

@@ -55,10 +55,10 @@ extension ProviderCard {
                     Rectangle().fill(rule).frame(width: s(1), height: s(23))
                     metadata("PLAN", provider?.planName ?? "—", small: true, labelSize: 7, valueSize: 11)
                 }.padding(.top, s(3))
-            } else if provider?.bankResetCount != nil || provider?.planName != nil {
+            } else if unusedResets != nil || provider?.planName != nil {
                 HStack(alignment: .top, spacing: s(10)) {
-                    if let count = provider?.bankResetCount { metadata("BANK RESET", "\(count)", small: true, labelSize: showsSecondaryProgress ? 8 : 9, valueSize: showsSecondaryProgress ? 13 : 15) }
-                    if provider?.bankResetCount != nil && provider?.planName != nil {
+                    if let resets = unusedResets { metadata("BANK RESET", "\(resets.count)", small: true, labelSize: showsSecondaryProgress ? 8 : 9, valueSize: showsSecondaryProgress ? 13 : 15) }
+                    if unusedResets != nil && provider?.planName != nil {
                         Rectangle().fill(rule).frame(width: s(1), height: s(compactCodex ? 23 : showsSecondaryProgress ? 27 : 28))
                     }
                     if let plan = provider?.planName { metadata("PLAN", plan, small: true, labelSize: showsSecondaryProgress ? 8 : 9, valueSize: showsSecondaryProgress ? 13 : 15) }
@@ -85,10 +85,10 @@ extension ProviderCard {
                             if let fable = claudeFable { mediumStatRow("FABLE WEEKLY", QuotaFormat.percentage(fable.remainingPercentage)) }
                             else if let pace = paceShort(claudeSession) { mediumStatRow("PACE", pace) }
                             else if hasClaudeLocalUsage { mediumStatRow("7D TOTAL", claudeWeekTotal) }
-                            else if let count = provider?.bankResetCount { mediumStatRow("LIMIT RESETS", String(count)) }
+                            else if let resets = unusedResets { mediumStatRow("LIMIT RESETS", String(resets.count)) }
                         } else if let plan = provider?.planName { mediumStatRow("PLAN", plan) }
-                        if isClaude { EmptyView() } else if provider?.bankResetCount != nil || provider?.usage != nil {
-                            mediumStatRow("BANK RESET", provider?.bankResetCount.map(String.init) ?? "--")
+                        if isClaude { EmptyView() } else if unusedResets != nil || provider?.usage != nil {
+                            if let resets = unusedResets { mediumStatRow("BANK RESET", String(resets.count)) } else { mediumStatRow("7D TOTAL", claudeWeekTotal) }
                             if let expiry = nextResetExpiry { mediumStatRow("NEXT EXPIRY", expiry) }
                             mediumStatRow("LAST DAY", provider?.usage?.lastDailyTokens.map(compactCount) ?? "--")
                         } else if let available = provider?.balanceAvailable {

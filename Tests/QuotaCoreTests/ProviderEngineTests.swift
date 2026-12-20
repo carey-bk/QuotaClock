@@ -43,6 +43,15 @@ final class ProviderEngineTests: XCTestCase {
         XCTAssertEqual(result.bankResetCount, 2)
         XCTAssertEqual(result.bankResetExpiresAt, ISO8601DateFormatter().date(from: "2030-01-02T03:04:05Z"))
     }
+    func testEveryResetOfAnyServiceKeepsItsOwnExpiry() throws {
+        func resets(_ block: String) throws -> ProductQuota { try parse(#"[{"provider":"gemini","usage":{"primary":{"usedPercent":10,"windowMinutes":300}},"resetCredits":\#(block)}]"#) }
+        func date(_ text: String) -> Date? { ISO8601DateFormatter().date(from: text) }
+        let three = try resets(#"{"available":3,"nextExpiresAt":"2030-01-02T03:04:05Z","expirations":["2030-01-02T03:04:05Z","2030-02-02T03:04:05Z",null]}"#)
+        XCTAssertEqual(three.bankResetCount, 3)
+        XCTAssertEqual(three.resetCards, [ResetCard(expiresAt: date("2030-01-02T03:04:05Z")), ResetCard(expiresAt: date("2030-02-02T03:04:05Z")), ResetCard()])
+        XCTAssertEqual(try resets(#"{"available":2,"expirations":["soon",null]}"#).resetCards, [ResetCard()], "an unreadable date is not the same as none")
+        XCTAssertNil(try resets(#"{"available":2}"#).resetCards)
+    }
     func testInvalidMissingCrossProviderAndDuplicateDataFailClosed() {
         for body in [
             #"[{"provider":"claude","usage":{"primary":{"usedPercent":1}}}]"#,

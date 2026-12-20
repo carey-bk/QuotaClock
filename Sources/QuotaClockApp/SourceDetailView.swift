@@ -8,6 +8,8 @@ struct SourceDetailView: View {
     let source: SourcePresentation
     let now: Date
     @State private var history: QuotaHistory?
+    /// The turns of this source and of the others of its service, which the logs may not tell apart.
+    @State private var turns: [String: [String: [QuotaCycle]]] = [:]
     @State private var interval: (seconds: TimeInterval, longest: TimeInterval, limitedByService: Bool)?
     @State private var drafts: [ConnectionDraft] = []
     @State private var confirmingSwitch = false
@@ -19,7 +21,7 @@ struct SourceDetailView: View {
     private var api: GenericAPIConfiguration? { model.customAPIs.first { $0.providerID == source.id } }
     private var products: [ProductDescriptor] { account == nil && api == nil ? model.productDefinitions.filter { $0.providerID == source.id && $0.supported } : [] }
     /// The product whose figures are shown.
-    private var productID: String { account?.productID ?? provider.selectedProduct?.id ?? api?.productID ?? source.id }
+    private var productID: String { model.productID(source.id) }
     private var enabled: Bool { model.enabled(source.id) }
     private var family: [SourcePresentation] { model.sources(now: now).filter { $0.familyID == source.familyID } }
     /// A key or a login choice fits among the other settings. Several products or an engine's many fields need room of their own.
@@ -34,18 +36,18 @@ struct SourceDetailView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     OverviewCard(padding: 16) {
                         VStack(alignment: .leading, spacing: 16) {
-                            header
+                            header.zIndex(1)
                             if let account, model.signingIn, model.signingInSourceID == account.sourceID { CodexSignInProgress(model: model).font(.system(size: 12)) }
                             if let note { status(note) }
                             if !source.windows.isEmpty || source.headline != nil { figures.opacity(source.isStale ? 0.6 : 1) }
                         }
-                    }
+                    }.zIndex(1) // The list of its resets reaches over what follows.
                     if enabled, QuotaTrendView.available(source, provider) {
                         OverviewCard {
                             VStack(alignment: .leading, spacing: 10) { CardTitle(title: t("Trend")); QuotaTrendView(source: source, provider: provider, history: history, now: now, text: t) }
                         }
                     }
-                    if enabled { usage(width) }
+                    if enabled { cycles(width); usage(width) }
                     settings
                 }.frame(width: width).padding(.horizontal, 22).padding(.vertical, 16)
             }
@@ -54,6 +56,8 @@ struct SourceDetailView: View {
             guard let coordinator = model.coordinator else { history = history ?? QuotaHistory(); return }
             history = await coordinator.history(productID)
             interval = await coordinator.refreshInterval(productID)
+            let next = await model.turns(of: family, now: now)
+            if !Task.isCancelled, next != turns { turns = next }
         }
         .onAppear { if drafts.isEmpty { drafts = products.map(ConnectionDraft.init); drafts.forEach { $0.load() } } }
         .confirmationDialog(t("Switch to %@?", account?.signature ?? ""), isPresented: $confirmingSwitch) {
@@ -116,8 +120,8 @@ struct SourceDetailView: View {
     /// Long names and labels put the buttons on a line of their own.
     private var header: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { name; Spacer(minLength: 10); actions }
-            VStack(alignment: .leading, spacing: 10) { name; HStack(spacing: 10) { actions } }
+            HStack(spacing: 10) { name.zIndex(1); Spacer(minLength: 10); actions }
+            VStack(alignment: .leading, spacing: 10) { name.zIndex(1); HStack(spacing: 10) { actions } }
         }
     }
     private var name: some View {
@@ -125,6 +129,7 @@ struct SourceDetailView: View {
         return HStack(spacing: 14) {
             ServiceMark(familyID: source.familyID, size: 30).frame(width: 34)
             SourceTitle(source: source, label: details.isEmpty ? nil : details.joined(separator: " · "), size: 24)
+            if enabled, let resets = source.resets { ResetBadge(resets: resets, now: now, text: t) }
             if source.isCurrentLogin == true {
                 Label(t("Signed in"), systemImage: "checkmark").font(.system(size: 10, weight: .medium)).padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Color.primary.opacity(0.07), in: Capsule()).fixedSize()
@@ -221,6 +226,13 @@ struct SourceDetailView: View {
             Text(value).font(.system(size: 20, design: .serif)).lineLimit(1).minimumScaleFactor(0.7)
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
+    /// One turn alone has nothing to be compared with.
+    @ViewBuilder private func cycles(_ width: CGFloat) -> some View {
+        let lanes = CycleLane.lanes(of: source, turns: turns[source.id] ?? [:]).filter { $0.turns.count > 1 }
+        if !lanes.isEmpty {
+            CycleHistoryCard(lanes: lanes, usage: { model.usage(of: $0, in: $1, among: family, turns: turns, now: now) }, width: width, text: t)
+        }
+    }
     @ViewBuilder private func usage(_ width: CGFloat) -> some View {
         let allSources = model.sources(now: now)
         let shared = family.count > 1, services = Array(Set(allSources.map(\.familyID)))
@@ -271,7 +283,6 @@ struct SourceDetailView: View {
             if let total = wholeLife?.totalTokens { stats.append(.init(title: t("All time"), value: t.tokens(total))) }
             else { stats.append(.init(title: t("Past year"), value: shown(sum(year[...])))) }
         }
-        if let count = provider.bankResetCount { stats.append(.init(title: t("Reset credits"), value: String(count), note: count > 0 ? provider.bankResetExpiresAt.map { t("Soonest expires %@", t.clock($0)) } : nil)) }
         if let extra = provider.claudeExtraUsage, extra.enabled { stats.append(.init(title: t("Extra usage"), value: money(extra.used, extra.currency), note: extra.limit.map { t("Limit %@", money($0, extra.currency)) })) }
         if let cny = provider.selectedProduct?.meters.first(where: { $0.id == "local.today.cny" && ($0.resetAt ?? .distantPast) > now }) {
             stats.append(.init(title: t("Estimated CNY"), value: cny.formattedValue))

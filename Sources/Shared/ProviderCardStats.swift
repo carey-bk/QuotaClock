@@ -9,11 +9,9 @@ extension ProviderCard {
         f.dateFormat = short ? "MM/dd HH:mm" : "MM/dd HH:mm"
         return f.string(from: date)
     }
-    /// Nil without unused resets or a future expiry date.
-    var nextResetExpiry: String? {
-        guard (provider?.bankResetCount ?? 0) > 0, let date = provider?.bankResetExpiresAt, date > Date() else { return nil }
-        return claudeDate(date)
-    }
+    /// Resets that are still there to use. Without any, the card has no word about them at all.
+    var unusedResets: UnusedResets? { provider?.unusedResets(at: Date()) }
+    var nextResetExpiry: String? { unusedResets?.cards.first?.expiresAt.map { claudeDate($0) } }
     var extraUsageText: String {
         guard let extra = provider?.claudeExtraUsage else { return "—" }
         guard extra.enabled else { return AppText.value("Disabled", language) }
@@ -34,9 +32,7 @@ extension ProviderCard {
         VStack(alignment: .leading, spacing: s(10)) {
             Rectangle().fill(rule).frame(height: s(0.5))
             HStack(alignment: .firstTextBaseline, spacing: s(12)) {
-                if let count = provider?.bankResetCount {
-                    metadata("LIMIT RESETS", String(count), labelSize: 10, valueSize: 16)
-                }
+                if let resets = unusedResets { metadata("LIMIT RESETS", String(resets.count), labelSize: 10, valueSize: 16) }
                 Text(AppText.value("LOCAL TOKENS", language)).font(sans(10, weight: .semibold)).tracking(s(0.6))
                     .foregroundStyle(muted)
                 Spacer(minLength: s(8))
@@ -56,8 +52,8 @@ extension ProviderCard {
     var claudeStatsGrid: some View {
         HStack(alignment: .top, spacing: s(12)) {
             VStack(alignment: .leading, spacing: s(12)) {
-                if let count = provider?.bankResetCount {
-                    metadata("LIMIT RESETS", String(count), labelSize: 10, valueSize: 16)
+                if let resets = unusedResets {
+                    metadata("LIMIT RESETS", String(resets.count), labelSize: 10, valueSize: 16)
                 } else {
                     metadata("7D TOTAL", claudeWeekTotal, labelSize: 10, valueSize: 16)
                 }
@@ -84,12 +80,12 @@ extension ProviderCard {
     }
     @ViewBuilder var fullStats: some View {
         let days = provider?.usage?.dailyHistory ?? []
-        if primary != nil && (provider?.bankResetCount != nil || provider?.usage != nil) {
+        if primary != nil && (unusedResets != nil || provider?.usage != nil) {
             HStack(alignment: .top, spacing: s(12)) {
                 VStack(alignment: .leading, spacing: s(!showsFullProgress ? 17 : 12)) {
                     VStack(alignment: .leading, spacing: s(2)) {
-                        metadata("BANK RESET", provider?.bankResetCount.map(String.init) ?? "--", labelSize: 10, valueSize: 16)
-                        resetExpiryLine
+                        if let resets = unusedResets { metadata("BANK RESET", String(resets.count), labelSize: 10, valueSize: 16); resetExpiryLine }
+                        else { metadata("7D TOTAL", claudeWeekTotal, labelSize: 10, valueSize: 16) }
                     }.fixedSize(horizontal: false, vertical: true)
                     metadata("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ??
                         days.map(\.tokens).max().map(compactCount) ?? "--", labelSize: 10, valueSize: 16)

@@ -94,6 +94,8 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
     public var bankResetCount: Int?
     /// Soonest expiry among the unused resets, when the service reports one.
     public var bankResetExpiresAt: Date?
+    /// Every unused reset with its own expiry, for services that tell. See `unusedResets(at:)`.
+    public var resetCards: [ResetCard]?
     public var usage: UsageStatistics?
     public var balances: [BalanceAmount]?
     public var balanceAvailable: Bool?
@@ -205,7 +207,7 @@ public enum ProductMigration {
             displayName: definition?.displayName ?? old.displayName, meters: meters, at: old.quotaChangedAt,
             defaultMeterID: old.primaryLimit?.id ?? old.primaryBalance.map { "balance.\($0.currency)" }, planName: old.planName)
         product.claudeExtraUsage = old.claudeExtraUsage; product.accountLabel = old.accountLabel
-        product.health = old.health; product.bankResetCount = old.bankResetCount; product.bankResetExpiresAt = old.bankResetExpiresAt; product.usage = old.usage
+        product.health = old.health; product.bankResetCount = old.bankResetCount; product.bankResetExpiresAt = old.bankResetExpiresAt; product.resetCards = old.resetCards; product.usage = old.usage
         product.balances = old.balances; product.balanceAvailable = old.balanceAvailable
         return product
     }

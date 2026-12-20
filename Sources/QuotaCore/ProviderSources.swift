@@ -100,10 +100,13 @@ public enum CodexQuotaParser {
         let resetCredits = JSONField.object(result["rateLimitResetCredits"])
         let bankResets = JSONField.number(resetCredits?["availableCount"]).map(Int.init)
         var quota = ProviderQuota(id: "codex", displayName: "Codex", planName: plan, limits: limits, lastUpdated: date, bankResetCount: bankResets)
-        // Details are optional: without them, or when nothing expires, only the count is shown.
-        quota.bankResetExpiresAt = (resetCredits?["credits"] as? [[String: Any]] ?? [])
-            .filter { $0["status"] as? String == "available" }
-            .compactMap { (try? JSONField.date($0["expiresAt"])) ?? nil }.filter { $0 > date }.min()
+        // Details are optional: without them only the count is shown. An unreadable date is not the same as none.
+        if let credits = resetCredits?["credits"] as? [[String: Any]], credits.count <= UnusedResets.most {
+            quota.resetCards = credits.filter { $0["status"] as? String == "available" }.compactMap { credit in
+                do { return ResetCard(expiresAt: try JSONField.date(credit["expiresAt"])) } catch { return nil }
+            }.filter { $0.expiresAt.map { $0 > date } ?? true }
+        }
+        quota.bankResetExpiresAt = quota.resetCards?.compactMap(\.expiresAt).min()
         return quota
     }
 }
@@ -216,15 +219,19 @@ public enum ClaudeQuotaParser {
                 }
             }
         }
-        quota.bankResetCount = resetCount(buckets["cedar_ember"] ?? root?["cedar_ember"], at: date)
+        if let resets = resets(buckets["cedar_ember"] ?? root?["cedar_ember"], at: date) {
+            quota.bankResetCount = resets.count; quota.resetCards = resets.cards
+            quota.bankResetExpiresAt = resets.cards?.compactMap(\.expiresAt).min()
+        }
         return quota
     }
     // Optional inventory must never make otherwise valid usage unavailable or invent a zero.
-    private static func resetCount(_ value: Any?, at date: Date) -> Int? {
+    private static func resets(_ value: Any?, at date: Date) -> (count: Int, cards: [ResetCard]?)? {
         guard let status = JSONField.object(value),
               (status["eligible"] as? Bool) != false,
               let grants = status["grants"] as? [[String: Any]] else { return nil }
         var total = 0
+        var cards: [ResetCard]? = []
         var seen = Set<String>()
         for grant in grants {
             guard let number = JSONField.number(grant["resets_left"]), number >= 0,
@@ -243,8 +250,10 @@ public enum ClaudeQuotaParser {
             let sum = total.addingReportingOverflow(count)
             guard !sum.overflow else { return nil }
             total = sum.partialValue
+            // One grant may hold several resets, which then end together.
+            if total <= UnusedResets.most { cards? += Array(repeating: ResetCard(expiresAt: end), count: count) } else { cards = nil }
         }
-        return total
+        return (total, cards)
     }
 
 }

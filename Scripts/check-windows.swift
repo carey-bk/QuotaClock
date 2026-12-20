@@ -54,7 +54,8 @@ import SwiftUI
             // Histories are read from a copy, so the check can never write into the real ones.
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-check-windows-\(ProcessInfo.processInfo.processIdentifier)")
             try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-            try? FileManager.default.copyItem(at: support.appendingPathComponent("History"), to: copy.appendingPathComponent("History"))
+            // "--history folder" stands in for what this Mac has recorded, as for a source with many cycles.
+            try? FileManager.default.copyItem(at: option("--history").map { URL(fileURLWithPath: $0) } ?? support.appendingPathComponent("History"), to: copy.appendingPathComponent("History"))
             model.coordinator = ProviderRefreshCoordinator(adapters: [], publisher: SnapshotPublisher(shared: SnapshotStore(url: copy.appendingPathComponent("a.json")), display: SnapshotStore(url: copy.appendingPathComponent("b.json"))),
                 existing: snapshot, preferences: model.platform, history: QuotaHistoryStore(directory: copy.appendingPathComponent("History")), historyScope: { $0 == "claude-code.subscription" ? "desktop" : nil })
         } catch { print("No figures: \(error.localizedDescription)") }
@@ -195,7 +196,18 @@ import SwiftUI
             flow.finish(); await settle(900)
         }
         let wide = option("--width").flatMap(Double.init)
-        if let front, tall != nil || wide != nil { front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720)) }
+        if let front, tall != nil || wide != nil, let screen = NSScreen.screens.max(by: { $0.visibleFrame.height < $1.visibleFrame.height }) {
+            // The largest screen, as a low one would cut the window short.
+            front.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.minY + 10))
+            front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720))
+        }
+        // "--click" operates the overview when only that is photographed.
+        if option("--only")?.hasPrefix("1-") == true {
+            await settle()
+            for point in (option("--click") ?? "").split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1]) }
+            // "--rest 5,-30" shows the card for row 5 thirty hours ago, "--rest 5,ring" and "--rest 5,ticket" those of the marks beside the name.
+            if let rest = option("--rest") { NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init)) }
+        }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
             navigator.destination = .source(id)

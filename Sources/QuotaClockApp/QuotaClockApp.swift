@@ -158,7 +158,12 @@ import Network
         feedbackDismissTask?.cancel(); accountReloadTask?.cancel(); signInTask?.cancel(); widgetReloadTask?.cancel()
         pathMonitor.cancel()
     }
+    #if ONBOARDING_PREVIEW
+    /// Pictures are also taken of windows that others cover.
+    static let showsMainWindow = true
+    #else
     static var showsMainWindow: Bool { NSApp.windows.contains { $0.canBecomeMain && $0.occlusionState.contains(.visible) } }
+    #endif
     /// Someone started to look. Whatever was left alone longer than the shortest interval is read now,
     /// or a few seconds after a refresh that is already running.
     func catchUp() {
@@ -542,11 +547,16 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
 
 /// Feeds the panel from the live model. Navigation lives in the model because keyboard events
 /// arrive through the panel's event monitor.
+/// Whether the panel can be seen. A closed one shows nothing: its "updated … ago" would otherwise go on counting every second.
+@MainActor @Observable final class MenuPanelPresence { var isOpen = false }
+
 struct MenuSnapshotView: View {
     @ObservedObject private var updater = AppUpdater.shared
     @ObservedObject var model: SnapshotController
+    let presence: MenuPanelPresence
     let actions: MenuPanelActions
-    var body: some View {
+    var body: some View { if presence.isOpen { panel } }
+    @ViewBuilder private var panel: some View {
         let others = model.accounts.filter { $0.providerID == "codex" && $0.identityKey != model.currentCodexIdentity }
         let busy = model.signingIn || model.switchingAccountID != nil
         MenuPanelView(snapshot: model.connectedSources.isEmpty ? nil : model.snapshot, language: model.preferences.effectiveMenuLanguage, navigation: model.menuNavigation,

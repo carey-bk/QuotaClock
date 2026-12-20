@@ -230,9 +230,9 @@ struct SourceCard: View {
         if days.contains(where: { $0.tokens > 0 }) {
             stats += [Stat(title: t("Today"), value: t.tokens(days.last?.tokens ?? 0)), Stat(title: t("Last %d days", 7), value: t.tokens(sum(7)))]
         }
-        if let count = provider.bankResetCount {
-            let expires = count > 0 ? provider.bankResetExpiresAt.flatMap { $0 > now ? t("Until %@", t.date($0, size == .large ? "MM/dd HH:mm" : "MM/dd")) : nil } : nil
-            stats.append(Stat(title: t("Reset credits"), value: String(count), note: expires))
+        if let resets = provider.unusedResets(at: now) {
+            let expires = resets.cards.first?.expiresAt.map { t("Until %@", t.date($0, size == .large ? "MM/dd HH:mm" : "MM/dd")) }
+            stats.append(Stat(title: t("Reset credits"), value: String(resets.count), note: expires))
         }
         if let cost { stats.append(Stat(title: t("Estimated CNY"), value: cost.formattedValue)) }
         // Days counted from logs reach back only as far as the logs do.

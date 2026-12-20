@@ -56,13 +56,15 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     /// Localization key describing `headline`.
     public let headlineLabel: String
     public let updatedAt: Date?
+    /// Nil without any reset to use, whichever service it is.
+    public let resets: UnusedResets?
 
     public init(_ provider: ProviderQuota, now: Date = Date()) {
         id = provider.id; familyID = provider.baseProviderID
         title = Self.title(provider)
         nickname = provider.nickname; accountLabel = provider.accountLabel; plan = provider.planName
         isCurrentLogin = provider.account?.isCurrent
-        updatedAt = provider.successfulQuotaUpdate
+        updatedAt = provider.successfulQuotaUpdate; resets = provider.unusedResets(at: now)
         let stale = provider.isQuotaStale(at: now)
         windows = provider.limits.map { QuotaWindowPresentation($0, stale: stale, now: now, readAt: provider.successfulQuotaUpdate) }
         let primary = Self.primaryLimit(provider)

@@ -661,7 +661,6 @@ Show How|方法を見る|방법 보기|Voir comment
 Show in|表示先|표시 위치|Afficher dans
 Signed in|ログイン中|로그인됨|Connecté
 Signed in on this Mac|この Mac でログイン済み|이 Mac에서 로그인됨|Connectés sur ce Mac
-Soonest expires %@|最短の期限 %@|가장 빠른 만료 %@|Premier expire le %@
 Sources|ソース|소스|Sources
 Sources in the panel|パネルに表示するソース|패널에 표시할 소스|Sources du panneau
 Sources on the screen saver|スクリーンセーバに表示するソース|화면 보호기에 표시할 소스|Sources de l’économiseur
@@ -675,7 +674,6 @@ The state of every source and of the widgets, without account names, keys or quo
 Theme|テーマ|테마|Thème
 This removes its saved login and its quota history. Codex remains signed in.|保存されたログイン情報と利用枠の履歴を削除します。Codex はログインしたままです。|저장된 로그인 정보와 한도 기록이 삭제됩니다. Codex 로그인은 유지됩니다.|Supprime la connexion enregistrée et l’historique du quota. Codex reste connecté.
 This window|今回|이번 주기|Période en cours
-Tokens, last 7 days|直近 7 日のトークン|최근 7일 토큰|Tokens, 7 derniers jours
 Topped up|チャージ|충전|Rechargé
 Trend|推移|추이|Évolution
 Version %@ is available|バージョン %@ が利用できます|버전 %@ 사용 가능|La version %@ est disponible
@@ -688,7 +686,6 @@ Will run out before it resets|リセット前に尽きる見込み|초기화 전
 Workspace, project or deployment ID|ワークスペース、プロジェクト、またはデプロイメント ID|작업공간, 프로젝트 또는 배포 ID|ID d’espace de travail, de projet ou de déploiement
 You have the latest version.|最新バージョンです。|최신 버전입니다.|Vous avez la dernière version.
 macOS is waiting for your approval.|macOS で許可が必要です。|macOS에서 승인이 필요합니다.|macOS attend votre accord.
-Upcoming resets|今後のリセット予定|초기화 예정|Prochains resets
 Current|現在|현재|Actuel
 Confirm|確認|확인|Confirmer
 Updated %@|更新: %@|업데이트 %@|Mis à jour %@
@@ -698,9 +695,6 @@ Today's tokens|今日のトークン|오늘 토큰|Jetons du jour
 Yesterday %@|昨日 %@|어제 %@|Hier %@
 Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.|今日の分も含みます。Codex はアカウント単位で、ほかのデバイスの分も数えます。Claude と Antigravity はこの Mac で使った分だけです。|오늘 사용량도 포함됩니다. Codex는 다른 기기를 포함한 계정 전체 기준이며, Claude와 Antigravity는 이 Mac에서 사용한 양만 셉니다.|Aujourd’hui est inclus. Codex compte chaque compte avec tous ses appareils. Claude et Antigravity comptent l’usage sur ce Mac.
 Daily activity|日ごとの使用|일별 활동|Activité quotidienne
-%d active days in the past year|過去 1 年で %d 日使用|지난 1년간 %d일 사용|%d jours actifs sur un an
-Less|少|적음|Moins
-More|多|많음|Plus
 Top models|モデル|주요 모델|Modèles
 Today|今日|오늘|Auj.
 %d days|%d 日|%d일|%d j
@@ -732,3 +726,39 @@ Includes %@ unpriced tokens|価格未設定のトークン %@ を含む|단가 �
 Multiple accounts share this reset time.|同じリセット時刻のアカウントが複数あるため、ローカルログを分離できません。|같은 초기화 시각을 공유하는 계정이 여러 개 있어 로컬 로그를 분리할 수 없습니다.|Plusieurs comptes partagent cette réinitialisation ; impossible de séparer les journaux locaux.
 USD covers this Mac only: %d%% of the tokens|金額はこの Mac のみ：トークンの %d%%|금액은 이 Mac만 포함: 토큰의 %d%%|USD pour ce Mac seul : %d%% des jetons
 Quota and reset|残量とリセット|한도 및 초기화|Quota et reset
+Quotas and cycles|利用枠とサイクル|한도와 주기|Quotas et cycles
+Each bar is one cycle of a quota, and its height is what was left. The dashed line goes on at the current pace, the dashed frame is the next cycle. Costs are estimated from the logs on this Mac with public API rates.|各バーは利用枠の 1 サイクルで、高さは残量を表します。破線は現在のペースが続いた場合の推移、破線の枠は次のサイクルです。金額はこの Mac のログと公開 API 料金からの推定です。|막대 하나가 한도의 한 주기이며, 높이는 남은 양입니다. 점선은 현재 속도가 이어질 때의 흐름, 점선 테두리는 다음 주기입니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추정한 값입니다.|Chaque barre est un cycle de quota et sa hauteur indique ce qu’il restait. Le trait pointillé prolonge le rythme actuel, le cadre pointillé est le cycle suivant. Les coûts sont estimés à partir des journaux de ce Mac, aux tarifs publics de l’API.
+Now|現在|지금|Maintenant
+No. %d|%d 枚目|%d번째|N° %d
+No expiry date|有効期限なし|만료일 없음|Sans date d’expiration
+%d without details|ほか %d 枚は詳細なし|세부 정보 없는 이용권 %d개|%d sans détails
+%d%% of the 7-day average|7 日平均の %d%%|7일 평균의 %d%%|%d %% de la moyenne sur 7 jours
+Nothing used yet today|今日はまだ使用なし|오늘은 아직 사용 없음|Rien d’utilisé aujourd’hui
+Weekly quota used|使った週間枠|쓴 주간 한도|Quota hebdo utilisé
+Most used|最多使用|최다 사용|Le plus utilisé
+Read from cache|キャッシュ読み取り|캐시 읽기|Lu depuis le cache
+This month|今月|이번 달|Ce mois-ci
+Half a year|半年|6개월|6 mois
+1 year|1 年|1년|1 an
+Days used|使用した日|사용한 날|Jours actifs
+%d of %d|%d / %d 日|%d / %d일|%d sur %d
+Longest streak|最長連続|최장 연속|Plus longue série
+Busiest day|最多の日|가장 많이 쓴 날|Jour le plus chargé
+Total|合計|합계|Total
+Recorded since|記録開始|기록 시작|Enregistré depuis
+Show tokens or cost|トークン数または金額を表示|토큰 또는 금액 표시|Afficher les jetons ou le coût
+Cost|金額|금액|Coût
+This cycle|今回|이번 주기|Cycle en cours
+Ended|終了|종료됨|Terminé
+Left at the end|終了時の残り|종료 시 남은 양|Restant à la fin
+API equivalent|API 換算|API 환산|Équivalent API
+Tokens on this Mac|この Mac のトークン|이 Mac의 토큰|Jetons sur ce Mac
+No records|記録なし|기록 없음|Aucune donnée
+Other devices|他のデバイス|다른 기기|Autres appareils
+Left at %@|%@ 時点の残り|%@ 남은 양|Restant le %@
+Reset early|期限前にリセット|조기 초기화|Réinitialisé en avance
+A cycle begins with the first use.|最初の使用で新しいサイクルが始まります。|처음 사용할 때 새 주기가 시작됩니다.|Un cycle commence à la première utilisation.
+Until reset|リセットまで|초기화까지|Avant réinit.
+Cycle history|サイクルの履歴|주기 기록|Historique des cycles
+Used|使用|사용|Utilisé
+How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.|各サイクルで使った割合です。進行中のものは最後に並びます。金額はこの Mac のログと公開 API 料金からの概算です。|각 주기에서 사용한 비율이며 진행 중인 주기가 마지막에 표시됩니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추산한 값입니다.|La part du quota utilisée à chaque cycle, le cycle en cours en dernier. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API.

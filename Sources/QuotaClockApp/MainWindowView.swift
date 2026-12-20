@@ -6,11 +6,12 @@ struct MainWindowView: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject private var navigator = AppNavigator.shared
     @State private var tick = 0
+    @AppStorage("overview.unit") private var unit = UsageUnit.tokens
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
         let now = Date(), sources = model.sources(now: now)
         let shown: SourcePresentation? = if case .source(let id) = navigator.destination { sources.first { $0.id == id } } else { nil }
-        let inSettings = navigator.destination.isSettings
+        let inSettings = navigator.destination.isSettings, knowsCosts = model.activity.knowsCosts
         NavigationSplitView {
             SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
                 .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320)
@@ -21,12 +22,18 @@ struct MainWindowView: View {
                 } else if let shown {
                     SourceDetailView(model: model, source: shown, now: now).id(shown.id)
                 } else {
-                    OverviewView(model: model, sources: sources, now: now)
+                    OverviewView(model: model, sources: sources, now: now, unit: knowsCosts ? unit : .tokens)
                 }
             }
             .navigationTitle(inSettings ? t("Settings") : (shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview")))
             .toolbar {
                 if !inSettings {
+                    if shown == nil, knowsCosts, !sources.isEmpty {
+                        ToolbarItem(placement: .primaryAction) {
+                            Picker(t("Show tokens or cost"), selection: $unit) { Text(t("Tokens")).tag(UsageUnit.tokens); Text(t("Cost")).tag(UsageUnit.cost) }
+                                .pickerStyle(.segmented).fixedSize().help(t("Show tokens or cost"))
+                        }
+                    }
                     ToolbarItem(placement: .primaryAction) { refresh(shown) }
                 }
             }
@@ -68,22 +75,28 @@ private struct SidebarView: View {
     var body: some View {
         // Clicking the empty part of the list must not leave the window without a page.
         List(selection: listSelection) {
-            Label(t("Overview"), systemImage: "square.grid.2x2").listItemTint(.monochrome).tag(AppNavigator.Destination.overview)
+            Label(t("Overview"), systemImage: "square.grid.2x2").listItemTint(.monochrome).frame(height: 24).listRowSeparator(.hidden).tag(AppNavigator.Destination.overview)
             if !groups.isEmpty {
                 Section {
-                    headings
+                    headings.frame(height: 20).listRowSeparator(.hidden)
                     ForEach(SourceRow.rows(groups), id: \.self) { row in
+                        Group {
                         switch row {
+                        // Room between services, so that the accounts of one read as belonging together.
+                        case .gap: Color.clear.frame(height: 12).listRowInsets(EdgeInsets()).selectionDisabled().moveDisabled(true).accessibilityHidden(true)
                         case .heading(let id): heading(groups.first { $0.id == id })
                         case .source(let id):
                             if let group = groups.first(where: { $0.sources.contains { $0.id == id } }), let source = group.sources.first(where: { $0.id == id }) {
                                 self.source(source, in: group).tag(AppNavigator.Destination.source(id))
                             }
                         }
+                        }.listRowSeparator(.hidden)
                     }.onMove { move($0, to: $1) }.moveDisabled(busy)
                 }
             }
         }
+        // The sidebar style makes every row at least 32 points high, which is too much room between two services.
+        .listStyle(.inset).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 12)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider().opacity(0.6)
@@ -150,14 +163,14 @@ private struct SidebarView: View {
     }
     @ViewBuilder private func heading(_ group: SourceGroup?) -> some View {
         if let group {
-            HStack(spacing: 8) { ServiceMark(familyID: group.id).frame(width: 16); Text(group.title).font(.system(size: 14, design: .serif)) }
+            HStack(spacing: 8) { ServiceMark(familyID: group.id).frame(width: 16); Text(group.title).font(.system(size: 14, design: .serif)) }.frame(height: 20)
                 .selectionDisabled().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         }
     }
     private func source(_ source: SourcePresentation, in group: SourceGroup) -> some View {
         HStack(spacing: 8) {
             SourceLeading(source: source, grouped: group.sources.count > 1)
-            SourceTitle(source: source, grouped: group.sources.count > 1)
+            SourceTitle(source: source, label: source.accountLabel ?? source.rowFamily, grouped: group.sources.count > 1)
             Spacer(minLength: 4)
             SidebarFigures(source: source, paused: !model.enabled(source.id), text: t)
         }

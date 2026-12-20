@@ -15,6 +15,24 @@ extension SnapshotController {
         }
         return value
     }
+    /// The product whose figures a source shows, and under which its history is kept.
+    func productID(_ id: String) -> String {
+        accounts.first { $0.sourceID == id }?.productID ?? quota(id).selectedProduct?.id ?? customAPIs.first { $0.providerID == id }?.productID ?? id
+    }
+    /// Source → window → its turns, from the recorded histories.
+    func turns(of sources: [SourcePresentation], now: Date) async -> [String: [String: [QuotaCycle]]] {
+        var found: [String: [String: [QuotaCycle]]] = [:]
+        for source in sources { found[source.id] = QuotaCycle.turns(of: source, history: await coordinator?.history(productID(source.id)) ?? QuotaHistory(), now: now) }
+        return found
+    }
+    /// What a turn took. Logs do not tell the quotas of one source apart, so only its main one has a cost.
+    func usage(of turn: QuotaCycle, in lane: CycleLane, among sources: [SourcePresentation], turns: [String: [String: [QuotaCycle]]], now: Date) -> CycleUsage? {
+        guard lane.leads, let window = lane.window else { return nil }
+        let others = sources.filter { $0.id != lane.source.id }.map { other in
+            (source: other, cycles: CycleLane.lanes(of: other, turns: turns[other.id] ?? [:]).first?.turns ?? [])
+        }
+        return activity.usage(of: turn, source: lane.source, cycles: turns[lane.source.id]?[window.id] ?? lane.turns, others: others, now: now)
+    }
     /// Every connected source in display order.
     func sources(now: Date) -> [SourcePresentation] { connectedSources.map { SourcePresentation(quota($0), now: now) } }
 
@@ -96,4 +114,142 @@ struct InfoLabel: View {
     let title: String
     let info: String
     var body: some View { HStack(spacing: 5) { Text(title); InfoButton(text: info) } }
+}
+/// A few choices side by side, the chosen one shaded.
+struct ChoicePills<Value: Hashable>: View {
+    let choices: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(choices, id: \.value) { choice in
+                let chosen = selection == choice.value
+                Button { selection = choice.value } label: {
+                    Text(choice.title).font(.system(size: 10.5, weight: chosen ? .semibold : .regular)).foregroundStyle(chosen ? .primary : .secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2).background(Color.primary.opacity(chosen ? 0.08 : 0), in: Capsule()).contentShape(Capsule()).fixedSize()
+                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+    }
+}
+/// Pieces of text one after the other, as many to a line as fit.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 14, lineSpacing: CGFloat = 5
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let placed = places(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? placed.width, height: placed.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for (view, place) in zip(subviews, places(subviews, width: bounds.width).origins) { view.place(at: CGPoint(x: bounds.minX + place.x, y: bounds.minY + place.y), proposal: .unspecified) }
+    }
+    private func places(_ subviews: Subviews, width: CGFloat) -> (origins: [CGPoint], width: CGFloat, height: CGFloat) {
+        var origins: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += line + lineSpacing; line = 0 }
+            origins.append(CGPoint(x: x, y: y)); widest = max(widest, x + size.width)
+            x += size.width + spacing; line = max(line, size.height)
+        }
+        return (origins, widest, y + line)
+    }
+}
+
+// MARK: Quota marks
+
+/// What is left of a short window, as a ring around the number. Grey like every other bar: only a low quota has a colour.
+struct QuotaRing: View {
+    let remaining: Double
+    var size: CGFloat = 30
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let tint = QuotaTone(remaining: remaining).color(scheme), line = size * 0.095
+        ZStack {
+            Circle().inset(by: line / 2).stroke(Color.primary.opacity(0.12), lineWidth: line)
+            Circle().inset(by: line / 2).trim(from: 0, to: min(1, max(0, remaining / 100)))
+                .stroke(tint ?? Color.primary.opacity(0.6), style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
+            Text(QuotaFormat.percentage(remaining).dropLast()).font(.system(size: size * 0.37, design: .serif)).monospacedDigit().foregroundStyle(tint ?? .primary)
+        }.frame(width: size, height: size)
+    }
+}
+/// A ticket with a notch on either side, 24 by 14.
+struct TicketShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let notch = rect.height * 0.18
+        func hole(_ x: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - notch, y: rect.midY - notch, width: notch * 2, height: notch * 2)) }
+        return Path(roundedRect: rect, cornerRadius: rect.height * 0.16).subtracting(hole(rect.minX)).subtracting(hole(rect.maxX))
+    }
+}
+/// Resets a source can still use, with how many there are.
+struct ResetTicket: View {
+    let count: Int
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Text("\(count)").font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(scheme == .dark ? Color.black : .white)
+            .padding(.horizontal, 7).frame(minWidth: 23, minHeight: 14).background(Color.primary.opacity(0.72), in: TicketShape())
+    }
+}
+/// The ticket beside a name, with its list while the pointer rests on it.
+struct ResetBadge: View {
+    let resets: UnusedResets
+    let now: Date
+    let text: WindowText
+    @State private var hovered = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ResetTicket(count: resets.count).padding(.vertical, 6).contentShape(Rectangle()).onHover { hovered = $0 }
+            .overlay(alignment: .topLeading) {
+                if hovered { ResetList(resets: resets, now: now, text: text).floatingCard(scheme).frame(width: 244).fixedSize().offset(y: 28).allowsHitTesting(false) }
+            }
+            .accessibilityElement(children: .ignore).accessibilityLabel(ResetList.spoken(resets, now: now, text: text))
+    }
+}
+extension View {
+    /// The look of a small card that floats above the page.
+    func floatingCard(_ scheme: ColorScheme) -> some View {
+        font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+            .background(scheme == .dark ? Color(white: 0.16) : .white, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 10, y: 4)
+    }
+}
+/// Every reset one by one with the time it has left, the soonest first.
+struct ResetList: View {
+    let resets: UnusedResets
+    let now: Date
+    let text: WindowText
+    private static let most = 8
+    var body: some View {
+        let more = max(0, resets.cards.count - Self.most)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(text("Reset credits")).font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 12)
+                Text("×\(resets.count)").font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 4) {
+                ForEach(Array(resets.cards.prefix(Self.most).enumerated()), id: \.offset) { index, card in
+                    GridRow {
+                        Text(text("No. %d", index + 1)).foregroundStyle(.secondary)
+                        if let end = card.expiresAt {
+                            Text(QuotaFormat.countdown(to: end, now: now)).font(.system(size: 13.5, design: .serif)).monospacedDigit()
+                            Text(text.date(end, "MM/dd HH:mm")).monospacedDigit().foregroundStyle(.secondary).gridColumnAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
+                        } else { Text(text("No expiry date")).foregroundStyle(.secondary).gridCellColumns(2) }
+                    }
+                }
+            }
+            if resets.undated + more > 0 { Text(text("%d without details", resets.undated + more)).foregroundStyle(.secondary) }
+        }.font(.system(size: 11)).lineLimit(1)
+    }
+    /// The same, spoken.
+    static func spoken(_ resets: UnusedResets, now: Date, text: WindowText) -> String {
+        ([text("Reset credits") + " \(resets.count)"] + resets.cards.prefix(most).map { card in
+            card.expiresAt.map { QuotaFormat.countdown(to: $0, now: now) } ?? text("No expiry date")
+        }).joined(separator: ", ")
+    }
+}
+extension WindowText {
+    /// The chosen unit first and the other one second. A cost that nobody can tell stays open, or away when it comes second.
+    func figures(_ tokens: Int64, _ cost: CostEstimate?, _ unit: UsageUnit, compact: Bool = false) -> (main: String, other: String?) {
+        let price = cost.flatMap { $0.hasValue ? self.cost($0, compact: compact, approx: !compact && $0.usd > 0) : nil }
+        return unit == .tokens ? (self.tokens(tokens), price) : (price ?? "—", self.tokens(tokens))
+    }
 }

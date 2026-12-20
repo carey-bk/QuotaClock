@@ -81,6 +81,8 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var bankResetCount: Int?
     /// Soonest expiry among the unused resets, when the service reports one.
     public var bankResetExpiresAt: Date?
+    /// Every unused reset with its own expiry, for services that tell. See `unusedResets(at:)`.
+    public var resetCards: [ResetCard]?
     public var usage: UsageStatistics?
     public var balances: [BalanceAmount]?
     public var balanceAvailable: Bool?

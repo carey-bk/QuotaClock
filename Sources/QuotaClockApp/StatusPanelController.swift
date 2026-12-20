@@ -49,6 +49,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     private weak var model: SnapshotController?
     private var item: NSStatusItem?
     private var panel: StatusGlassPanel?
+    private let presence = MenuPanelPresence()
     private var observation: AnyCancellable?
     private var outsideMonitor: Any?
     private var localMonitor: Any?
@@ -245,7 +246,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         panel.level = .popUpMenu; panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.setAccessibilityLabel("QuotaClock")
-        let view = MenuPanelHostingView(rootView: MenuSnapshotView(model: model, actions: actions(model)).padding(menuShadowMargin))
+        let view = MenuPanelHostingView(rootView: MenuSnapshotView(model: model, presence: presence, actions: actions(model)).padding(menuShadowMargin))
         view.sizingOptions = []
         view.contentHeight = { [weak self] in self?.contentHeight ?? 0 }
         panel.contentView = view
@@ -288,6 +289,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
         self.panel = panel
         model.menuNavigation = .init()
         model.menuPresentationID += 1
+        presence.isOpen = true
         model.catchUp()
         position()
         #if ONBOARDING_PREVIEW
@@ -368,6 +370,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
     #endif
     private func close() {
         panel?.orderOut(nil)
+        presence.isOpen = false
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor); self.outsideMonitor = nil }
         if let localMonitor { NSEvent.removeMonitor(localMonitor); self.localMonitor = nil }
     }

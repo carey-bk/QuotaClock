@@ -86,20 +86,49 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(ModelTokens.name("gpt-6.1-codex-max"), "gpt-6.1-codex-max", "part of the name, not an effort level")
         XCTAssertEqual(["gpt-6.3-astra", "claude-opus-5-5", "gemini-4-neon", "llama-5"].map { ModelTokens(name: $0, tokens: 1).makerID }, ["codex", "claude-code", "gemini", nil])
     }
-    func testGridEndsTodayAndKeepsMonthNamesApart() {
-        let now = local(12, 19) // A Saturday; weeks begin on Monday here.
+    func testActivityGridKeepsWeekdaysInRowsAndAMonthInTwo() throws {
+        var calendar = calendar; calendar.firstWeekday = 2
+        let now = local(12, 19) // A Saturday.
         var activity = TokenActivity()
-        activity.recordLogs("a", ["2026-12-19": ["m": 400], "2026-12-18": ["m": 300], "2026-12-17": ["m": 200], "2026-12-16": ["m": 70], "2026-12-15": ["m": 10]])
-        let grid = ActivityGrid(activity.totals(last: 365, of: ["a"], now: now, calendar: calendar), weeks: 8, calendar: calendar)
-        XCTAssertEqual(grid.weeks.count, 8); XCTAssertTrue(grid.weeks.allSatisfy { $0.count == 7 })
-        XCTAssertEqual(grid.weeks.last?.map { $0?.level }, [0, 1, 2, 3, 4, 4, nil], "by amount; Sunday is still to come")
-        XCTAssertEqual(grid.weeks.last?[5]?.tokens, 400)
-        XCTAssertEqual(calendar.component(.weekday, from: grid.weeks[0][0]!.date), 2)
-        XCTAssertEqual(grid.months.map { calendar.component(.month, from: $0.date) }, [11, 12], "October's last days leave no room for its name")
-        for pair in zip(grid.months, grid.months.dropFirst()) { XCTAssertGreaterThanOrEqual(pair.1.week - pair.0.week, 3) }
-        let young = ActivityGrid(activity.totals(last: 3, of: ["a"], now: now, calendar: calendar), weeks: 2, calendar: calendar)
-        XCTAssertEqual(young.weeks.map { $0.compactMap { $0 }.count }, [0, 3])
-        XCTAssertEqual(ActivityGrid([], weeks: 4, calendar: calendar).weeks, [])
+        activity.recordLogs("a", ["2026-12-19": ["m": 400], "2026-12-18": ["m": 300], "2026-12-17": ["m": 200], "2026-12-16": ["m": 70], "2026-12-15": ["m": 10], "2026-11-02": ["m": 5], "2026-11-01": ["m": 5]])
+        let first = try XCTUnwrap(activity.firstDay(of: ["a"], calendar: calendar))
+        func grid(_ range: ActivityRange, rows: Int = 2) -> ActivityGrid {
+            ActivityGrid(activity.totals(last: range.days, of: ["a"], now: now, calendar: calendar), range: range, since: first, rows: rows, calendar: calendar)
+        }
+        for (range, weeks) in [(ActivityRange.half, 26), (.year, 53)] {
+            let grid = grid(range)
+            XCTAssertEqual(grid.columns.count, weeks); XCTAssertTrue(grid.columns.allSatisfy { $0.count == 7 })
+            XCTAssertGreaterThanOrEqual(grid.cells.count, range.rawValue - 6)
+            XCTAssertEqual(grid.columns.last?.map { $0?.level }, [0, 1, 2, 3, 4, 4, nil], "by amount; Sunday is still to come")
+            XCTAssertEqual(grid.columns.last?[5]?.day.tokens, 400)
+            XCTAssertEqual(calendar.component(.weekday, from: grid.columns[0][0]!.date), 2)
+            XCTAssertEqual(grid.cells.filter(\.isRecorded).count, 49, "from the first of November on")
+            for pair in zip(grid.months, grid.months.dropFirst()) { XCTAssertGreaterThanOrEqual(pair.1.column - pair.0.column, 3) }
+        }
+        XCTAssertGreaterThanOrEqual(grid(.year).cells.count, 365)
+        let month = grid(.month)
+        XCTAssertEqual(month.columns.count, 15); XCTAssertEqual(month.rows, 2); XCTAssertEqual(month.cells.count, 30)
+        XCTAssertEqual(month.columns[14][1]?.date, calendar.startOfDay(for: now)); XCTAssertEqual(month.columns[0][0]?.date, calendar.startOfDay(for: local(11, 20)))
+        XCTAssertEqual(month.columns[14][0].map { calendar.date(byAdding: .day, value: 1, to: $0.date) }, month.columns[0][1]?.date, "the second row goes on where the first ends")
+        XCTAssertEqual(month.months, [])
+        XCTAssertEqual(grid(.month, rows: 1).columns.count, 30)
+
+        let all = grid(.year).summary(.tokens)
+        XCTAssertEqual(all.active, 7); XCTAssertEqual(all.streak, 5); XCTAssertEqual(all.busiest?.tokens, 400)
+        XCTAssertNil(grid(.year).summary(.cost).busiest, "no prices, no dearest day")
+        let young = ActivityGrid(activity.totals(last: 3, of: ["a"], now: now, calendar: calendar), range: .half, calendar: calendar)
+        XCTAssertEqual(young.columns.count, 26); XCTAssertEqual(young.cells.count, 3)
+        XCTAssertEqual(ActivityGrid([], range: .year, calendar: calendar).columns, [])
+    }
+    func testFiguresRankByTheChosenUnit() {
+        func service(_ id: String, _ tokens: Int64, _ usd: Double?) -> ServiceTokens {
+            ServiceTokens(id: id, title: id, days: [.init(date: local(12, 18), tokens: tokens, cost: usd.map { CostEstimate(usd: $0) }), .init(date: local(12, 19), tokens: 0)])
+        }
+        let services = [service("a", 30, 1), service("b", 20, 9), service("c", 10, nil), service("d", 5, nil)]
+        XCTAssertEqual(services.ranked(by: .tokens) { $0.value($1) }.map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(services.ranked(by: .cost) { $0.value($1) }.map(\.id), ["b", "a", "c", "d"], "those without a price keep their order at the end")
+        let sum = ServiceTokens.sum(services.flatMap(\.days))
+        XCTAssertEqual(sum?.tokens, 65); XCTAssertEqual(sum?.cost?.usd, 10); XCTAssertNil(ServiceTokens.sum([]))
     }
     func testRemovingAnAccountForgetsItsDays() {
         var activity = TokenActivity()
@@ -374,10 +403,10 @@ final class TokenActivityTests: XCTestCase {
         }
     }
 
-    func testLegacyTokenRecordTriggersOneTimeCostBackfill() async throws {
+    func testRecordOfAnOlderAppCountsTheYearOnceMoreForItsCosts() async throws {
         let directory = try folder(), url = directory.appendingPathComponent("tokens.json"), now = local(10, 6)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // Legacy v1 record without `costs`, `hourly`, `codexWindows`, or `costBackfilled`.
+        // The year was counted today, but by an app that only took over the tokens.
         let legacy = Data(#"{"version":1,"logs":{"2026-10-06":{"claude-code":{"claude-opus-5-5":10}}},"reports":{},"yearCounted":{"claude-code":"2026-10-06"}}"#.utf8)
         try legacy.write(to: url)
 
@@ -387,6 +416,10 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(first.cost("claude-code", on: "2026-10-06"), CostEstimate(usd: 0.25, unpricedTokens: 0))
         _ = await store.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(301))
         let asked = await engine.asked
-        XCTAssertEqual(asked, ["claude 30", "claude 8"], "one-time 30-day backfill then normal 8-day scans")
+        XCTAssertEqual(asked, ["claude 365", "claude 8"], "the whole year once, then the usual eight days")
+        let restarted = TokenActivityStore(url: url, transport: engine, calendar: calendar)
+        _ = await restarted.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(900))
+        let later = await engine.asked
+        XCTAssertEqual(later.last, "claude 8", "it stays known after a restart")
     }
 }
