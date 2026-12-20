@@ -33,6 +33,12 @@ extension SnapshotController {
         }
         return activity.usage(of: turn, source: lane.source, cycles: turns[lane.source.id]?[window.id] ?? lane.turns, others: others, now: now)
     }
+    /// Why a turn ended early, as far as the other accounts of the service tell.
+    func cause(of turn: QuotaCycle, in lane: CycleLane, among sources: [SourcePresentation], turns: [String: [String: [QuotaCycle]]]) -> QuotaCycle.Cause? {
+        let service = DisplaySourceID.provider(of: lane.source.familyID)
+        return turn.cause(among: sources.filter { $0.id != lane.source.id && DisplaySourceID.provider(of: $0.familyID) == service }
+            .map { CycleLane.lanes(of: $0, turns: turns[$0.id] ?? [:]).first?.turns ?? [] })
+    }
     /// Every connected source in display order.
     func sources(now: Date) -> [SourcePresentation] { connectedSources.map { SourcePresentation(quota($0), now: now) } }
 
@@ -247,6 +253,22 @@ struct ResetList: View {
     }
 }
 extension WindowText {
+    /// What a turn was about where its dates alone would puzzle: another account, or a reset before its time.
+    func notes(on turn: QuotaCycle, _ cause: QuotaCycle.Cause?, service: String) -> [String] {
+        var notes: [String] = []
+        if !turn.beginsFull { notes.append(self("This account was first used here on %1$@. Its cycle began on %2$@.", date(turn.start, "MM/dd HH:mm"), date(turn.began, "MM/dd HH:mm"))) }
+        if turn.ending == .cut { notes.append(self("Another account was signed in on %@.", date(turn.end, "MM/dd HH:mm"))) }
+        if turn.ending == .early {
+            let reason = switch cause {
+            case .reset: self("Reset early with a reset credit")
+            case .everyone: self("Reset early, all %@ accounts at the same time", service)
+            case .alone: self("Reset early, only this account. That is usually a reset credit.")
+            case nil: self("Reset early")
+            }
+            notes.append(reason)
+        }
+        return notes
+    }
     /// The chosen unit first and the other one second. A cost that nobody can tell stays open, or away when it comes second.
     func figures(_ tokens: Int64, _ cost: CostEstimate?, _ unit: UsageUnit, compact: Bool = false) -> (main: String, other: String?) {
         let price = cost.flatMap { $0.hasValue ? self.cost($0, compact: compact, approx: !compact && $0.usd > 0) : nil }

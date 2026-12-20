@@ -52,6 +52,23 @@ public struct QuotaHistory: Codable, Equatable, Sendable {
 
     public var version = 1
     public private(set) var series: [String: [QuotaHistoryPoint]] = [:]
+    /// How many resets were left to use, whenever that number changed.
+    public struct ResetCount: Codable, Equatable, Sendable {
+        public let at: Date, count: Int
+        private enum CodingKeys: String, CodingKey { case at = "t", count = "n" }
+        init(at: Date, count: Int) { self.at = at; self.count = count }
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            at = Date(timeIntervalSince1970: try values.decode(Double.self, forKey: .at)); count = try values.decode(Int.self, forKey: .count)
+        }
+        public func encode(to encoder: Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(Int(at.timeIntervalSince1970), forKey: .at); try values.encode(count, forKey: .count)
+        }
+    }
+    private(set) var resetCounts: [ResetCount]?
+    /// When there was one reset less than before: used, or past its date.
+    var resetsGone: [Date] { zip(resetCounts ?? [], (resetCounts ?? []).dropFirst()).compactMap { $1.count < $0.count ? $1.at : nil } }
     public init() {}
     public var firstRecorded: Date? { series.values.compactMap(\.first?.at).min() }
     public func points(_ meterID: String, since start: Date = .distantPast) -> [QuotaHistoryPoint] {
@@ -74,6 +91,9 @@ public struct QuotaHistory: Codable, Equatable, Sendable {
             points.append(point)
             series[meter.id] = Self.compacted(points, now: now)
             changed = true
+        }
+        if let count = product.bankResetCount, count != resetCounts?.last?.count {
+            resetCounts = (resetCounts ?? []).suffix(200) + [ResetCount(at: now, count: count)]; changed = true
         }
         if changed {
             let oldest = now.addingTimeInterval(-Self.retention)

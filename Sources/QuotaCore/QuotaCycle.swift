@@ -16,6 +16,8 @@ public struct QuotaCycle: Equatable, Identifiable, Sendable {
         case cut
     }
     public let start: Date
+    /// When its window really began. Earlier than `start` where the readings only joined it, as after signing in to another account.
+    public let began: Date
     /// When it was to reset, as reported last.
     public let resetAt: Date
     /// When it ended, or when it is going to.
@@ -24,6 +26,8 @@ public struct QuotaCycle: Equatable, Identifiable, Sendable {
     public let points: [Point]
     /// Whether it was full at `start`. It was not when the readings only joined a window under way.
     public let beginsFull: Bool
+    /// A reset was gone at the moment this turn ended early.
+    public internal(set) var usedReset = false
     /// The first and the last reset time reported. They move by minutes until a service settles on one.
     let resets: ClosedRange<Date>
 
@@ -96,10 +100,29 @@ public struct QuotaCycle: Equatable, Identifiable, Sendable {
             // Readings that began within the first hour leave nothing open about the beginning.
             if beginsFull, let first = points.first, first.at > start, first.at.timeIntervalSince(start) <= 3_600 { points.insert(Point(at: start, remaining: 100), at: 0) }
             guard end > start else { continue }
-            cycles.append(QuotaCycle(start: start, resetAt: run.resetAt, end: end, ending: ending, points: points, beginsFull: beginsFull, resets: run.resets))
+            cycles.append(QuotaCycle(start: start, began: min(start, nominal), resetAt: run.resetAt, end: end, ending: ending, points: points, beginsFull: beginsFull, resets: run.resets))
         }
         return cycles
     }
+
+    /// Why a turn ended before its time.
+    public enum Cause: Equatable, Sendable {
+        /// One of the account's resets was used.
+        case reset
+        /// Other accounts of the service were reset at the same moment.
+        case everyone
+        /// The other accounts went on as before.
+        case alone
+    }
+    /// What can be told about it from the turns of the other accounts of the same service. Nil where nothing can.
+    public func cause(among others: [[QuotaCycle]]) -> Cause? {
+        guard ending == .early else { return nil }
+        if usedReset { return .reset }
+        // Accounts are read one after another, and at night only now and then.
+        if others.contains(where: { $0.contains { $0.ending == .early && abs($0.end.timeIntervalSince(end)) <= Self.sameMoment } }) { return .everyone }
+        return others.contains { $0.contains { $0.start < end.addingTimeInterval(-Self.sameMoment) && $0.end > end.addingTimeInterval(Self.sameMoment) } } ? .alone : nil
+    }
+    static let sameMoment: TimeInterval = 1_800
 
     /// Percentage points that went since `date`, over every turn that reaches into that time.
     public static func used(_ cycles: [QuotaCycle], since date: Date) -> Double {

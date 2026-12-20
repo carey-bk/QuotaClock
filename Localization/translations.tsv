@@ -762,3 +762,9 @@ Until reset|リセットまで|초기화까지|Avant réinit.
 Cycle history|サイクルの履歴|주기 기록|Historique des cycles
 Used|使用|사용|Utilisé
 How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.|各サイクルで使った割合です。進行中のものは最後に並びます。金額はこの Mac のログと公開 API 料金からの概算です。|각 주기에서 사용한 비율이며 진행 중인 주기가 마지막에 표시됩니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추산한 값입니다.|La part du quota utilisée à chaque cycle, le cycle en cours en dernier. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API.
+This account was first used here on %1$@. Its cycle began on %2$@.|このアカウントをここで使い始めたのは %1$@、サイクルの開始は %2$@ です。|이 계정은 %1$@부터 여기서 사용했고, 주기는 %2$@에 시작되었습니다.|Ce compte est utilisé ici depuis le %1$@. Son cycle a commencé le %2$@.
+Another account was signed in on %@.|%@ に別のアカウントへ切り替わりました。|%@에 다른 계정으로 바뀌었습니다.|Un autre compte a été connecté le %@.
+Reset early with a reset credit|リセットクレジットで期限前にリセット|초기화 이용권으로 조기 초기화|Réinitialisé en avance avec un crédit
+Reset early, all %@ accounts at the same time|期限前にリセット（すべての %@ アカウントが同時）|조기 초기화: 모든 %@ 계정이 동시에 초기화됨|Réinitialisé en avance, tous les comptes %@ en même temps
+Reset early, only this account. That is usually a reset credit.|期限前にリセット（このアカウントのみ）。通常はリセットクレジットによるものです。|이 계정만 조기 초기화됨. 보통 초기화 이용권을 사용한 경우입니다.|Réinitialisé en avance, ce compte seulement. C’est en général un crédit de réinitialisation.
+Account changed|アカウント変更|계정 변경됨|Autre compte

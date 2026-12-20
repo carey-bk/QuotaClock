@@ -126,7 +126,7 @@ struct CyclesCard: View {
                         CycleRow(model: model, row: row, geometry: geometry, hover: hover, text: text, usage: { usage(of: $0, in: $1) }, switchTo: { requested = $0; confirming = true })
                             .frame(width: geometry.width, height: row.height).offset(y: row.y)
                     }
-                    CycleHoverLayer(hover: hover, geometry: geometry, colors: colors, text: text)
+                    CycleHoverLayer(hover: hover, geometry: geometry, colors: colors, text: text, cause: { model.cause(of: $0, in: $1, among: sources, turns: turns ?? [:]) })
                 }
                 .frame(width: geometry.width, height: geometry.height, alignment: .topLeading).padding(.horizontal, Self.padding)
             }.padding(.bottom, 9)
@@ -401,6 +401,7 @@ private struct CycleHoverLayer: View {
     let geometry: CycleGeometry
     let colors: [String: Color]
     let text: WindowText
+    let cause: (QuotaCycle, CycleLane) -> QuotaCycle.Cause?
     @Environment(\.colorScheme) private var scheme
     private static let width: CGFloat = 244
     var body: some View {
@@ -472,8 +473,8 @@ private struct CycleHoverLayer: View {
         }
         let date = geometry.date(hover.x)
         if date < geometry.now.addingTimeInterval(-3_600), let value = turn.remaining(at: date) { line(text("Left at %@", text.date(date, "MM/dd HH:mm")), QuotaFormat.percentage(value)) }
-        if turn.ending == .early { note(text("Reset early")) }
-        else if turn.isRunning, case .runsOut(let end) = lane.window?.pace, end > geometry.now { note(text("At this pace, the limit runs out around %@.", text.clock(end))) }
+        ForEach(text.notes(on: turn, cause(turn, lane), service: lane.source.title), id: \.self) { note($0) }
+        if turn.isRunning, case .runsOut(let end) = lane.window?.pace, end > geometry.now { note(text("At this pace, the limit runs out around %@.", text.clock(end))) }
         if turn.isRunning, lane.source.isStale, let read = lane.source.updatedAt { note(text("Updated %@", text.ago(read, now: geometry.now))) }
     }
     private func line(_ title: String, _ value: String, quiet: Bool = false) -> some View {

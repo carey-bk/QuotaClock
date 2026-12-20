@@ -100,7 +100,10 @@ public extension QuotaCycle {
             guard let duration = window.duration, duration > 18_000 else { continue }
             var readings = history.points(window.id)
             if let at = source.updatedAt, at > readings.last?.at ?? .distantPast { readings.append(QuotaHistoryPoint(at: at, value: window.remaining, resetAt: window.resetAt)) }
-            let turns = all(readings, duration: duration, now: now)
+            var turns = all(readings, duration: duration, now: now)
+            for index in turns.indices where turns[index].ending == .early {
+                turns[index].usedReset = history.resetsGone.contains { abs($0.timeIntervalSince(turns[index].end)) <= sameMoment }
+            }
             if !turns.isEmpty { found[window.id] = turns }
         }
         return found

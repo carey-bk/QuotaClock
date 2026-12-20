@@ -6,6 +6,7 @@ struct CycleHistoryCard: View {
     /// The quotas of the source with more than one turn to compare.
     let lanes: [CycleLane]
     let usage: (QuotaCycle, CycleLane) -> CycleUsage?
+    let cause: (QuotaCycle, CycleLane) -> QuotaCycle.Cause?
     let width: CGFloat
     let text: WindowText
     @State private var chosen: String?
@@ -29,7 +30,7 @@ struct CycleHistoryCard: View {
                         GridRow {
                             blank
                             ForEach(turns) { turn in
-                                VStack(spacing: 1) { cell(dates(turn.cycle), size: 10, quiet: !turn.cycle.isRunning); cell(state(turn.cycle), size: 10, quiet: true) }.help(span(turn.cycle))
+                                VStack(spacing: 1) { cell(dates(turn.cycle), size: 10, quiet: !turn.cycle.isRunning); cell(state(turn.cycle), size: 10, quiet: true) }.help(([span(turn.cycle)] + text.notes(on: turn.cycle, cause(turn.cycle, lane), service: lane.source.title)).joined(separator: "\n"))
                             }
                         }
                         GridRow { blank; ForEach(turns) { bar($0.cycle) } }
@@ -83,7 +84,8 @@ struct CycleHistoryCard: View {
         switch cycle.ending {
         case .running: text("This cycle")
         case .early: text("Reset early")
-        case .reset, .cut: " " // Keeps its line, so that all columns stay level.
+        case .cut: text("Account changed")
+        case .reset: " " // Keeps its line, so that all columns stay level.
         }
     }
 }

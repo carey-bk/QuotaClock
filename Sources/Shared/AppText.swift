@@ -787,7 +787,13 @@ enum AppText {
         "Until reset": "距离重置",
         "Cycle history": "历次周期",
         "Used": "用掉",
-        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一轮用掉了多少额度，最后一列是本轮。金额按本机日志和公开 API 价格估算。"
+        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一轮用掉了多少额度，最后一列是本轮。金额按本机日志和公开 API 价格估算。",
+        "This account was first used here on %1$@. Its cycle began on %2$@.": "这个账号从 %1$@ 起在这里使用，它的周期始于 %2$@。",
+        "Another account was signed in on %@.": "%@ 换成了另一个账号。",
+        "Reset early with a reset credit": "用重置卡提前重置",
+        "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 账户同时发生",
+        "Reset early, only this account. That is usually a reset credit.": "提前重置，只有这个账户。通常是用了重置卡。",
+        "Account changed": "换了账号"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1553,7 +1559,13 @@ enum AppText {
         "Until reset": "距離重置",
         "Cycle history": "歷次週期",
         "Used": "用掉",
-        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一輪用掉了多少額度，最後一欄是本輪。金額按本機日誌和公開 API 價格估算。"
+        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一輪用掉了多少額度，最後一欄是本輪。金額按本機日誌和公開 API 價格估算。",
+        "This account was first used here on %1$@. Its cycle began on %2$@.": "這個帳號從 %1$@ 起在這裡使用，它的週期始於 %2$@。",
+        "Another account was signed in on %@.": "%@ 換成了另一個帳號。",
+        "Reset early with a reset credit": "用重置卡提前重置",
+        "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 帳戶同時發生",
+        "Reset early, only this account. That is usually a reset credit.": "提前重置，只有這個帳戶。通常是用了重置卡。",
+        "Account changed": "換了帳號"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2319,7 +2331,13 @@ enum AppText {
         "Until reset": "リセットまで",
         "Cycle history": "サイクルの履歴",
         "Used": "使用",
-        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "各サイクルで使った割合です。進行中のものは最後に並びます。金額はこの Mac のログと公開 API 料金からの概算です。"
+        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "各サイクルで使った割合です。進行中のものは最後に並びます。金額はこの Mac のログと公開 API 料金からの概算です。",
+        "This account was first used here on %1$@. Its cycle began on %2$@.": "このアカウントをここで使い始めたのは %1$@、サイクルの開始は %2$@ です。",
+        "Another account was signed in on %@.": "%@ に別のアカウントへ切り替わりました。",
+        "Reset early with a reset credit": "リセットクレジットで期限前にリセット",
+        "Reset early, all %@ accounts at the same time": "期限前にリセット（すべての %@ アカウントが同時）",
+        "Reset early, only this account. That is usually a reset credit.": "期限前にリセット（このアカウントのみ）。通常はリセットクレジットによるものです。",
+        "Account changed": "アカウント変更"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3085,7 +3103,13 @@ enum AppText {
         "Until reset": "초기화까지",
         "Cycle history": "주기 기록",
         "Used": "사용",
-        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "각 주기에서 사용한 비율이며 진행 중인 주기가 마지막에 표시됩니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추산한 값입니다."
+        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "각 주기에서 사용한 비율이며 진행 중인 주기가 마지막에 표시됩니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추산한 값입니다.",
+        "This account was first used here on %1$@. Its cycle began on %2$@.": "이 계정은 %1$@부터 여기서 사용했고, 주기는 %2$@에 시작되었습니다.",
+        "Another account was signed in on %@.": "%@에 다른 계정으로 바뀌었습니다.",
+        "Reset early with a reset credit": "초기화 이용권으로 조기 초기화",
+        "Reset early, all %@ accounts at the same time": "조기 초기화: 모든 %@ 계정이 동시에 초기화됨",
+        "Reset early, only this account. That is usually a reset credit.": "이 계정만 조기 초기화됨. 보통 초기화 이용권을 사용한 경우입니다.",
+        "Account changed": "계정 변경됨"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3851,6 +3875,12 @@ enum AppText {
         "Until reset": "Avant réinit.",
         "Cycle history": "Historique des cycles",
         "Used": "Utilisé",
-        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "La part du quota utilisée à chaque cycle, le cycle en cours en dernier. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API."
+        "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "La part du quota utilisée à chaque cycle, le cycle en cours en dernier. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API.",
+        "This account was first used here on %1$@. Its cycle began on %2$@.": "Ce compte est utilisé ici depuis le %1$@. Son cycle a commencé le %2$@.",
+        "Another account was signed in on %@.": "Un autre compte a été connecté le %@.",
+        "Reset early with a reset credit": "Réinitialisé en avance avec un crédit",
+        "Reset early, all %@ accounts at the same time": "Réinitialisé en avance, tous les comptes %@ en même temps",
+        "Reset early, only this account. That is usually a reset credit.": "Réinitialisé en avance, ce compte seulement. C’est en général un crédit de réinitialisation.",
+        "Account changed": "Autre compte"
     ]
 }

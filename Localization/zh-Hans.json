@@ -762,5 +762,11 @@
   "Until reset": "距离重置",
   "Cycle history": "历次周期",
   "Used": "用掉",
-  "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一轮用掉了多少额度，最后一列是本轮。金额按本机日志和公开 API 价格估算。"
+  "How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.": "每一轮用掉了多少额度，最后一列是本轮。金额按本机日志和公开 API 价格估算。",
+  "This account was first used here on %1$@. Its cycle began on %2$@.": "这个账号从 %1$@ 起在这里使用，它的周期始于 %2$@。",
+  "Another account was signed in on %@.": "%@ 换成了另一个账号。",
+  "Reset early with a reset credit": "用重置卡提前重置",
+  "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 账户同时发生",
+  "Reset early, only this account. That is usually a reset credit.": "提前重置，只有这个账户。通常是用了重置卡。",
+  "Account changed": "换了账号"
 }

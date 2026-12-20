@@ -230,7 +230,8 @@ struct SourceDetailView: View {
     @ViewBuilder private func cycles(_ width: CGFloat) -> some View {
         let lanes = CycleLane.lanes(of: source, turns: turns[source.id] ?? [:]).filter { $0.turns.count > 1 }
         if !lanes.isEmpty {
-            CycleHistoryCard(lanes: lanes, usage: { model.usage(of: $0, in: $1, among: family, turns: turns, now: now) }, width: width, text: t)
+            CycleHistoryCard(lanes: lanes, usage: { model.usage(of: $0, in: $1, among: family, turns: turns, now: now) },
+                             cause: { model.cause(of: $0, in: $1, among: family, turns: turns) }, width: width, text: t)
         }
     }
     @ViewBuilder private func usage(_ width: CGFloat) -> some View {

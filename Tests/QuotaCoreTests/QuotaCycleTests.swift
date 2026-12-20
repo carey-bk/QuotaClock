@@ -23,6 +23,44 @@ final class QuotaCycleTests: XCTestCase {
         XCTAssertEqual(found[1].points.first?.at, at(-39.9), "a reading from before the settled start still counts")
         XCTAssertEqual(found[1].resets, at(128)...at(128.1))
     }
+    /// As on 2026-12-19 and 20: first one account alone came back, hours later all of them did.
+    func testWhyATurnEndedEarlyIsToldByTheOtherAccounts() {
+        let one = turns([(-40, 41, 98), (-25, 24, 98), (-24.9, 100, 143.1), (-24.8, 97, 143.1), (-6.4, 56, 143.1), (-6, 100, 162), (-2, 99, 166), (0, 84, 166)])
+        let two = turns([(-40, 37, 64), (-25, 18, 64), (-6.4, 0, 64), (-6, 100, 162), (-4, 98, 164), (0, 78, 164)])
+        let three = turns([(-40, 67, 84), (-6.4, 23, 84), (-5.9, 100, 162.1), (-4, 96, 164.1), (0, 80, 164.1)])
+        XCTAssertEqual(one.map(\.ending), [.early, .early, .running])
+        XCTAssertEqual(one.map { $0.cause(among: [two, three]) }, [.alone, .everyone, nil])
+        XCTAssertEqual(two.map { $0.cause(among: [one, three]) }, [.everyone, nil])
+        XCTAssertEqual(one.map { $0.cause(among: []) }, [nil, nil, nil], "a single account has nothing to compare with")
+        XCTAssertEqual(one.map { $0.cause(among: [[]]) }, [nil, nil, nil])
+        var told = one[0]; told.usedReset = true
+        XCTAssertEqual(told.cause(among: [two, three]), .reset)
+    }
+    func testAResetThatWentMissingAtThatMomentWasUsed() throws {
+        func product(_ left: Decimal, _ reset: Double, resets: Int?) -> ProductQuota {
+            let meter = Meter(id: "week", displayName: "Weekly", kind: .percentageQuota, value: left, unit: "%", resetAt: at(reset), updatedAt: now, reliability: .officialLocalState)
+            var product = ProductQuota(id: "x.subscription", providerID: "x", displayName: "X", meters: [meter], at: now)
+            product.bankResetCount = resets
+            return product
+        }
+        func history(_ readings: [(Double, Decimal, Double, Int?)]) -> QuotaHistory {
+            var history = QuotaHistory()
+            for reading in readings { _ = history.record(product(reading.1, reading.2, resets: reading.3), at: at(reading.0)) }
+            return history
+        }
+        let window = source([("week", "Weekly", 84, 166, week)])
+        func used(_ history: QuotaHistory) -> [Bool] { QuotaCycle.turns(of: window, history: history, now: now)["week"]?.map(\.usedReset) ?? [] }
+        let recorded = history([(-40, 41, 98, 2), (-30, 30, 98, 2), (-25, 24, 98, 2), (-24.9, 100, 143.1, 1), (-24.5, 97, 143.1, 1), (-6.4, 56, 143.1, 1), (-6, 100, 162, 1), (-2, 99, 166, 1)])
+        XCTAssertEqual(recorded.resetCounts?.map(\.count), [2, 1], "kept only when the number changes")
+        XCTAssertEqual(used(recorded), [true, false, false], "the later reset cost none")
+        XCTAssertEqual(used(history([(-40, 41, 98, nil), (-25, 24, 98, nil), (-24.9, 100, 143.1, nil), (-24.5, 97, 143.1, nil)])), [false, false, false])
+        // An unused reset that merely passed its date is gone as well, but nothing came back with it.
+        XCTAssertEqual(used(history([(-40, 41, 98, 1), (-30, 30, 98, 0), (-25, 24, 98, 0), (-24.9, 100, 143.1, 0), (-24.5, 97, 143.1, 0)])), [false, false, false])
+        let saved = try JSONEncoder().encode(recorded)
+        XCTAssertEqual(try JSONDecoder().decode(QuotaHistory.self, from: saved).resetCounts, recorded.resetCounts)
+        let old = try JSONDecoder().decode(QuotaHistory.self, from: Data(#"{"version":1,"series":{}}"#.utf8))
+        XCTAssertNil(old.resetCounts); XCTAssertEqual(old.resetsGone, [])
+    }
     func testAnUntouchedWindowIsNoTurn() {
         XCTAssertEqual(turns((0..<20).map { (Double($0) - 19, 100, Double($0) - 19 + 168) }), [])
         // One answer was five minutes old when it came and looks as if the window had begun.
@@ -38,6 +76,7 @@ final class QuotaCycleTests: XCTestCase {
         XCTAssertEqual(found.map(\.start), [at(-177), at(-34), at(-8.2)])
         XCTAssertEqual(found.map(\.end), [at(-34), at(-8.3), at(159.8)])
         XCTAssertEqual(found.map(\.beginsFull), [true, false, true])
+        XCTAssertEqual(found.map(\.began), [at(-177), at(-176.3), at(-8.2)], "the second account's own turn had begun long before")
         XCTAssertEqual(found[1].points.first?.remaining, 90)
     }
     func testAGapInTheReadingsHidesNoEarlyReset() {
