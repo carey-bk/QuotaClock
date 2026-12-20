@@ -34,7 +34,10 @@ public struct BailianCLITransport: ProductCLITransport {
         guard cancellation.register(process) else { throw CancellationError() }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timer.schedule(deadline: .now() + 20)
-        timer.setEventHandler { if process.isRunning { process.terminate() } }
+        timer.setEventHandler {
+            if process.isRunning { process.terminate() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        }
         timer.resume()
         defer { timer.cancel(); if process.isRunning { process.terminate() }; output.fileHandleForReading.closeFile() }
         var data = Data()

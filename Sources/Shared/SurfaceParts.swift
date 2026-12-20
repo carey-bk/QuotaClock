@@ -8,9 +8,14 @@ struct WindowText {
     func callAsFunction(_ key: String, _ values: CVarArg...) -> String { String(format: AppText.value(key, language), arguments: values) }
     var locale: Locale { Locale(identifier: language.localeIdentifier) }
 
-    func date(_ date: Date, _ pattern: String) -> String {
-        let formatter = DateFormatter(); formatter.locale = locale; formatter.dateFormat = pattern
-        return formatter.string(from: date)
+    func date(_ date: Date, _ pattern: String) -> String { Self.formatter(language.localeIdentifier, pattern).string(from: date) }
+    /// Making a formatter takes far longer than using it, and charts and lists need the same few over and over.
+    private static func formatter(_ locale: String, _ pattern: String) -> DateFormatter {
+        let key = "QuotaClock.date.\(locale).\(pattern)" as NSString, kept = Thread.current.threadDictionary
+        let formatter = kept[key] as? DateFormatter ?? DateFormatter()
+        if kept[key] == nil { formatter.locale = Locale(identifier: locale); formatter.dateFormat = pattern; kept[key] = formatter }
+        if formatter.timeZone != .current { formatter.timeZone = .current }
+        return formatter
     }
     /// The time today, or with the date on any other day.
     func clock(_ date: Date) -> String { self.date(date, Calendar.current.isDateInToday(date) ? "HH:mm" : "MM/dd HH:mm") }

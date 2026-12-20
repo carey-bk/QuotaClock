@@ -143,6 +143,9 @@ final class ProcessCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
+    /// Off when the one who runs the process ends it, after letting it finish what must not be cut off.
+    private let endsProcess: Bool
+    init(endsProcess: Bool = true) { self.endsProcess = endsProcess }
     var isCancelled: Bool {
         lock.lock(); defer { lock.unlock() }
         return cancelled
@@ -159,6 +162,6 @@ final class ProcessCancellation: @unchecked Sendable {
     func cancel() {
         lock.lock(); defer { lock.unlock() }
         cancelled = true
-        if let process, process.isRunning { process.terminate() }
+        if endsProcess, let process, process.isRunning { process.terminate() }
     }
 }

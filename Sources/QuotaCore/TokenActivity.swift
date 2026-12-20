@@ -637,6 +637,9 @@ public actor TokenActivityStore {
     private var value: TokenActivity?
     private var readAt: [String: Date] = [:]
     private var reading: Set<String> = []
+    /// Counting failed, for instance because the logs take longer than the engine has. Trying again at every refresh would keep the Mac busy.
+    private var failedAt: [String: Date] = [:]
+    private static let pauseAfterFailure: TimeInterval = 900
 
     public init(url: URL = TokenActivityStore.defaultURL, transport: any ProviderEngineTransport = BundledProviderEngine(), calendar: Calendar = .current) {
         self.url = url; self.transport = transport; self.calendar = calendar
@@ -671,7 +674,8 @@ public actor TokenActivityStore {
     /// Counts the logs of the last week again unless that happened within `age`, and those of a year once a week.
     public func readLogs(of services: Set<String>, olderThan age: TimeInterval, now: Date = .now) async -> TokenActivity {
         for service in services.sorted() {
-            guard let engineID = TokenLogs.engineIDs[service], !reading.contains(service), now.timeIntervalSince(readAt[service] ?? .distantPast) >= age else { continue }
+            guard let engineID = TokenLogs.engineIDs[service], !reading.contains(service), now.timeIntervalSince(readAt[service] ?? .distantPast) >= age,
+                  now.timeIntervalSince(failedAt[service] ?? .distantPast) >= Self.pauseAfterFailure else { continue }
             reading.insert(service)
             do {
                 let state = current()
@@ -684,9 +688,12 @@ public actor TokenActivityStore {
                         if year { $0.countedYear(service, now: now, calendar: calendar) }
                         else if backfill { $0.backfilledCost(service, now: now, calendar: calendar) }
                     }
-                    readAt[service] = now
+                    readAt[service] = now; failedAt[service] = nil
                 }
-            } catch { activityLog.error("\(service, privacy: .public) token logs not read: \(String(describing: type(of: error)), privacy: .public)") }
+            } catch {
+                failedAt[service] = now
+                activityLog.error("\(service, privacy: .public) token logs not read: \(String(describing: type(of: error)), privacy: .public)")
+            }
             reading.remove(service)
         }
         return current()

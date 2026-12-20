@@ -85,6 +85,13 @@ import Network
     private var recoveryTask: Task<Void, Never>?
     private var periodicTask: Task<Void, Never>?
     private var catchingUp = false
+    /// From the moment the Mac goes to sleep until someone wakes it. In between it wakes by itself for a few seconds,
+    /// dozens of times a night. Whatever is begun then is cut off by the next sleep, and a Codex login that was just
+    /// being renewed is lost with it.
+    private var asleep = false
+    private var sleepObserver: SleepObserver?
+    /// The controller of the running app, for the app delegate.
+    private(set) static weak var running: SnapshotController?
     private var widgetReloadTask: Task<Void, Never>?
     private var lastWidgetFingerprint: [String]?
     private var lastWidgetReload = Date.distantPast
@@ -122,9 +129,12 @@ import Network
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "com.quotaclock.connectivity"))
+        Self.running = self
+        sleepObserver = SleepObserver(prepare: { [weak self] in await self?.pause(for: "sleep", within: .seconds(10)) },
+                                      staysAwake: { [weak self] in self?.wokeUp() })
         let system = NSWorkspace.shared.notificationCenter
         systemObservers = [
-            system.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in self?.scheduleRecovery() },
+            system.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in self?.wokeUp(); self?.scheduleRecovery() },
             system.publisher(for: NSWorkspace.screensDidSleepNotification).sink { [weak self] _ in self?.displaysChanged(asleep: true) },
             system.publisher(for: NSWorkspace.screensDidWakeNotification).sink { [weak self] _ in self?.displaysChanged(asleep: false) },
             NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in
@@ -136,6 +146,7 @@ import Network
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5), tolerance: .seconds(2)) } catch { break }
                 guard let self else { break }
+                guard !self.asleep else { continue }
                 await self.observeCurrentCodexAccount()
                 if let stale = try? await self.coordinator?.markStale() { self.show(stale) }
                 await self.refreshIfDue()
@@ -151,24 +162,45 @@ import Network
     /// Someone started to look. Whatever was left alone longer than the shortest interval is read now,
     /// or a few seconds after a refresh that is already running.
     func catchUp() {
+        wokeUp()
         catchingUp = true
         Task { await refreshIfDue() }
     }
     private func refreshIfDue() async {
-        guard let coordinator, !refreshing, switchingAccountID == nil else { return }
+        guard let coordinator, !asleep, !refreshing, switchingAccountID == nil else { return }
         let looking = catchingUp
         catchingUp = false
         if await coordinator.hasAutomaticRefreshDue(catchingUp: looking) { await refreshAll(manual: false, catchingUp: looking) }
     }
     private func displaysChanged(asleep: Bool) {
         Task { await coordinator?.setDisplaysAsleep(asleep) }
-        if !asleep { scheduleRecovery() }
+        if !asleep { wokeUp(); scheduleRecovery() }
+    }
+    private func wokeUp() {
+        guard asleep else { return }
+        asleep = false
+        logger.notice("Awake: reading goes on")
+    }
+    /// Begins no more reads, and waits for those that must not be cut off.
+    private func pause(for reason: String, within limit: Duration) async {
+        asleep = true
+        recoveryTask?.cancel()
+        let start = ContinuousClock.now
+        await codexAccounts.settle(within: limit)
+        logger.notice("Paused for \(reason, privacy: .public) after \(Int((ContinuousClock.now - start) / .milliseconds(1))) ms")
+    }
+    /// Nil when the app can quit at once.
+    func prepareToQuit() -> Task<Void, Never>? {
+        guard refreshing || switchingAccountID != nil else { return nil }
+        return Task { await pause(for: "quitting", within: .seconds(8)) }
     }
     private func scheduleRecovery() {
+        // The network comes and goes during the short wakes as well.
+        guard !asleep else { return }
         recoveryTask?.cancel()
         recoveryTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            guard let self, let coordinator = self.coordinator else { return }
+            guard let self, !self.asleep, let coordinator = self.coordinator else { return }
             await coordinator.recoverConnectivity()
             self.logger.notice("Connectivity/wake recovery scheduled")
             // If another refresh or account switch is active, the periodic loop picks up the pending work.
@@ -483,6 +515,12 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
     }
     /// The menu bar item, refresh and alerts go on without a window.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    /// Quitting ends the programs that read the quotas. One of them may be renewing a Codex login at this moment.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let pending = MainActor.assumeIsolated({ SnapshotController.running?.prepareToQuit() }) else { return .terminateNow }
+        Task { @MainActor in await pending.value; sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { AppNavigator.shared.showMain() }
         return !hasVisibleWindows

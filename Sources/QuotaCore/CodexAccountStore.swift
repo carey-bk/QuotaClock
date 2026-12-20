@@ -65,6 +65,8 @@ public actor CodexAccountStore {
     private var switchRequested = false
     private var pendingSignIns: Set<UUID> = []
     private var monitoringTasks: [UUID: Task<CodexAccountData?, Error>] = [:]
+    /// Accounts whose login Codex may be renewing right now.
+    private var renewing: Set<UUID> = []
     private var seenLogin: [FileStamp?]?
     public init() {
         root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock/Accounts")
@@ -183,6 +185,14 @@ public actor CodexAccountStore {
         }
         throw AccountError.busy
     }
+    /// Calls off all reads and waits until no login can be lost by stopping now: before the app quits or the Mac sleeps.
+    public func settle(within limit: Duration) async {
+        let end = ContinuousClock.now + limit
+        while switchRequested || !renewing.isEmpty, ContinuousClock.now < end {
+            for task in monitoringTasks.values { task.cancel() }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+    }
     private func acquire(_ id: UUID) throws -> AccountLease {
         try prepare()
         guard !inFlight.contains(id) else { throw AccountError.busy }
@@ -201,9 +211,15 @@ public actor CodexAccountStore {
     private func reconcile(_ account: ProviderAccount, home: URL) throws {
         try ensureWriterStopped(home)
         let path = home.appendingPathComponent("auth.json")
-        guard let data = try? CodexSwitchTransaction.readRegularFile(path, limit: 131_072) else { throw AccountError.recoveryRequired }
+        let data: Data?
+        do { data = try CodexSwitchTransaction.readRegularFile(path, limit: 131_072) } catch { throw AccountError.recoveryRequired }
+        guard let credential = data.flatMap({ try? CodexCredential($0) }) else {
+            // Nothing was handed over yet, or it was cut off while being written. The Keychain has the only usable login.
+            // Keeping the remains would block this account for good.
+            try FileManager.default.removeItem(at: home)
+            return
+        }
         do {
-            let credential = try CodexCredential(data)
             guard credential.identityKey == account.identityKey, credential.refreshToken?.isEmpty == false else { throw AccountError.identityChanged }
             try remember(credential.data, id: account.id)
         } catch { throw AccountError.recoveryRequired }
@@ -235,9 +251,10 @@ public actor CodexAccountStore {
         let loginLease = try AccountLease(root.appendingPathComponent("login.lock"))
         defer { withExtendedLifetime((lease, loginLease)) {} }
         inFlight.insert(accountID); defer { inFlight.remove(accountID) }
-        // Never overwrite an uncommitted rotated credential with a fresh login.
+        // Save a login that an interrupted read left behind, in case this sign-in is called off.
+        // Remains that cannot be saved must not keep anyone from signing in again.
         if let previous, FileManager.default.fileExists(atPath: session(accountID).path) {
-            try reconcile(previous, home: session(accountID))
+            do { try reconcile(previous, home: session(accountID)) } catch AccountError.recoveryRequired {}
         }
         let home = root.appendingPathComponent("login-\(UUID().uuidString)")
         try Self.directory(home)
@@ -257,6 +274,8 @@ public actor CodexAccountStore {
             if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index] = account }
             else { accounts.append(account) }
         }
+        // The new login is stored. What is left of an older one could only take its place by mistake.
+        if FileManager.default.fileExists(atPath: session(accountID).path) { try? FileManager.default.removeItem(at: session(accountID)) }
         return account
     }
     private func monitorRead(_ id: UUID, home: URL, credential: CodexCredential?) async throws -> CodexAccountData? {
@@ -305,6 +324,7 @@ public actor CodexAccountStore {
             let credential = try CodexCredential(raw)
             guard credential.identityKey == account.identityKey else { throw AccountError.identityChanged }
             if let live = try? active.credential(), live.refreshToken == credential.refreshToken { throw AccountError.identityChanged }
+            renewing.insert(id); defer { renewing.remove(id) }
             try Self.directory(home)
             try Self.write(raw, to: home.appendingPathComponent("auth.json"))
             let result: Result<CodexAccountData?, Error>

@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import CommonCrypto
+import CryptoKit
 import Darwin
 
 /// Read-only Desktop OAuth support. Never refresh or rewrite another app's credentials.
@@ -49,9 +50,16 @@ public enum ClaudeDesktopCredentials {
         return accounts.count == 1 ? accounts.first : nil
     }
 
-    static func account() -> (token: String, plan: String?)? {
+    private static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/config.json")
+    /// Changes with the stored login, not with the other settings in the same file.
+    static func stamp() -> String? {
+        guard Bundle.main.bundleIdentifier == "com.quotaclock.app",
+              let data = try? CodexSwitchTransaction.readRegularFile(url, limit: 1_048_576),
+              let encoded = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["oauth:tokenCacheV2"] as? String else { return nil }
+        return SHA256.hash(data: Data(encoded.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+    static func account() throws -> (token: String, plan: String?)? {
         guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
-        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/config.json")
         guard let data = try? CodexSwitchTransaction.readRegularFile(url, limit: 1_048_576),
               let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let accountID = config["lastKnownAccountUuid"] as? String,
@@ -63,8 +71,12 @@ public enum ClaudeDesktopCredentials {
             kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne
         ] as CFDictionary, &result)
         guard status == errSecSuccess, let password = result as? Data,
-              let clear = decrypt(encrypted, password: password),
-              let account = decode(in: clear, accountID: accountID) else { return nil }
+              let clear = decrypt(encrypted, password: password) else { return nil }
+        guard let account = decode(in: clear, accountID: accountID) else {
+            // Everything but the time matches: the Desktop app will renew this login.
+            if decode(in: clear, accountID: accountID, at: .distantPast) != nil { throw ProviderFetchError.loginPaused }
+            return nil
+        }
         // Discard results if Desktop switched identity while Keychain access was pending.
         guard let fresh = try? CodexSwitchTransaction.readRegularFile(url, limit: 1_048_576), fresh == data else { return nil }
         return account

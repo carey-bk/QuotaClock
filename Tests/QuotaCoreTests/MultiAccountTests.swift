@@ -182,6 +182,42 @@ final class MultiAccountTests: XCTestCase {
         XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "work-refresh-rotated")
         try configure(); _ = try await store.fetch(account.id, at: .now)
     }
+    private func waitForRequest(_ method: String) async throws {
+        for _ in 0..<500 where !audit().contains(where: { $0["method"] as? String == method }) { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+    func testLoginBeingRenewedIsNotLostWhenTheReadIsCalledOffOrRunsOut() async throws {
+        try configure(); let store = store(), account = try await signIn(store)
+        try configure("slowRenewal")
+        let task = Task { try await store.fetch(account.id, at: .now) }
+        try await waitForRequest("account/read")
+        // Quitting and sleeping call the read off like this.
+        await store.settle(within: .seconds(10))
+        XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "work-refresh-rotated")
+        do { _ = try await task.value; XCTFail() } catch is CancellationError {}
+        do { _ = try await self.store(timeout: 0.6).fetch(account.id, at: .now); XCTFail() } catch ProviderFetchError.timeout {}
+        XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "work-refresh-rotated-rotated")
+    }
+    func testRemainsOfAnInterruptedReadNeverBlockAnAccountForGood() async throws {
+        try configure(); let store = store(), account = try await signIn(store)
+        let home = root.appendingPathComponent("store/sessions/\(account.id.uuidString)")
+        for remains in [nil, Data(), Data(#"{"auth_mode":"chatgpt","tok"#.utf8)] as [Data?] {
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            try remains?.write(to: home.appendingPathComponent("auth.json"))
+            let product = try await store.fetch(account.id, at: .now)
+            XCTAssertFalse(product.meters.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        }
+    }
+    func testSigningInAgainReplacesALoginThatCannotBeRecovered() async throws {
+        try configure(); let store = store(), account = try await signIn(store)
+        try configure("wrongIdentity")
+        do { _ = try await store.fetch(account.id, at: .now); XCTFail() } catch AccountError.recoveryRequired {}
+        try configure(credential: auth(token: "fresh"))
+        _ = try await store.signIn(signature: "Work", replacing: account.id, show: { _ in })
+        XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "fresh")
+        _ = try await store.fetch(account.id, at: .now)
+        XCTAssertEqual(try CodexCredential(XCTUnwrap(vault.read(account.id))).refreshToken, "fresh-rotated")
+    }
     func testSwitchCancelsSlowMonitorReconcilesRotationAndSkipsUsage() async throws {
         try configure(); let store = store(timeout: 20), account = try await signIn(store)
         let previous = await store.currentIdentity()
@@ -595,6 +631,7 @@ for line in sys.stdin:
         respond({'method':'account/login/completed','params':{'loginId':'fake-login','success':True}})
         continue
     if method == 'account/read' and auth.exists():
+        if mode == 'slowRenewal': time.sleep(1.2)
         value = json.loads(auth.read_text())
         if mode != 'steady': value['tokens']['refresh_token'] += '-rotated'
         if mode == 'wrongIdentity': value['tokens']['account_id'] = 'attacker'

@@ -35,3 +35,25 @@ accounts are in use.
   most every 5 minutes. The engine is told where `agy` is, because it would otherwise ask two login shells.
 - **Swift Charts takes over 200 MB of graphics memory for a moment whenever a chart is drawn.** What is always on
   show, like the overview, is drawn with plain shapes. The trend on the source pages still uses it.
+
+## Sleep, quitting and logins (build 143)
+
+A closed Mac wakes by itself for 2 to 23 seconds, 26 times on 2026-12-20. Until build 142 the app began its reads in
+these moments. They cost battery, mostly failed, and the next sleep cut them off. That is dangerous for Codex: a
+renewal ends the old login at once, so a Codex that is stopped before it has stored the new one signs the account out.
+
+- **Nothing is read from the moment the Mac goes to sleep until someone wakes it** (`SnapshotController.asleep`,
+  `SleepObserver`). `NSWorkspace.didWakeNotification` is not sent for the short wakes. The panel and the window end
+  the pause as well.
+- **A read that may renew a login is never just stopped.** When it is called off or out of time, it may still finish
+  the request in which Codex renews (`IsolatedCodexRPC.renewalGrace`). Sleeping and quitting call the reads off and
+  wait for that (`CodexAccountStore.settle`), usually one to two seconds.
+- **Remains of an interrupted read never block an account.** Without a usable login in them the Keychain's copy counts,
+  and signing in again replaces whatever is left.
+- **One source cannot hold up the others.** After three minutes it counts as timed out, and it is not started a second
+  time until the first attempt is over.
+- **Claude's login is renewed only by Claude.** While its access has run out, the last figures stay, and the source is
+  read again as soon as the stored login changes.
+
+Build 143 uses 72 MB (96 MB at most after the start) and 0.4% CPU without a window while one account is in use and
+read every minute. The first minutes after a start show more because of the first reading of the logs.

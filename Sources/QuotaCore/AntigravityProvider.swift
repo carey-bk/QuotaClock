@@ -171,6 +171,8 @@ private actor AntigravityLocalTokenCache {
             }
         } catch {
             // Token stats are optional enrichment; keep last known value and never block quota reads.
+            // Counting costs up to 15 seconds, so a failure is not repeated with every read either.
+            cachedAt = date.addingTimeInterval(900 - ttl)
         }
         return cached
     }

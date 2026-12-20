@@ -120,9 +120,13 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
 public protocol ProductAdapter: Sendable {
     var descriptor: ProductDescriptor { get }
     var minimumRefreshInterval: TimeInterval { get }
+    /// Changes when the login behind the product is stored anew, so that a source without a valid login is read again at once.
+    /// Asked every few seconds then, so it must be cheap and ask nobody for permission.
+    var loginStamp: String? { get }
     func fetchProduct(at date: Date) async throws -> ProductQuota
 }
 public extension ProductAdapter {
+    var loginStamp: String? { nil }
     /// Adapters may impose a longer endpoint-specific minimum.
     var minimumRefreshInterval: TimeInterval { 30 }
 }
@@ -174,6 +178,7 @@ public struct LegacyProductAdapter: ProductAdapter {
     private let adapter: any ProviderAdapter
     public let descriptor: ProductDescriptor
     public var minimumRefreshInterval: TimeInterval { adapter.minimumRefreshInterval }
+    public var loginStamp: String? { adapter.loginStamp }
     public init(_ adapter: any ProviderAdapter) {
         self.adapter = adapter
         descriptor = ProviderCatalog.products.first { $0.id == ProviderCatalog.legacyProductID(adapter.providerID) } ??

@@ -171,6 +171,15 @@ public enum ProviderEngineConfiguration {
         _ = try load(provider)
         return file
     }
+    /// A crash in the middle of a run leaves its file with the secrets behind. No run takes ten minutes.
+    private static func removeLeftovers(in directory: URL, now: Date = .now) {
+        for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            where url.lastPathComponent.hasPrefix(".runtime-") {
+            guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  now.timeIntervalSince(modified) > 600 else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
     /// Materializes Keychain-backed secrets into a private 0600 file only for the duration of one engine run.
     static func withRuntimeConfig<T>(_ provider: String, root: URL = directory, _ body: (URL) throws -> T) throws -> T {
         let file = try url(provider, root: root)
@@ -195,6 +204,7 @@ public enum ProviderEngineConfiguration {
         guard data.count <= 262_144 else { throw ProviderFetchError.invalidResponse }
         let parent = file.deletingLastPathComponent()
         try ensurePrivateDirectory(parent)
+        removeLeftovers(in: parent)
         let runtimeFile = parent.appendingPathComponent(".runtime-\(UUID().uuidString).json")
         let fd = open(runtimeFile.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw ProviderFetchError.unavailable }

@@ -85,6 +85,7 @@ Available|利用可能|사용 가능|Disponible
 Unavailable|利用不可|사용 불가|Indisponible
 Healthy|正常|정상|Normal
 Stale|期限切れのデータ|오래된 데이터|Données périmées
+Claude renews its login when you use it next|次に Claude を使うとログインが自動的に更新されます|다음에 Claude를 사용하면 로그인이 자동으로 갱신됩니다|Claude renouvellera sa connexion à sa prochaine utilisation
 Authentication required|ログインが必要|로그인 필요|Connexion requise
 Rate limited|リクエスト制限中|요청 제한됨|Limite de requêtes atteinte
 Error|エラー|오류|Erreur

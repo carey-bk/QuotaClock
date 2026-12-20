@@ -292,9 +292,11 @@ public enum QuotaFormat {
 public protocol ProviderAdapter: Sendable {
     var providerID: String { get }
     var minimumRefreshInterval: TimeInterval { get }
+    var loginStamp: String? { get }
     func fetchQuota(at date: Date) async throws -> ProviderQuota
 }
 public extension ProviderAdapter {
+    var loginStamp: String? { nil }
     var minimumRefreshInterval: TimeInterval { 30 }
 }
 

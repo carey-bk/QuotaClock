@@ -5,6 +5,8 @@ import Security
 
 public enum ProviderFetchError: Error, LocalizedError, Sendable {
     case authenticationRequired, unavailable, rateLimited, timeout, invalidResponse
+    /// The login is intact, but only its owner may renew it. Claude does so when it is used next.
+    case loginPaused
     public var errorDescription: String? {
         switch self {
         case .authenticationRequired: return "Authentication required"
@@ -12,12 +14,13 @@ public enum ProviderFetchError: Error, LocalizedError, Sendable {
         case .rateLimited: return "Rate limited"
         case .timeout: return "Request timed out"
         case .invalidResponse: return "Provider response changed"
+        case .loginPaused: return "Claude renews its login when you use it next"
         }
     }
     public var healthState: ProviderHealthState {
         switch self {
         case .authenticationRequired: return .authenticationRequired
-        case .unavailable: return .unavailable
+        case .unavailable, .loginPaused: return .unavailable
         case .rateLimited: return .rateLimited
         case .timeout, .invalidResponse: return .error
         }
@@ -262,7 +265,7 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
     /// The OAuth usage endpoint answers 429 when polled every minute (seen live with
     /// Retry-After: 0); five minutes matches the upstream engine's rate-limit cooldown.
     public var minimumRefreshInterval: TimeInterval { 300 }
-    private let credential: @Sendable () -> (token: String, plan: String?)?
+    private let credential: @Sendable () throws -> (token: String, plan: String?)?
     private let client: any ProviderHTTPClient
     private var localUsageEnabled = false
     public init(credential: @escaping @Sendable () -> String?, client: any ProviderHTTPClient = ClaudeHTTPClient()) {
@@ -272,14 +275,26 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
         self.localUsageEnabled = true
         self.credential = {
             if UserDefaults.standard.string(forKey: "claude.loginSource") == "desktop" {
-                return ClaudeDesktopCredentials.account()
+                return try ClaudeDesktopCredentials.account()
             }
-            return ClaudeCredentialSource.account()
+            return try ClaudeCredentialSource.account()
         }; self.client = client
     }
+    public var loginStamp: String? {
+        guard localUsageEnabled else { return nil }
+        return UserDefaults.standard.string(forKey: "claude.loginSource") == "desktop" ? ClaudeDesktopCredentials.stamp() : ClaudeCredentialSource.stamp()
+    }
     public func fetchQuota(at date: Date) async throws -> ProviderQuota {
+        guard let account = try credential() else { throw ProviderFetchError.authenticationRequired }
+        do { return try await read(account, at: date) }
+        catch ProviderFetchError.authenticationRequired {
+            // Claude may have renewed its login between the look at it and the request.
+            guard let renewed = try credential(), renewed.token != account.token else { throw ProviderFetchError.authenticationRequired }
+            return try await read(renewed, at: date)
+        }
+    }
+    private func read(_ account: (token: String, plan: String?), at date: Date) async throws -> ProviderQuota {
         let loginSource = UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
-        guard let account = credential() else { throw ProviderFetchError.authenticationRequired }
         let token = account.token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw ProviderFetchError.authenticationRequired }
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1")!, cachePolicy: .reloadIgnoringLocalCacheData)
@@ -366,11 +381,29 @@ public enum ClaudeCredentialSource {
         default: return nil
         }
     }
-    public static func accessToken() -> String? { account()?.token }
-    static func account() -> (token: String, plan: String?)? {
+    /// Whether the login is there and can be renewed, and only its access has run out.
+    static func isPaused(_ data: Data, at date: Date = .now) -> Bool {
+        guard accessToken(in: data, at: date) == nil, accessToken(in: data, at: .distantPast) != nil,
+              let oauth = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["claudeAiOauth"] as? [String: Any] else { return false }
+        return (oauth["refreshToken"] as? String)?.isEmpty == false
+    }
+    private static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
+    /// When the login was stored last. Reads no secret, so macOS asks for no permission.
+    static func stamp() -> String? {
         guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
-        func decode(_ data: Data) -> (token: String, plan: String?)? {
-            accessToken(in: data).map { ($0, plan(in: data)) }
+        var result: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Claude Code-credentials",
+                                    kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let date = (result as? [String: Any])?[kSecAttrModificationDate as String] as? Date {
+            return String(date.timeIntervalSinceReferenceDate)
+        }
+        return FileStamp.read(file).map { String(describing: $0) }
+    }
+    static func account() throws -> (token: String, plan: String?)? {
+        guard Bundle.main.bundleIdentifier == "com.quotaclock.app" else { return nil }
+        func decode(_ data: Data) throws -> (token: String, plan: String?)? {
+            if isPaused(data) { throw ProviderFetchError.loginPaused }
+            return accessToken(in: data).map { ($0, plan(in: data)) }
         }
         // Read only: Claude Code owns refresh and credential storage. On macOS its Keychain is authoritative.
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
@@ -378,11 +411,10 @@ public enum ClaudeCredentialSource {
             kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecSuccess, let data = result as? Data { return decode(data) }
+        if status == errSecSuccess, let data = result as? Data { return try decode(data) }
         // Do not bypass a denied Keychain read with a possibly unrelated file account.
         guard status == errSecItemNotFound else { return nil }
-        let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
-        guard let data = try? CodexSwitchTransaction.readRegularFile(path, limit: 1_048_576) else { return nil }
-        return decode(data)
+        guard let data = try? CodexSwitchTransaction.readRegularFile(file, limit: 1_048_576) else { return nil }
+        return try decode(data)
     }
 }

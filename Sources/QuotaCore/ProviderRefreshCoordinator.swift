@@ -13,7 +13,19 @@ public actor ProviderRefreshCoordinator {
     private var failures: [String: Int] = [:]
     private var retryAfter: [String: Date] = [:]
     private var inFlight: Set<String> = []
-    private var inFlightTasks: [String: Task<Void, Never>] = [:]
+    private var inFlightTasks: [String: Task<Reading, Never>] = [:]
+    /// When a read began, also if its outcome could not be published.
+    private var attempted: [String: Date] = [:]
+    private var loginAtRead: [String: String] = [:]
+    /// The login that did not work. A source is read again as soon as its login is another one.
+    private var rejectedLogin: [String: String] = [:]
+    /// One source must never keep all others from being read, however long a program or a permission dialog behind it takes.
+    private let readLimit: Duration
+    private struct Reading: Sendable {
+        let id: String, version: Int, scope: String?, result: Result<ProductQuota, Error>, attempt: Date
+        /// Given up on while it goes on. It must end before the source is read again.
+        var overdue = false
+    }
     private var generation: [String: Int] = [:]
     private var publishSequence: UInt64 = 0
     private var connectivityFailures: Set<String> = []
@@ -27,8 +39,9 @@ public actor ProviderRefreshCoordinator {
     public static let freshnessThreshold: TimeInterval = 15 * 60
 
     public init(adapters: [any ProductAdapter], publisher: SnapshotPublisher, existing: QuotaSnapshot?, preferences: PlatformPreferences,
-                history: QuotaHistoryStore? = nil, historyScope: @escaping @Sendable (String) -> String? = { _ in nil }) {
-        self.history = history; self.historyScope = historyScope
+                history: QuotaHistoryStore? = nil, historyScope: @escaping @Sendable (String) -> String? = { _ in nil },
+                readLimit: Duration = .seconds(180)) {
+        self.history = history; self.historyScope = historyScope; self.readLimit = readLimit
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.descriptor.id, $0) })
         self.publisher = publisher; self.preferences = preferences
         snapshot = existing ?? QuotaSnapshot(generatedAt: .now, providers: [])
@@ -39,7 +52,7 @@ public actor ProviderRefreshCoordinator {
         snapshot.providers.removeAll { !activeProviders.contains($0.id) || $0.health == nil }
     }
     public init(adapters: [any ProviderAdapter], publisher: SnapshotPublisher, existing: QuotaSnapshot?, enabled: Set<String>) {
-        history = nil; historyScope = { _ in nil }
+        history = nil; historyScope = { _ in nil }; readLimit = .seconds(180)
         let wrapped = adapters.map { LegacyProductAdapter($0) }
         self.adapters = Dictionary(uniqueKeysWithValues: wrapped.map { ($0.descriptor.id, $0) })
         self.publisher = publisher
@@ -75,7 +88,7 @@ public actor ProviderRefreshCoordinator {
         generation[id, default: 0] += 1
         inFlightTasks.removeValue(forKey: id)?.cancel()
         inFlight.remove(id)
-        adapters[id] = nil; products[id] = nil; retryAfter[id] = nil
+        adapters[id] = nil; products[id] = nil; retryAfter[id] = nil; attempted[id] = nil; rejectedLogin[id] = nil
         connectivityFailures.remove(id)
         refreshAfterCredentialChange.remove(id)
     }
@@ -96,7 +109,8 @@ public actor ProviderRefreshCoordinator {
     /// `catchingUp` stands for someone who just started to look: only the shortest interval counts.
     private func nextRefresh(_ id: String, _ adapter: any ProductAdapter, catchingUp: Bool) -> Date {
         if refreshAfterCredentialChange.contains(id) { return .distantPast }
-        let product = products[id], attempt = product?.health?.lastAttempt
+        if let rejected = rejectedLogin[id], (adapter.loginStamp ?? "") != rejected { return .distantPast }
+        let product = products[id], attempt = [product?.health?.lastAttempt, attempted[id]].compactMap { $0 }.max()
         return preferences.refreshPreference.nextRefresh(after: attempt, minimum: adapter.minimumRefreshInterval, retryAfter: retryAfter[id],
             unchangedSince: catchingUp ? nil : product?.metricChangedAt,
             nextReset: attempt.flatMap { attempt in product?.meters.compactMap(\.resetAt).filter { $0 > attempt }.min() },
@@ -180,7 +194,7 @@ public actor ProviderRefreshCoordinator {
         generation[productID, default: 0] += 1
         inFlightTasks.removeValue(forKey: productID)?.cancel()
         inFlight.remove(productID)
-        retryAfter[productID] = nil
+        retryAfter[productID] = nil; attempted[productID] = nil; rejectedLogin[productID] = nil
         refreshAfterCredentialChange.insert(productID)
         // A different credential/profile must not inherit another account's healthy values.
         products[productID] = nil
@@ -188,37 +202,35 @@ public actor ProviderRefreshCoordinator {
         catch { publicationFailed = true; return nil }
     }
     private func refresh(ids: [String], manual: Bool, catchingUp: Bool = false, onUpdate: @Sendable (QuotaSnapshot) async -> Void) async {
-        await withTaskGroup(of: (String, Int, String?, Result<ProductQuota, Error>, Date).self) { group in
+        await withTaskGroup(of: Reading.self) { group in
             for id in ids {
                 guard preferences.isProductEnabled(id), let adapter = adapters[id], !inFlight.contains(id),
                       manual || nextRefresh(id, adapter, catchingUp: catchingUp) <= .now else { continue }
                 refreshAfterCredentialChange.remove(id)
                 inFlight.insert(id)
+                attempted[id] = .now; loginAtRead[id] = adapter.loginStamp ?? ""; rejectedLogin[id] = nil
                 let version = generation[id, default: 0], scope = historyScope(id)
-                let task = Task<(String, Int, String?, Result<ProductQuota, Error>, Date), Never> {
+                let task = Task<Reading, Never> {
                     let now = Date()
                     do {
                         let product = try await adapter.fetchProduct(at: now).validated()
                         guard product.id == id, product.providerID == adapter.descriptor.providerID else { throw ProviderFetchError.invalidResponse }
-                        return (id, version, scope, .success(product), now)
-                    } catch { return (id, version, scope, .failure(error), now) }
+                        return Reading(id: id, version: version, scope: scope, result: .success(product), attempt: now)
+                    } catch { return Reading(id: id, version: version, scope: scope, result: .failure(error), attempt: now) }
                 }
-                inFlightTasks[id] = Task { _ = await task.value }
-                group.addTask {
-                    await withTaskCancellationHandler {
-                        await task.value
-                    } onCancel: {
-                        task.cancel()
-                    }
+                inFlightTasks[id] = task
+                group.addTask { [readLimit] in
+                    let late = Reading(id: id, version: version, scope: scope, result: .failure(ProviderFetchError.timeout), attempt: .now, overdue: true)
+                    return await Self.outcome(of: task, within: readLimit, otherwise: late) { await self.ended(id, version: version) }
                 }
             }
-            for await (id, version, scope, result, attempt) in group {
-                if generation[id, default: 0] == version {
-                    inFlight.remove(id)
-                    inFlightTasks.removeValue(forKey: id)
-                }
+            for await reading in group {
+                let id = reading.id, version = reading.version, scope = reading.scope, result = reading.result, attempt = reading.attempt
+                if generation[id, default: 0] == version, !reading.overdue { ended(id, version: version) }
                 guard preferences.isProductEnabled(id), generation[id, default: 0] == version else { continue }
-                if case .failure(let error) = result, error is CancellationError { continue }
+                if case .failure(let error) = result, error is CancellationError { attempted[id] = nil; continue }
+                // Signing in or switching has the account for a moment. That says nothing about its quota.
+                if case .failure(let error as AccountError) = result, error == .busy { retryAfter[id] = Date().addingTimeInterval(30); continue }
                 let previousProduct = products[id]
                 reconcile(id: id, result: result, attemptedAt: attempt)
                 // A login switched while the request was in flight leaves its owner unknown.
@@ -234,6 +246,30 @@ public actor ProviderRefreshCoordinator {
                 }
             }
         }
+    }
+    private func ended(_ id: String, version: Int) {
+        guard generation[id, default: 0] == version else { return }
+        inFlight.remove(id)
+        inFlightTasks.removeValue(forKey: id)
+    }
+    /// The task's outcome, or `late` when it takes longer than `limit`. `ended` is called once such a task is over after all.
+    private static func outcome(of task: Task<Reading, Never>, within limit: Duration, otherwise late: Reading,
+                                ended: @escaping @Sendable () async -> Void) async -> Reading {
+        let (stream, answers) = AsyncStream.makeStream(of: Reading.self)
+        Task { answers.yield(await task.value); answers.finish() }
+        let alarm = Task {
+            // Time spent asleep does not count.
+            do { try await Task.sleep(for: limit, clock: .suspending) } catch { return }
+            answers.yield(late); answers.finish()
+        }
+        defer { alarm.cancel() }
+        let first = await withTaskCancellationHandler { await stream.first { _ in true } } onCancel: { task.cancel() }
+        guard let first else { return await task.value }
+        if first.overdue {
+            task.cancel()
+            Task { _ = await task.value; await ended() }
+        }
+        return first
     }
     private func reconcile(id: String, result: Result<ProductQuota, Error>, attemptedAt: Date) {
         let completedAt = Date()
@@ -260,8 +296,10 @@ public actor ProviderRefreshCoordinator {
                 }
             } else if error is URLError { connectivityFailures.insert(id) }
             let state = (error as? ProviderFetchError)?.healthState ?? .error
+            let needsLogin = state == .authenticationRequired || (error as? ProviderFetchError) == .loginPaused
+            if needsLogin { rejectedLogin[id] = loginAtRead[id] }
             let count = min(6, failures[id, default: 0] + 1); failures[id] = count
-            retryAfter[id] = completedAt.addingTimeInterval(state == .authenticationRequired ? 15 * 60 : min(3600, 300 * pow(2, Double(count - 1))))
+            retryAfter[id] = completedAt.addingTimeInterval(needsLogin ? 15 * 60 : min(3600, 300 * pow(2, Double(count - 1))))
             guard let adapter = adapters[id] else { return }
             let descriptor = adapter.descriptor
             var product = products[id] ?? ProductQuota(id: id, providerID: descriptor.providerID,
