@@ -39,6 +39,7 @@ extension CostUsageScanner {
         /// Requests with tokens whose cost is known; marked or unresolvable requests are counted separately.
         var pricedRequestCount = 0
         var unpricedRequestCount = 0
+        var unpricedTokens = 0
 
         var optionalStandardCostUSD: Double? {
             self.sawStandardCost ? self.standardCostUSD : nil
@@ -120,7 +121,12 @@ extension CostUsageScanner {
                 pricingResolver: pricingResolver)
             else {
                 breakdown.hasIncompletePricing = breakdown.hasIncompletePricing || hasTokens
-                if hasTokens { breakdown.unpricedRequestCount += 1 }
+                if hasTokens {
+                    breakdown.unpricedRequestCount += 1
+                    let unpriced = (row.unpricedTokens ?? 0) > 0 ? (row.unpricedTokens ?? 0) : tokenCount
+                    let (sum, overflow) = breakdown.unpricedTokens.addingReportingOverflow(max(0, unpriced))
+                    breakdown.unpricedTokens = overflow ? .max : sum
+                }
                 continue
             }
             if hasTokens { breakdown.pricedRequestCount += 1 }
@@ -1242,6 +1248,11 @@ extension CostUsageScanner {
         }
         var entries: [CostUsageDailyReport.Entry] = []
         var temporalBuckets = TemporalBuckets()
+        var codexWindowAccumulators: [(planType: String?, resetAt: Int64, tokens: Int, costUSD: Double, unpricedTokens: Int)] = []
+        let recentWindowCutoff: Int64 = {
+            let end = Self.parseDayKey(range.untilKey, calendar: range.calendar) ?? Date()
+            return Int64(end.timeIntervalSince1970) - 14 * 86_400
+        }()
         var totalInput = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalCacheRead = CostUsageDailyReport.OptionalCountAccumulator(0)
         var totalOutput = CostUsageDailyReport.OptionalCountAccumulator(0)
@@ -1342,7 +1353,32 @@ extension CostUsageScanner {
                     allowIncluded: breakdown.costUSD != nil,
                     calendar: range.calendar,
                     into: &temporalBuckets,
-                    onPricedRow: onPricedRow)
+                    onPricedRow: { row, cost, isComplete in
+                        onPricedRow?(row, cost, isComplete)
+                        guard let resetAt = row.secondaryResetAt, resetAt >= recentWindowCutoff else { return }
+                        let rowTokens = max(0, row.input) + max(0, row.output)
+                        guard rowTokens > 0 else { return }
+                        let rowCost = (cost != nil && cost!.isFinite && cost! >= 0) ? cost! : 0
+                        let rowUnpriced = (cost == nil || !isComplete)
+                            ? ((row.unpricedTokens ?? 0) > 0 ? (row.unpricedTokens ?? 0) : rowTokens)
+                            : 0
+                        let normalizedPlan = row.planType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        let plan = normalizedPlan?.isEmpty == false ? normalizedPlan : nil
+                        if let idx = codexWindowAccumulators.firstIndex(where: {
+                            $0.planType == plan && abs($0.resetAt - resetAt) <= 120
+                        }) {
+                            let (sumTok, tokOver) = codexWindowAccumulators[idx].tokens.addingReportingOverflow(rowTokens)
+                            codexWindowAccumulators[idx].tokens = tokOver ? .max : sumTok
+                            codexWindowAccumulators[idx].costUSD += rowCost
+                            let (sumUnp, unpOver) = codexWindowAccumulators[idx].unpricedTokens.addingReportingOverflow(rowUnpriced)
+                            codexWindowAccumulators[idx].unpricedTokens = unpOver ? .max : sumUnp
+                            if resetAt > codexWindowAccumulators[idx].resetAt {
+                                codexWindowAccumulators[idx].resetAt = resetAt
+                            }
+                        } else {
+                            codexWindowAccumulators.append((plan, resetAt, rowTokens, rowCost, rowUnpriced))
+                        }
+                    })
             }
             if let entryCost = entry.costUSD {
                 totalCost += entryCost
@@ -1360,11 +1396,23 @@ extension CostUsageScanner {
                 totalTokens: totalTokens.value,
                 totalCostUSD: costSeen && totalCost.isFinite ? totalCost : nil)
 
+        let codexWindows = codexWindowAccumulators
+            .sorted { $0.resetAt == $1.resetAt ? ($0.planType ?? "") < ($1.planType ?? "") : $0.resetAt > $1.resetAt }
+            .map {
+                CostUsageCodexWindow(
+                    planType: $0.planType,
+                    secondaryResetAt: $0.resetAt,
+                    totalTokens: $0.tokens,
+                    costUSD: $0.costUSD,
+                    unpricedTokens: $0.unpricedTokens)
+            }
+
         return CostUsageDailyReport(
             data: entries,
             summary: summary,
             hourly: self.sortedHourlyEntries(temporalBuckets.hourly),
-            quotaSlices: self.sortedQuotaSlices(temporalBuckets.quotaSlices))
+            quotaSlices: self.sortedQuotaSlices(temporalBuckets.quotaSlices),
+            codexWindows: codexWindows)
     }
 
     static func sortedModelBreakdowns(_ breakdowns: [CostUsageDailyReport.ModelBreakdown])

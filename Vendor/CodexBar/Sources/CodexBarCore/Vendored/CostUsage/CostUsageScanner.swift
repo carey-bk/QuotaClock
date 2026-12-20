@@ -525,6 +525,9 @@ enum CostUsageScanner {
         var unpricedTokens: Int?
         var pricingModel: String?
         var pricingMode: String?
+        /// Weekly rate-limit window reset timestamp (Unix seconds) and plan type from `token_count`.
+        var secondaryResetAt: Int64?
+        var planType: String?
         /// Classified on report copies only; never written to the cache.
         var isIncludedInPlan: Bool?
 
@@ -543,6 +546,8 @@ enum CostUsageScanner {
             unpricedTokens: Int? = nil,
             pricingModel: String? = nil,
             pricingMode: String? = nil,
+            secondaryResetAt: Int64? = nil,
+            planType: String? = nil,
             responseID: String? = nil,
             requestMirrorKeys: [String]? = nil)
         {
@@ -562,6 +567,8 @@ enum CostUsageScanner {
             self.unpricedTokens = unpricedTokens
             self.pricingModel = pricingModel
             self.pricingMode = pricingMode
+            self.secondaryResetAt = secondaryResetAt
+            self.planType = planType
         }
     }
 
@@ -3539,6 +3546,26 @@ enum CostUsageScanner {
         let turnID: String?
         let last: CostUsageCodexTotals?
         let total: CostUsageCodexTotals?
+        let secondaryResetAt: Int64?
+        let planType: String?
+
+        init(
+            timestamp: String,
+            model: String?,
+            turnID: String?,
+            last: CostUsageCodexTotals?,
+            total: CostUsageCodexTotals?,
+            secondaryResetAt: Int64? = nil,
+            planType: String? = nil)
+        {
+            self.timestamp = timestamp
+            self.model = model
+            self.turnID = turnID
+            self.last = last
+            self.total = total
+            self.secondaryResetAt = secondaryResetAt
+            self.planType = planType
+        }
     }
 
     struct CodexRequestUsageRecord: Codable, Equatable {
@@ -3633,6 +3660,10 @@ enum CostUsageScanner {
     private static let codexJSONFieldCwd = Array("cwd".utf8)
     private static let codexJSONFieldCurrentWorkingDirectory = Array("current_working_directory".utf8)
     private static let codexJSONFieldCurrentWorkingDirectoryCamel = Array("currentWorkingDirectory".utf8)
+    private static let codexJSONFieldRateLimits = Array("rate_limits".utf8)
+    private static let codexJSONFieldSecondary = Array("secondary".utf8)
+    private static let codexJSONFieldResetsAt = Array("resets_at".utf8)
+    private static let codexJSONFieldPlanType = Array("plan_type".utf8)
 
     static func codexModelEvidence(_ raw: String?) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
@@ -3783,6 +3814,14 @@ enum CostUsageScanner {
                 }
                 if payloadType == "task_started" { return .taskStarted(turnID: turnID) }
                 guard payloadType == "token_count", let timestamp, let info else { return nil }
+                let rateLimits = object(Self.codexJSONFieldRateLimits, in: payload)
+                let secondary = object(Self.codexJSONFieldSecondary, in: rateLimits)
+                let secondaryResetAt = secondary.flatMap {
+                    Self.extractJSONByteIntField(Self.codexJSONFieldResetsAt, from: buffer, in: $0, atDepth: 1)
+                }.flatMap { $0 > 0 ? Int64($0) : nil }
+                let planType = string(Self.codexJSONFieldPlanType, in: rateLimits)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                    .flatMap { $0.isEmpty ? nil : $0 }
                 return .tokenCount(CodexTokenCountRecord(
                     timestamp: timestamp,
                     model: Self.codexModelEvidence(string(Self.codexJSONFieldModel, in: info))
@@ -3791,7 +3830,9 @@ enum CostUsageScanner {
                         ?? Self.codexModelEvidence(string(Self.codexJSONFieldModel, in: root)),
                     turnID: turnID,
                     last: Self.codexTotals(from: buffer, in: object(Self.codexJSONFieldLastTokenUsage, in: info)),
-                    total: Self.codexTotals(from: buffer, in: object(Self.codexJSONFieldTotalTokenUsage, in: info))))
+                    total: Self.codexTotals(from: buffer, in: object(Self.codexJSONFieldTotalTokenUsage, in: info)),
+                    secondaryResetAt: secondaryResetAt,
+                    planType: planType))
             default:
                 return nil
             }
@@ -3867,6 +3908,13 @@ enum CostUsageScanner {
                     reasoning: (usage["reasoning_output_tokens"] as? NSNumber)
                         .map { min(max(0, $0.intValue), output) })
             }
+            let rateLimits = payload["rate_limits"] as? [String: Any]
+            let secondary = rateLimits?["secondary"] as? [String: Any]
+            let secondaryResetAt = (secondary?["resets_at"] as? NSNumber)
+                .flatMap { $0.int64Value > 0 ? $0.int64Value : nil }
+            let planType = (rateLimits?["plan_type"] as? String)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .flatMap { $0.isEmpty ? nil : $0 }
             return .tokenCount(CodexTokenCountRecord(
                 timestamp: timestamp,
                 model: Self.codexModelEvidence(info?["model"] as? String)
@@ -3875,7 +3923,9 @@ enum CostUsageScanner {
                     ?? Self.codexModelEvidence(object["model"] as? String),
                 turnID: Self.codexTurnID(from: payload),
                 last: (info?["last_token_usage"] as? [String: Any]).map(totals),
-                total: (info?["total_token_usage"] as? [String: Any]).map(totals)))
+                total: (info?["total_token_usage"] as? [String: Any]).map(totals),
+                secondaryResetAt: secondaryResetAt,
+                planType: planType))
         default:
             return nil
         }
@@ -4483,6 +4533,8 @@ enum CostUsageScanner {
             responseID: String? = nil,
             mirrorKeys: [String]? = nil,
             retainedPricing: CodexUsageRow? = nil,
+            secondaryResetAt: Int64? = nil,
+            planType: String? = nil,
             endOffset: Int64? = nil) -> Int
         {
             let index = codexUsageRowIndex
@@ -4520,6 +4572,8 @@ enum CostUsageScanner {
                 unpricedTokens: pricing?.unpricedTokens,
                 pricingModel: pricing?.pricingModel,
                 pricingMode: pricing?.pricingMode ?? observedMode,
+                secondaryResetAt: secondaryResetAt ?? pricing?.secondaryResetAt,
+                planType: planType ?? pricing?.planType,
                 responseID: responseID,
                 requestMirrorKeys: mirrorKeys))
             rowSourceEndOffsets[index] = endOffset
@@ -4921,6 +4975,12 @@ enum CostUsageScanner {
             // Observe legacy counters even when the ledger owns the row. Later legacy-only events
             // still need their original baseline and replay/containment protection.
             if let key = mirror?.snapshot, let responseID = requestLedger.mirroredResponses?[key] {
+                if record.secondaryResetAt != nil || record.planType != nil,
+                   let matchIdx = rows.lastIndex(where: { $0.responseID == responseID })
+                {
+                    if rows[matchIdx].secondaryResetAt == nil { rows[matchIdx].secondaryResetAt = record.secondaryResetAt }
+                    if rows[matchIdx].planType == nil { rows[matchIdx].planType = record.planType }
+                }
                 requestLedger.rememberMirrors([observationKey], responseID: responseID)
                 rememberMirroredLegacyPricingKey(
                     responseID: responseID,
@@ -4933,7 +4993,9 @@ enum CostUsageScanner {
                         timestampUnixMs: unixMilliseconds(from: record.timestamp),
                         input: deltaUsage.input,
                         cached: deltaUsage.cached,
-                        output: deltaUsage.output),
+                        output: deltaUsage.output,
+                        secondaryResetAt: record.secondaryResetAt,
+                        planType: record.planType),
                     mirror: (key, mirror?.owningResponseID))
                 return
             }
@@ -4948,6 +5010,8 @@ enum CostUsageScanner {
                 timestamp: record.timestamp,
                 turnID: record.turnID ?? currentTurnID,
                 mirrorKeys: mirrorKeys,
+                secondaryResetAt: record.secondaryResetAt,
+                planType: record.planType,
                 endOffset: sourceEndOffset)
             for key in mirrorKeys ?? [] {
                 requestLedger.legacyRowIndices[key] = eventIndex

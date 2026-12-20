@@ -46,6 +46,11 @@ extension CostUsageScanner {
         }
         hourly.addCost(costUSD)
         timed.addCost(costUSD)
+        if costUSD == nil {
+            let rowTokens = max(0, row.input) + max(0, row.cacheRead) + max(0, row.cacheCreate) + max(0, row.output)
+            hourly.addUnpricedTokens(rowTokens)
+            timed.addUnpricedTokens(rowTokens)
+        }
         buckets.hourly[hour] = hourly
         buckets.quotaSlices[timestamp] = timed
     }
@@ -89,6 +94,13 @@ extension CostUsageScanner {
             }
             hourly.addCost(cost, isComplete: !hasUnpricedTokens)
             timed.addCost(cost, isComplete: !hasUnpricedTokens)
+            if cost == nil || hasUnpricedTokens {
+                let unpriced = (row.unpricedTokens ?? 0) > 0
+                    ? (row.unpricedTokens ?? 0)
+                    : max(0, row.input) + max(0, row.output)
+                hourly.addUnpricedTokens(unpriced)
+                timed.addUnpricedTokens(unpriced)
+            }
             buckets.hourly[hour] = hourly
             buckets.quotaSlices[timestamp] = timed
         }

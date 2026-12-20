@@ -184,6 +184,13 @@ extension CostUsageScanner {
                 dayPricedRequests += rowCostIsTrusted ? max(1, rowCost?.pricedRequestCount ?? 0) : 1
             }
             let hasModeSplit = rowCostIsTrusted && rowCost?.hasModeSplit == true
+            let breakdownUnpricedTokens: Int? = if let partialRowCost, partialRowCost.unpricedTokens > 0 {
+                partialRowCost.unpricedTokens
+            } else if cost == nil, let totalTokens, totalTokens > 0 {
+                totalTokens
+            } else {
+                nil
+            }
             breakdown.append(
                 CostUsageDailyReport.ModelBreakdown(
                     modelName: model,
@@ -196,7 +203,8 @@ extension CostUsageScanner {
                     standardCostUSD: hasModeSplit ? rowCost?.optionalStandardCostUSD : nil,
                     priorityCostUSD: hasModeSplit ? rowCost?.optionalPriorityCostUSD : nil,
                     standardTokens: hasModeSplit ? rowCost?.optionalStandardTokens : nil,
-                    priorityTokens: hasModeSplit ? rowCost?.optionalPriorityTokens : nil))
+                    priorityTokens: hasModeSplit ? rowCost?.optionalPriorityTokens : nil,
+                    unpricedTokens: breakdownUnpricedTokens))
             if let cost {
                 dayCost += cost
                 dayCostSeen = true

@@ -63,18 +63,56 @@ private struct CardSwitchStyle: ToggleStyle {
 }
 // MARK: Tokens
 
+private func costNote(_ estimate: CostEstimate?, text: WindowText) -> String {
+    guard let estimate, estimate.isIncomplete else { return "" }
+    return text("Includes %@ unpriced tokens", text.tokens(estimate.unpricedTokens))
+}
+private func inlineCostSuffix(_ day: ServiceTokens.Day?, text: WindowText) -> String {
+    guard let day, let estimate = day.cost, estimate.usd > 0 else { return "" }
+    let coverage = ServiceTokens.costCoverage([day]).map { " (" + text("This Mac only") + " \($0)%)" } ?? ""
+    return " · " + text.cost(estimate, compact: true) + coverage
+}
+/// Says what a cost leaves out when it stands beside tokens of other devices.
+private struct CostCoverage: View {
+    let days: [ServiceTokens.Day]
+    let text: WindowText
+    var body: some View {
+        if let percent = ServiceTokens.costCoverage(days), CostEstimate.sum(days.compactMap(\.cost)) != nil {
+            Text(text("USD covers this Mac only: %d%% of the tokens", percent)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+}
+
 /// Today's tokens over the line of the past two weeks.
 struct TodayCard: View {
     let days: [ServiceTokens.Day]
     let text: WindowText
     @State private var pointed: Date?
     var body: some View {
-        let today = days.last?.tokens ?? 0, day = days.first { $0.date == pointed }
+        let today = days.last?.tokens ?? 0, todayCost = days.last?.cost, day = days.first { $0.date == pointed }
+        let yesterday = days.dropLast().last
+        let hasAnyCost = days.contains { $0.cost?.hasValue == true }
         OverviewCard {
             VStack(alignment: .leading, spacing: 4) {
-                CardTitle(title: text("Today's tokens"))
-                BigFigure(value: text.tokens(today))
-                Text(day.map { text.date($0.date, "MM/dd") + "  " + text.tokens($0.tokens) } ?? text("Yesterday %@", text.tokens(days.dropLast().last?.tokens ?? 0)))
+                HStack(spacing: 5) {
+                    CardTitle(title: text("Today's tokens"))
+                    if hasAnyCost {
+                        InfoButton(text: text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded."))
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BigFigure(value: text.tokens(today)).layoutPriority(1)
+                    if let todayCost, todayCost.hasValue {
+                        Text(text.cost(todayCost, approx: todayCost.usd > 0))
+                            .font(.system(size: 15, design: .serif)).monospacedDigit()
+                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                            .contentTransition(.numericText())
+                            .help(costNote(todayCost, text: text))
+                    }
+                }
+                CostCoverage(days: days.suffix(1), text: text)
+                Text(day.map { text.date($0.date, "MM/dd") + "  " + text.tokens($0.tokens) + inlineCostSuffix($0, text: text) }
+                     ?? (text("Yesterday %@", text.tokens(yesterday?.tokens ?? 0)) + inlineCostSuffix(yesterday, text: text)))
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 6)
                 curve.frame(minHeight: 46, idealHeight: 100)
@@ -139,23 +177,59 @@ struct WeekCard: View {
     @State private var pointed: Int?
     @Environment(\.colorScheme) private var scheme
     private func value(_ service: ServiceTokens) -> Int64 { pointed.map { service.days[$0].tokens } ?? service.total }
+    private func cost(_ service: ServiceTokens) -> CostEstimate? { pointed.map { service.days[$0].cost } ?? service.cost }
+    private func shown(_ service: ServiceTokens) -> [ServiceTokens.Day] { pointed.map { [service.days[$0]] } ?? service.days }
+    private func rowNote(_ service: ServiceTokens) -> String {
+        [ServiceTokens.costCoverage(shown(service)).map { text("USD covers this Mac only: %d%% of the tokens", $0) } ?? "", costNote(cost(service), text: text)].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
     private func color(_ service: ServiceTokens) -> Color { services.count > 1 ? ServiceInk.color(service.id, among: connected, scheme) : ServiceInk.alone }
     var body: some View {
+        let totalCost = CostEstimate.sum(services.compactMap { cost($0) })
+        let anyCost = services.contains { (cost($0)?.usd ?? 0) > 0 }
+        let weekHasAnyCost = services.contains { $0.cost?.hasValue == true }
+        let infoText = text("Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.")
+            + (weekHasAnyCost ? "\n\n" + text("API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.") : "")
         OverviewCard {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     CardTitle(title: pointed.flatMap { day in services.first.map { text.date($0.days[day].date, "MM/dd") } } ?? text("Tokens, last 7 days"))
-                    if pointed == nil { InfoButton(text: text("Today is included. Codex counts each account with all its devices. Claude and Antigravity count what was used on this Mac.")) }
+                    if pointed == nil { InfoButton(text: infoText) }
                 }
-                BigFigure(value: text.tokens(services.reduce(0) { $0 + value($1) }))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BigFigure(value: text.tokens(services.reduce(0) { $0 + value($1) })).layoutPriority(1)
+                    if let totalCost, totalCost.hasValue {
+                        Text(text.cost(totalCost, approx: totalCost.usd > 0))
+                            .font(.system(size: 15, design: .serif)).monospacedDigit()
+                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                            .contentTransition(.numericText())
+                            .help(costNote(totalCost, text: text))
+                    }
+                }
+                CostCoverage(days: services.flatMap { shown($0) }, text: text)
                 bars.frame(minHeight: 40).padding(.vertical, 4)
                 VStack(spacing: 4) {
                     ForEach(services) { service in
+                        let serviceCost = cost(service)
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 2).fill(color(service)).frame(width: 8, height: 8).accessibilityHidden(true)
-                            Text(service.title).font(.system(size: 11.5)).lineLimit(1)
+                            Text(service.title).font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.8)
                             Spacer(minLength: 4)
                             Text(text.tokens(value(service))).font(.system(size: 12, design: .serif)).monospacedDigit().fixedSize()
+                            if anyCost {
+                                if let serviceCost, serviceCost.usd > 0 {
+                                    Text(text.cost(serviceCost, compact: true))
+                                        .font(.system(size: 11.5, design: .serif)).monospacedDigit()
+                                        .foregroundStyle(.secondary).fixedSize()
+                                        .frame(minWidth: 48, alignment: .trailing)
+                                        .help(rowNote(service))
+                                } else {
+                                    Text("—")
+                                        .font(.system(size: 11.5, design: .serif))
+                                        .foregroundStyle(.tertiary).fixedSize()
+                                        .frame(minWidth: 48, alignment: .trailing)
+                                        .help(rowNote(service))
+                                }
+                            }
                         }.accessibilityElement(children: .combine)
                     }
                 }
@@ -190,6 +264,8 @@ struct SourceUsageCard: View {
     struct Stat: Identifiable { let title: String, value: String; var note: String?; var id: String { title } }
     let days: [ServiceTokens.Day]
     let stats: [Stat]
+    var quotaWeek: QuotaWindowCost? = nil
+    var quotaWeekLocalOnlyBadge = false
     let info: String?
     let text: WindowText
     @State private var pointed: Int?
@@ -197,13 +273,20 @@ struct SourceUsageCard: View {
         OverviewCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 5) { CardTitle(title: text("Activity")); if let info { InfoButton(text: info) } }
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(stats) { stat in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(stat.title).font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 14) // A shortened title must not lift its figure.
-                            Text(stat.value).font(.system(size: 19, design: .serif)).monospacedDigit()
-                            if let note = stat.note { Text(note).font(.system(size: 10)).foregroundStyle(.secondary) }
-                        }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                if let quotaWeek {
+                    quotaWeekSection(quotaWeek)
+                    if !stats.isEmpty { Divider().opacity(0.6) }
+                }
+                if !stats.isEmpty {
+                    let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: stats.count > 5 ? 4 : stats.count)
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                        ForEach(stats) { stat in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(stat.title).font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 14) // A shortened title must not lift its figure.
+                                Text(stat.value).font(.system(size: 19, design: .serif)).monospacedDigit()
+                                if let note = stat.note { Text(note).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary) }
+                            }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                        }
                     }
                 }
                 if days.contains(where: { $0.tokens > 0 }) {
@@ -211,7 +294,10 @@ struct SourceUsageCard: View {
                     VStack(spacing: 5) {
                         bars.frame(height: 72)
                         HStack {
-                            if let pointed { Text(text.date(days[pointed].date, "MM/dd") + "  " + text.tokens(days[pointed].tokens)).monospacedDigit().foregroundStyle(.secondary) }
+                            if let pointed {
+                                let hovered = days[pointed]
+                                Text(text.date(hovered.date, "MM/dd") + "  " + text.tokens(hovered.tokens) + inlineCostSuffix(hovered, text: text)).monospacedDigit().foregroundStyle(.secondary)
+                            }
                             else { Text(text.date(days[0].date, "MM/dd")).foregroundStyle(.tertiary) }
                             Spacer()
                             Text(text("Today")).foregroundStyle(.tertiary)
@@ -220,6 +306,37 @@ struct SourceUsageCard: View {
                 }
             }
         }
+    }
+    private func quotaWeekSection(_ quotaWeek: QuotaWindowCost) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(text("This quota week")).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+                Text(text.date(quotaWeek.start, "MM/dd HH:mm") + "–" + text.date(quotaWeek.end, "MM/dd HH:mm"))
+                    .font(.system(size: 10)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
+                if quotaWeekLocalOnlyBadge {
+                    Text(text("This Mac only")).font(.system(size: 10)).foregroundStyle(.tertiary).fixedSize()
+                }
+            }
+            if quotaWeek.isAmbiguous {
+                Text(text("Multiple accounts share this reset time.")).font(.system(size: 10.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(text.cost(quotaWeek.cost, approx: quotaWeek.cost.usd > 0))
+                        .font(.system(size: 25, design: .serif)).monospacedDigit()
+                        .contentTransition(.numericText())
+                    if quotaWeek.tokens > 0 {
+                        Text(text.tokens(quotaWeek.tokens))
+                            .font(.system(size: 13.5, design: .serif)).monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }.lineLimit(1).minimumScaleFactor(0.75)
+                if quotaWeek.cost.isIncomplete {
+                    Text(text("Includes %@ unpriced tokens", text.tokens(quotaWeek.cost.unpricedTokens)))
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                }
+            }
+        }.accessibilityElement(children: .combine)
     }
     private var bars: some View {
         let top = Double(max(1, days.map(\.tokens).max() ?? 1))
@@ -430,7 +547,9 @@ struct ActivityCard: View {
                 HStack(alignment: .firstTextBaseline) {
                     CardTitle(title: text("Daily activity"))
                     Spacer()
-                    if let pointed { Text(text.date(pointed.date, "MM/dd") + "  " + text.tokens(pointed.tokens)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary) }
+                    if let pointed {
+                        Text(text.date(pointed.date, "MM/dd") + "  " + text.tokens(pointed.tokens) + inlineCostSuffix(days.first { $0.date == pointed.date }, text: text)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: Self.gap) {
@@ -478,12 +597,15 @@ struct ModelsCard: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let models = Array(activity.models(last: days, of: services, now: now).prefix(5)), top = Double(models.first?.tokens ?? 1), mixed = Set(models.map(\.makerID)).count > 1
+        let anyCost = models.contains { ($0.cost?.usd ?? 0) > 0 }
+        let infoText = text("Counted from the logs on this Mac. Use on other devices does not name its models.")
+            + (anyCost ? "\n\n" + text("API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.") : "")
         OverviewCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     HStack(spacing: 5) {
                         CardTitle(title: text("Top models"))
-                        InfoButton(text: text("Counted from the logs on this Mac. Use on other devices does not name its models."))
+                        InfoButton(text: infoText)
                     }
                     Spacer(minLength: 4)
                     HStack(spacing: 2) {
@@ -498,7 +620,22 @@ struct ModelsCard: View {
                                 mark(model).frame(width: 14)
                                 Text(model.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 4)
-                                Text(text.tokens(model.tokens)).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                Text(text.tokens(model.tokens)).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(anyCost ? .primary : .secondary).fixedSize()
+                                if anyCost {
+                                    if let cost = model.cost, cost.usd > 0 {
+                                        Text(text.cost(cost, compact: true))
+                                            .font(.system(size: 11.5, design: .serif)).monospacedDigit()
+                                            .foregroundStyle(.secondary).fixedSize()
+                                            .frame(minWidth: 48, alignment: .trailing)
+                                            .help(costNote(cost, text: text))
+                                    } else {
+                                        Text("—")
+                                            .font(.system(size: 11.5, design: .serif))
+                                            .foregroundStyle(.tertiary).fixedSize()
+                                            .frame(minWidth: 48, alignment: .trailing)
+                                            .help(costNote(model.cost, text: text))
+                                    }
+                                }
                             }
                             QuotaBar(remaining: 100 * Double(model.tokens) / max(1, top), tint: mixed ? ServiceInk.color(model.makerID ?? "", among: connected, scheme) : ServiceInk.alone, height: 3)
                         }.accessibilityElement(children: .combine)

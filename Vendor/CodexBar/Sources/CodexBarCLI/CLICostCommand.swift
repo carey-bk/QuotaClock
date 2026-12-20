@@ -699,6 +699,25 @@ extension CodexBarCLI {
             } ?? []
             : []
 
+        let recentHourlyCutoff = (snapshot?.updatedAt ?? Date()).addingTimeInterval(-15 * 86_400)
+        let hourly = (snapshot?.hourly ?? [])
+            .filter { $0.hour >= recentHourlyCutoff }
+            .map {
+                CostHourlyEntryPayload(
+                    hour: $0.hour,
+                    totalTokens: $0.totalTokens,
+                    costUSD: $0.costUSD,
+                    unpricedTokens: $0.unpricedTokens > 0 ? $0.unpricedTokens : nil)
+            }
+        let codexWindows = (snapshot?.codexWindows ?? []).map {
+            CostCodexWindowPayload(
+                planType: $0.planType,
+                secondaryResetAt: $0.secondaryResetAt,
+                totalTokens: $0.totalTokens,
+                costUSD: $0.costUSD,
+                unpricedTokens: $0.unpricedTokens > 0 ? $0.unpricedTokens : nil)
+        }
+
         return CostPayload(
             provider: provider.rawValue,
             // Provider-specific by design: Cursor defaults to web unless Tokscale supplied the history.
@@ -714,6 +733,8 @@ extension CodexBarCLI {
             meteredCostUSD: snapshot?.meteredCostUSD,
             cursorGrokBot: snapshot?.cursorGrokBot,
             daily: daily,
+            hourly: hourly.isEmpty ? nil : hourly,
+            codexWindows: codexWindows.isEmpty ? nil : codexWindows,
             projects: projects,
             totals: snapshot.flatMap { Self.costTotals($0, calendar: calendar) },
             provenance: snapshot?.cursorGrokBot == nil
@@ -812,7 +833,8 @@ extension CodexBarCLI {
             modelName: breakdown.modelName,
             costUSD: breakdown.costUSD,
             totalTokens: breakdown.totalTokens,
-            incompleteRequestCount: breakdown.incompleteRequestCount)
+            incompleteRequestCount: breakdown.incompleteRequestCount,
+            unpricedTokens: breakdown.unpricedTokens)
     }
 
     private static func costTotals(_ snapshot: CostUsageTokenSnapshot, calendar: Calendar) -> CostTotalsPayload? {
@@ -1015,6 +1037,8 @@ struct CostPayload: Encodable, Sendable {
     let meteredCostUSD: Double?
     let cursorGrokBot: CursorGrokBotSpend?
     let daily: [CostDailyEntryPayload]
+    let hourly: [CostHourlyEntryPayload]?
+    let codexWindows: [CostCodexWindowPayload]?
     let projects: [CostProjectPayload]
     let totals: CostTotalsPayload?
     let provenance: String?
@@ -1037,6 +1061,8 @@ struct CostPayload: Encodable, Sendable {
         meteredCostUSD: Double? = nil,
         cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostDailyEntryPayload],
+        hourly: [CostHourlyEntryPayload]? = nil,
+        codexWindows: [CostCodexWindowPayload]? = nil,
         projects: [CostProjectPayload] = [],
         totals: CostTotalsPayload?,
         provenance: String? = nil,
@@ -1062,6 +1088,8 @@ struct CostPayload: Encodable, Sendable {
         self.meteredCostUSD = meteredCostUSD
         self.cursorGrokBot = cursorGrokBot
         self.daily = daily
+        self.hourly = hourly
+        self.codexWindows = codexWindows
         self.projects = projects
         self.totals = totals
         self.provenance = provenance
@@ -1125,25 +1153,64 @@ struct CostDailyEntryPayload: Encodable, Sendable {
     }
 }
 
+struct CostHourlyEntryPayload: Encodable, Sendable {
+    let hour: Date
+    let totalTokens: Int?
+    let costUSD: Double?
+    let unpricedTokens: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case hour
+        case totalTokens
+        case costUSD = "totalCost"
+        case unpricedTokens
+    }
+}
+
+struct CostCodexWindowPayload: Encodable, Sendable {
+    let planType: String?
+    let secondaryResetAt: Int64
+    let totalTokens: Int
+    let costUSD: Double
+    let unpricedTokens: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case planType
+        case secondaryResetAt
+        case totalTokens
+        case costUSD = "totalCost"
+        case unpricedTokens
+    }
+}
+
 struct CostModelBreakdownPayload: Encodable, Sendable {
     let modelName: String
     let costUSD: Double?
     let totalTokens: Int?
 
     let incompleteRequestCount: Int?
+    let unpricedTokens: Int?
 
     private enum CodingKeys: String, CodingKey {
         case modelName
         case costUSD = "cost"
         case totalTokens
         case incompleteRequestCount
+        case unpricedTokens
     }
 
-    init(modelName: String, costUSD: Double?, totalTokens: Int?, incompleteRequestCount: Int? = nil) {
+    init(
+        modelName: String,
+        costUSD: Double?,
+        totalTokens: Int?,
+        incompleteRequestCount: Int? = nil,
+        unpricedTokens: Int? = nil)
+    {
         self.modelName = modelName
         self.costUSD = costUSD
         self.totalTokens = totalTokens
         self.incompleteRequestCount = incompleteRequestCount.flatMap { $0 > 0 ? $0 : nil }
+        self.unpricedTokens = unpricedTokens.flatMap { $0 > 0 ? $0 : nil }
     }
 }
 

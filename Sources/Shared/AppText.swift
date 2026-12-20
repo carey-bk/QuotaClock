@@ -747,7 +747,16 @@ enum AppText {
         "Monthly": "每月",
         "Daily": "每日",
         "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "“自动”会在额度变动时每分钟读取一次，长时间没有变动就逐步放慢；打开面板或窗口时会立即补读。",
-        "%1$@ to %2$@": "%1$@至%2$@"
+        "%1$@ to %2$@": "%1$@至%2$@",
+        "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "API 等效美元金额按本机日志和公开 API 单价估算。“+”表示包含暂无公开定价的 Token。非美元计价的服务不计入此合计。",
+        "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "API 等效美元金额按公开 API 单价估算。“+”表示包含暂无公开定价的 Token。",
+        "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "本周额度窗口的美元金额按这台 Mac 上的日志匹配该账户的周重置时间估算。“+”表示包含暂无公开定价的 Token。",
+        "This quota week": "本周额度窗口",
+        "This Mac only": "仅本机",
+        "Includes %@ unpriced tokens": "含 %@ 未定价 Token",
+        "Multiple accounts share this reset time.": "多个同套餐账户重置时间相同，无法从本机日志拆分。",
+        "USD covers this Mac only: %d%% of the tokens": "金额仅含本机，占用量的 %d%%",
+        "Quota and reset": "额度与重置"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1473,7 +1482,16 @@ enum AppText {
         "Monthly": "每月",
         "Daily": "每日",
         "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "「自動」會在額度變動時每分鐘讀取一次，長時間沒有變動就逐步放慢；開啟面板或視窗時會立即補讀。",
-        "%1$@ to %2$@": "%1$@至%2$@"
+        "%1$@ to %2$@": "%1$@至%2$@",
+        "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "API 等效美元金額依本機日誌與公開 API 單價估算。「+」表示包含尚無公開定價的 Token。非美元計價的服務不計入此合計。",
+        "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "API 等效美元金額依公開 API 單價估算。「+」表示包含尚無公開定價的 Token。",
+        "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "本週額度視窗的美元金額依這台 Mac 上的日誌比對該帳戶的週重置時間估算。「+」表示包含尚無公開定價的 Token。",
+        "This quota week": "本週額度視窗",
+        "This Mac only": "僅本機",
+        "Includes %@ unpriced tokens": "含 %@ 未定價 Token",
+        "Multiple accounts share this reset time.": "多個同方案帳戶重置時間相同，無法從本機日誌拆分。",
+        "USD covers this Mac only: %d%% of the tokens": "金額僅含本機，占用量的 %d%%",
+        "Quota and reset": "額度與重置"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2199,7 +2217,16 @@ enum AppText {
         "Monthly": "月間",
         "Daily": "1 日",
         "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "「自動」では、数値が動いている間は 1 分ごとに読み取り、動きがなければ間隔を広げます。パネルやウインドウを開くとすぐに最新の状態になります。",
-        "%1$@ to %2$@": "%1$@〜%2$@"
+        "%1$@ to %2$@": "%1$@〜%2$@",
+        "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "API 換算の米ドル額はこの Mac のログと公開 API 単価から推定します。「+」は公開価格のないトークンを含みます。米ドル以外のサービスは集計に含まれません。",
+        "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "API 換算の米ドル額は公開 API 単価から推定します。「+」は公開価格のないトークンを含みます。",
+        "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "週間枠の米ドル額は、この Mac のログをこのアカウントの週間リセット時刻に照合して推定します。「+」は公開価格のないトークンを含みます。",
+        "This quota week": "現在の週間枠",
+        "This Mac only": "この Mac のみ",
+        "Includes %@ unpriced tokens": "価格未設定のトークン %@ を含む",
+        "Multiple accounts share this reset time.": "同じリセット時刻のアカウントが複数あるため、ローカルログを分離できません。",
+        "USD covers this Mac only: %d%% of the tokens": "金額はこの Mac のみ：トークンの %d%%",
+        "Quota and reset": "残量とリセット"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2925,7 +2952,16 @@ enum AppText {
         "Monthly": "월간",
         "Daily": "일간",
         "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "‘자동’은 수치가 움직이는 동안 1분마다 읽고, 변화가 없으면 간격을 늘립니다. 패널이나 창을 열면 바로 최신 상태로 갱신합니다.",
-        "%1$@ to %2$@": "%1$@~%2$@"
+        "%1$@ to %2$@": "%1$@~%2$@",
+        "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "API 환산 달러 금액은 이 Mac의 로그와 공개 API 단가로 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다. USD 외 통화 서비스는 합계에서 제외됩니다.",
+        "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "API 환산 달러 금액은 공개 API 단가로 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다.",
+        "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "주간 한도 기간의 달러 금액은 이 Mac의 로그를 이 계정의 주간 초기화 시각과 대조해 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다.",
+        "This quota week": "이번 주 한도 기간",
+        "This Mac only": "이 Mac만",
+        "Includes %@ unpriced tokens": "단가 미등록 토큰 %@ 포함",
+        "Multiple accounts share this reset time.": "같은 초기화 시각을 공유하는 계정이 여러 개 있어 로컬 로그를 분리할 수 없습니다.",
+        "USD covers this Mac only: %d%% of the tokens": "금액은 이 Mac만 포함: 토큰의 %d%%",
+        "Quota and reset": "한도 및 초기화"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3651,6 +3687,15 @@ enum AppText {
         "Monthly": "Mensuel",
         "Daily": "Quotidien",
         "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "En mode automatique, une source est lue chaque minute tant que ses chiffres évoluent, puis de moins en moins souvent. Ouvrir le panneau ou la fenêtre met tout à jour.",
-        "%1$@ to %2$@": "%1$@ à %2$@"
+        "%1$@ to %2$@": "%1$@ à %2$@",
+        "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "Le montant équivalent API en USD est estimé d’après les journaux de ce Mac et les tarifs publics. « + » indique des jetons sans tarif public. Les services hors USD sont exclus.",
+        "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "Le montant équivalent API en USD est estimé d’après les tarifs publics. « + » indique des jetons sans tarif public.",
+        "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "Le montant USD de la fenêtre hebdomadaire est estimé à partir des journaux de ce Mac associés à l’heure de réinitialisation de ce compte. « + » indique des jetons sans tarif public.",
+        "This quota week": "Fenêtre hebdomadaire",
+        "This Mac only": "Ce Mac uniquement",
+        "Includes %@ unpriced tokens": "Inclut %@ jetons sans tarif",
+        "Multiple accounts share this reset time.": "Plusieurs comptes partagent cette réinitialisation ; impossible de séparer les journaux locaux.",
+        "USD covers this Mac only: %d%% of the tokens": "USD pour ce Mac seul : %d%% des jetons",
+        "Quota and reset": "Quota et reset"
     ]
 }

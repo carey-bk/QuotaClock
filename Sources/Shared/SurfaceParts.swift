@@ -29,6 +29,21 @@ struct WindowText {
         for (size, suffix, digits) in [(1e9, "B", 2), (1e6, "M", 1), (1e3, "K", 0)] where number >= size { return String(format: "%.\(digits)f%@", number / size, suffix) }
         return String(value)
     }
+    /// Formats API-equivalent USD using `$` (never converted to other currencies). Appends `+` when unpriced tokens remain.
+    func usd(_ value: Double, incomplete: Bool = false, compact: Bool = false, approx: Bool = false) -> String {
+        guard value.isFinite, value >= 0 else { return "—" }
+        let plus = incomplete ? "+" : ""
+        let prefix = approx ? "≈ " : ""
+        if value > 0, value < 0.01 { return prefix + "<$0.01" + plus }
+        let wholeThreshold = compact ? 100.0 : 1_000.0
+        let digits = value >= wholeThreshold ? 0 : 2
+        let formatted = value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US")).precision(.fractionLength(digits)))
+        return prefix + formatted + plus
+    }
+    func cost(_ estimate: CostEstimate, compact: Bool = false, approx: Bool = false) -> String {
+        guard estimate.usd > 0 else { return "—" }
+        return usd(estimate.usd, incomplete: estimate.isIncomplete, compact: compact, approx: approx)
+    }
     /// "5-hour quota", or with its model family when a service has several pools.
     func window(_ window: QuotaWindowPresentation, of source: SourcePresentation) -> String {
         let span = window.span == .fiveHour ? self("5-hour quota") : window.span == .weekly ? self("Weekly quota") : self(window.name)

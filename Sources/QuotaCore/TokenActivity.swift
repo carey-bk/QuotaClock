@@ -3,6 +3,111 @@ import os
 
 private let activityLog = Logger(subsystem: "com.quotaclock", category: "activity")
 
+/// Estimated API-equivalent USD cost from local logs, paired with tokens that lacked public pricing.
+public struct CostEstimate: Codable, Equatable, Sendable {
+    public var usd: Double
+    public var unpricedTokens: Int64
+
+    public init(usd: Double = 0, unpricedTokens: Int64 = 0) {
+        self.usd = usd.isFinite && usd >= 0 ? usd : 0
+        self.unpricedTokens = max(0, unpricedTokens)
+    }
+
+    public var hasValue: Bool { usd > 0 || unpricedTokens > 0 }
+    public var isIncomplete: Bool { unpricedTokens > 0 }
+
+    private enum CodingKeys: String, CodingKey { case usd, unpricedTokens }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawUSD = try c.decodeIfPresent(Double.self, forKey: .usd) ?? 0
+        let rawUnpriced = try c.decodeIfPresent(Int64.self, forKey: .unpricedTokens) ?? 0
+        self.init(usd: rawUSD, unpricedTokens: rawUnpriced)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(usd, forKey: .usd)
+        if unpricedTokens > 0 { try c.encode(unpricedTokens, forKey: .unpricedTokens) }
+    }
+
+    public static func + (lhs: Self, rhs: Self) -> Self {
+        CostEstimate(usd: lhs.usd + rhs.usd, unpricedTokens: TokenActivity.sum([lhs.unpricedTokens, rhs.unpricedTokens]))
+    }
+    public static func sum<S: Sequence>(_ estimates: S) -> CostEstimate? where S.Element == CostEstimate {
+        var total = CostEstimate(), any = false
+        for item in estimates where item.hasValue {
+            total = total + item
+            any = true
+        }
+        return any ? total : nil
+    }
+}
+
+/// One hour of local usage and estimated API-equivalent USD cost.
+public struct HourlyUsage: Codable, Equatable, Sendable {
+    public var hour: Date
+    public var tokens: Int64
+    public var costUSD: Double
+    public var unpricedTokens: Int64
+
+    public init(hour: Date, tokens: Int64, costUSD: Double, unpricedTokens: Int64 = 0) {
+        self.hour = hour
+        self.tokens = max(0, tokens)
+        self.costUSD = costUSD.isFinite && costUSD >= 0 ? costUSD : 0
+        self.unpricedTokens = max(0, unpricedTokens)
+    }
+}
+
+/// Local Codex usage grouped by weekly rate-limit reset fingerprint (`planType` + `secondaryResetAt`).
+public struct CodexWindowUsage: Codable, Equatable, Sendable {
+    public var planType: String?
+    public var secondaryResetAt: Int64
+    public var tokens: Int64
+    public var costUSD: Double
+    public var unpricedTokens: Int64
+
+    public init(planType: String?, secondaryResetAt: Int64, tokens: Int64, costUSD: Double, unpricedTokens: Int64 = 0) {
+        self.planType = planType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().nilIfEmpty
+        self.secondaryResetAt = secondaryResetAt
+        self.tokens = max(0, tokens)
+        self.costUSD = costUSD.isFinite && costUSD >= 0 ? costUSD : 0
+        self.unpricedTokens = max(0, unpricedTokens)
+    }
+}
+
+/// API-equivalent USD cost attributed to a source's active weekly quota window.
+public struct QuotaWindowCost: Equatable, Sendable {
+    public let tokens: Int64
+    public let cost: CostEstimate
+    public let start: Date
+    public let end: Date
+    public let isLocalOnly: Bool
+    public let isAmbiguous: Bool
+
+    public init(tokens: Int64, cost: CostEstimate, start: Date, end: Date, isLocalOnly: Bool, isAmbiguous: Bool = false) {
+        self.tokens = tokens; self.cost = cost; self.start = start; self.end = end
+        self.isLocalOnly = isLocalOnly; self.isAmbiguous = isAmbiguous
+    }
+}
+
+/// Parsed output of one local engine `cost` scan.
+public struct TokenLogScan: Equatable, Sendable {
+    public var days: [String: [String: Int64]]
+    public var costs: [String: [String: CostEstimate]]
+    public var hourly: [HourlyUsage]
+    public var codexWindows: [CodexWindowUsage]
+
+    public init(days: [String: [String: Int64]] = [:],
+                costs: [String: [String: CostEstimate]] = [:],
+                hourly: [HourlyUsage] = [],
+                codexWindows: [CodexWindowUsage] = []) {
+        self.days = days; self.costs = costs; self.hourly = hourly; self.codexWindows = codexWindows
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
 /// Tokens used per calendar day, by service and model. Days are written "2026-12-19".
 ///
 /// Two kinds of figures meet here. Logs on this Mac name the model and reach up to now. Some services also
@@ -13,9 +118,18 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     public private(set) var logs: [String: [String: [String: Int64]]] = [:]
     /// Service → source → day → tokens, as reported for an account.
     public private(set) var reports: [String: [String: [String: Int64]]] = [:]
+    /// Day → service → model → estimated USD cost & unpriced tokens, from local logs.
+    public private(set) var costs: [String: [String: [String: CostEstimate]]]?
+    /// Service → recent local hourly buckets (up to 15 days), for aligning with weekly quota reset times.
+    public private(set) var hourly: [String: [HourlyUsage]]?
+    /// Recent local Codex usage grouped by weekly reset fingerprint, for per-account attribution.
+    public private(set) var codexWindows: [CodexWindowUsage]?
     /// Service → the day when its logs were last counted a whole year back.
     private var yearCounted: [String: String]?
+    /// Service → the day when cost backfill was completed after upgrading from token-only records.
+    private var costBackfilled: [String: String]?
     static let keptDays = 400
+    static let keptRecentSeconds: TimeInterval = 15 * 86_400
 
     public init() {}
 
@@ -28,13 +142,83 @@ public struct TokenActivity: Codable, Equatable, Sendable {
             if total > 0, total >= Self.sum(logs[day]?[service]?.values) { logs[day, default: [:]][service] = models }
         }
     }
+
+    /// Records tokens, per-model API-equivalent USD estimates, recent hourly buckets, and Codex reset windows.
+    public mutating func recordLogScan(_ service: String, _ scan: TokenLogScan) {
+        var nextCosts = costs ?? [:]
+        var touchedCosts = false
+        for (day, models) in scan.days where Self.isDay(day) {
+            let total = Self.sum(models.values)
+            let previousTotal = Self.sum(logs[day]?[service]?.values)
+            guard total > 0, total >= previousTotal else { continue }
+            logs[day, default: [:]][service] = models
+            if let dayCosts = scan.costs[day], !dayCosts.isEmpty {
+                let existing = nextCosts[day]?[service]
+                let oldUnpriced = existing.map { Self.sum($0.values.map(\.unpricedTokens)) } ?? Int64.max
+                let newUnpriced = Self.sum(dayCosts.values.map(\.unpricedTokens))
+                if existing == nil || total > previousTotal || newUnpriced <= oldUnpriced {
+                    nextCosts[day, default: [:]][service] = dayCosts
+                    touchedCosts = true
+                }
+            }
+        }
+        if touchedCosts || costs != nil { costs = nextCosts }
+
+        if !scan.hourly.isEmpty {
+            var map = Dictionary(uniqueKeysWithValues: (hourly?[service] ?? []).map { (Int64($0.hour.timeIntervalSince1970.rounded()), $0) })
+            for item in scan.hourly where item.tokens > 0 || item.costUSD > 0 {
+                let key = Int64(item.hour.timeIntervalSince1970.rounded())
+                if let old = map[key] {
+                    if item.tokens > old.tokens || (item.tokens == old.tokens && (item.unpricedTokens <= old.unpricedTokens || item.costUSD != old.costUSD)) {
+                        map[key] = item
+                    }
+                } else {
+                    map[key] = item
+                }
+            }
+            var nextHourly = hourly ?? [:]
+            nextHourly[service] = map.values.sorted { $0.hour < $1.hour }
+            hourly = nextHourly
+        }
+
+        if service == "codex", !scan.codexWindows.isEmpty {
+            var merged = codexWindows ?? []
+            for item in scan.codexWindows where item.tokens > 0 || item.costUSD > 0 {
+                if let idx = merged.firstIndex(where: { $0.planType == item.planType && abs($0.secondaryResetAt - item.secondaryResetAt) <= 120 }) {
+                    let old = merged[idx]
+                    if item.tokens > old.tokens || (item.tokens == old.tokens && (item.unpricedTokens <= old.unpricedTokens || item.costUSD != old.costUSD)) {
+                        merged[idx] = item
+                    }
+                } else {
+                    merged.append(item)
+                }
+            }
+            codexWindows = merged.sorted { $0.secondaryResetAt > $1.secondaryResetAt }
+        }
+    }
+
     /// Going back a year takes seconds, so it happens once a week and not at every start of the app.
     func needsYear(_ service: String, now: Date, calendar: Calendar) -> Bool {
         guard let last = yearCounted?[service] else { return true }
         return !Self.days(7, now: now, calendar: calendar).contains { $0.key == last }
     }
+    /// Triggers a one-time 30-day scan after upgrading from a token-only record that lacks cost data.
+    func needsCostBackfill(_ service: String) -> Bool {
+        guard costBackfilled?[service] == nil else { return false }
+        let hasLogs = logs.values.contains { ($0[service]?.values.reduce(0, +) ?? 0) > 0 }
+        guard hasLogs else { return false }
+        let hasAnyCost = costs?.values.contains { $0[service] != nil } == true
+        if !hasAnyCost { return true }
+        if service == "codex", (codexWindows ?? []).isEmpty { return true }
+        return false
+    }
     mutating func countedYear(_ service: String, now: Date, calendar: Calendar) {
-        yearCounted = (yearCounted ?? [:]).merging([service: Self.key(now, calendar)]) { $1 }
+        let day = Self.key(now, calendar)
+        yearCounted = (yearCounted ?? [:]).merging([service: day]) { $1 }
+        costBackfilled = (costBackfilled ?? [:]).merging([service: day]) { $1 }
+    }
+    mutating func backfilledCost(_ service: String, now: Date, calendar: Calendar) {
+        costBackfilled = (costBackfilled ?? [:]).merging([service: Self.key(now, calendar)]) { $1 }
     }
     public mutating func recordReport(_ service: String, source: String, _ days: [UsageDay]) {
         for day in days where day.tokens > 0 { reports[service, default: [:]][source, default: [:]][Self.key(day.date, Self.utc)] = day.tokens }
@@ -43,14 +227,38 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     public mutating func remove(source: String, service: String, isLast: Bool) {
         reports[service]?[source] = nil
         guard isLast else { return }
-        reports[service] = nil; yearCounted?[service] = nil
+        reports[service] = nil; yearCounted?[service] = nil; costBackfilled?[service] = nil
         for day in logs.keys { logs[day]?[service] = nil }
         logs = logs.filter { !$0.value.isEmpty }
+        if var nextCosts = costs {
+            for day in nextCosts.keys { nextCosts[day]?[service] = nil }
+            nextCosts = nextCosts.filter { !$0.value.isEmpty }
+            costs = nextCosts.isEmpty ? nil : nextCosts
+        }
+        if var nextHourly = hourly {
+            nextHourly[service] = nil
+            hourly = nextHourly.isEmpty ? nil : nextHourly
+        }
+        if service == "codex" { codexWindows = nil }
     }
     mutating func trim(now: Date, calendar: Calendar) {
         guard let first = calendar.date(byAdding: .day, value: -Self.keptDays, to: now).map({ Self.key($0, calendar) }) else { return }
         logs = logs.filter { $0.key >= first }
         reports = reports.mapValues { $0.mapValues { $0.filter { $0.key >= first } } }
+        if let currentCosts = costs {
+            let trimmed = currentCosts.filter { $0.key >= first }
+            costs = trimmed.isEmpty ? nil : trimmed
+        }
+        let recentCutoff = now.addingTimeInterval(-Self.keptRecentSeconds)
+        if let currentHourly = hourly {
+            let trimmed = currentHourly.mapValues { $0.filter { $0.hour >= recentCutoff } }.filter { !$0.value.isEmpty }
+            hourly = trimmed.isEmpty ? nil : trimmed
+        }
+        if let currentWindows = codexWindows {
+            let cutoffEpoch = Int64(recentCutoff.timeIntervalSince1970)
+            let trimmed = currentWindows.filter { $0.secondaryResetAt >= cutoffEpoch }
+            codexWindows = trimmed.isEmpty ? nil : trimmed
+        }
     }
 
     // MARK: Reading
@@ -58,33 +266,121 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     public func tokens(_ service: String, on day: String) -> Int64 {
         max(Self.sum(logs[day]?[service]?.values), Self.sum((reports[service] ?? [:]).values.compactMap { $0[day] }))
     }
+    private func localTokens(_ service: String, on day: String) -> Int64 { Self.sum(logs[day]?[service]?.values) }
+    /// Estimated API-equivalent USD cost of one service on one local day, from local logs.
+    public func cost(_ service: String, on day: String) -> CostEstimate? {
+        guard let models = costs?[day]?[service] else { return nil }
+        return CostEstimate.sum(models.values)
+    }
     /// The last days up to and including today. Services by total, largest first, all covering the same days.
     public func services(last count: Int, of services: [(id: String, title: String)], now: Date, calendar: Calendar = .current) -> [ServiceTokens] {
         let days = Self.days(count, now: now, calendar: calendar)
         return services.map { service in
-            ServiceTokens(id: service.id, title: service.title, days: days.map { .init(date: $0.date, tokens: tokens(service.id, on: $0.key)) })
+            ServiceTokens(id: service.id, title: service.title, days: days.map {
+                .init(date: $0.date, tokens: tokens(service.id, on: $0.key), cost: cost(service.id, on: $0.key),
+                      localTokens: localTokens(service.id, on: $0.key))
+            })
         }.filter { $0.total > 0 }.sorted { $0.total == $1.total ? $0.id < $1.id : $0.total > $1.total }
     }
     /// One source's own days. Logs do not tell accounts apart, so a source that shares its service counts only its own report.
     public func days(last count: Int, of source: String, in service: String, shared: Bool, now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
         Self.days(count, now: now, calendar: calendar).map { day in
-            .init(date: day.date, tokens: shared ? reports[service]?[source]?[day.key] ?? 0 : tokens(service, on: day.key))
+            .init(date: day.date,
+                  tokens: shared ? reports[service]?[source]?[day.key] ?? 0 : tokens(service, on: day.key),
+                  cost: shared ? nil : cost(service, on: day.key),
+                  localTokens: shared ? nil : localTokens(service, on: day.key))
         }
     }
     public func totals(last count: Int, of services: [String], now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
-        Self.days(count, now: now, calendar: calendar).map { day in .init(date: day.date, tokens: Self.sum(services.map { tokens($0, on: day.key) })) }
+        Self.days(count, now: now, calendar: calendar).map { day in
+            .init(date: day.date,
+                  tokens: Self.sum(services.map { tokens($0, on: day.key) }),
+                  cost: CostEstimate.sum(services.compactMap { cost($0, on: day.key) }),
+                  localTokens: Self.sum(services.map { localTokens($0, on: day.key) }))
+        }
     }
     /// Models by tokens on this Mac, largest first. One model counts once, whichever app or effort level used it.
     public func models(last count: Int, of services: [String], now: Date, calendar: Calendar = .current) -> [ModelTokens] {
         var found: [String: Int64] = [:]
+        var foundCosts: [String: CostEstimate] = [:]
         for day in Self.days(count, now: now, calendar: calendar) {
             for service in services {
+                let dayCosts = costs?[day.key]?[service]
                 for (name, tokens) in logs[day.key]?[service] ?? [:] where !name.isEmpty && tokens > 0 {
-                    found[ModelTokens.name(name), default: 0] = Self.sum([found[ModelTokens.name(name)] ?? 0, tokens])
+                    let canonical = ModelTokens.name(name)
+                    found[canonical, default: 0] = Self.sum([found[canonical] ?? 0, tokens])
+                    if let estimate = dayCosts?[name], estimate.hasValue {
+                        foundCosts[canonical] = (foundCosts[canonical] ?? CostEstimate()) + estimate
+                    }
                 }
             }
         }
-        return found.map { ModelTokens(name: $0.key, tokens: $0.value) }.sorted { $0.tokens == $1.tokens ? $0.name < $1.name : $0.tokens > $1.tokens }
+        return found.map { ModelTokens(name: $0.key, tokens: $0.value, cost: foundCosts[$0.key]) }
+            .sorted { $0.tokens == $1.tokens ? $0.name < $1.name : $0.tokens > $1.tokens }
+    }
+
+    /// API-equivalent USD cost for one source's active weekly quota window (`[resetAt - 7d, resetAt)`), or nil when this Mac has no logs of it.
+    public func quotaWindowCost(for source: SourcePresentation, provider: ProviderQuota, among allSources: [SourcePresentation], now: Date = .now) -> QuotaWindowCost? {
+        let weekly = source.pools.first?.weekly ?? source.windows.first { $0.span == .weekly }
+        guard let weekly, !weekly.notStarted, let resetAt = weekly.resetAt, let duration = weekly.duration, duration > 0 else { return nil }
+        let start = resetAt.addingTimeInterval(-duration)
+        let service = DisplaySourceID.provider(of: source.familyID)
+
+        if service == "codex" {
+            let myPlan = Self.normalizedCodexPlan(provider.planName ?? source.plan)
+            let codexSiblings = allSources.filter { DisplaySourceID.provider(of: $0.familyID) == "codex" && $0.id != source.id }
+            let ambiguous = codexSiblings.contains { sibling in
+                guard let otherWeekly = sibling.pools.first?.weekly ?? sibling.windows.first(where: { $0.span == .weekly }),
+                      !otherWeekly.notStarted, let otherReset = otherWeekly.resetAt else { return false }
+                let otherPlan = Self.normalizedCodexPlan(sibling.plan)
+                let plansCompatible = myPlan == nil || otherPlan == nil || myPlan == otherPlan
+                return plansCompatible && abs(otherReset.timeIntervalSince(resetAt)) <= 180
+            }
+            if ambiguous {
+                return QuotaWindowCost(tokens: 0, cost: CostEstimate(), start: start, end: resetAt, isLocalOnly: true, isAmbiguous: true)
+            }
+            let targetEpoch = resetAt.timeIntervalSince1970
+            let matched = (codexWindows ?? []).filter { window in
+                let planMatches = window.planType == nil || myPlan == nil || window.planType == myPlan
+                return planMatches && abs(Double(window.secondaryResetAt) - targetEpoch) <= 180
+            }
+            if !matched.isEmpty {
+                let tokens = Self.sum(matched.map(\.tokens))
+                let usd = matched.reduce(0.0) { $0 + $1.costUSD }
+                let unpriced = Self.sum(matched.map(\.unpricedTokens))
+                return QuotaWindowCost(tokens: tokens, cost: CostEstimate(usd: usd, unpricedTokens: unpriced), start: start, end: resetAt, isLocalOnly: true)
+            }
+            // A single Codex account with no parsed reset-fingerprint rows yet can still fall back to hourly slices.
+            guard codexSiblings.isEmpty else { return nil }
+        }
+
+        guard let buckets = hourly?[service], !buckets.isEmpty else { return nil }
+        // Round boundary to nearest hour to absorb 1-2s reset-timestamp jitter (e.g. 21:59:59 -> 22:00:00).
+        let alignedStart = Date(timeIntervalSince1970: (start.timeIntervalSince1970 / 3600).rounded() * 3600)
+        let alignedEnd = Date(timeIntervalSince1970: (resetAt.timeIntervalSince1970 / 3600).rounded() * 3600)
+        let slice = buckets.filter { $0.hour >= alignedStart && $0.hour < alignedEnd }
+        let tokens = Self.sum(slice.map(\.tokens))
+        let usd = slice.reduce(0.0) { $0 + $1.costUSD }
+        let unpriced = Self.sum(slice.map(\.unpricedTokens))
+        let estimate = CostEstimate(usd: usd, unpricedTokens: unpriced)
+        guard tokens > 0 || estimate.hasValue else { return nil }
+        return QuotaWindowCost(tokens: tokens, cost: estimate, start: start, end: resetAt, isLocalOnly: true)
+    }
+
+    static func normalizedCodexPlan(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: " ", with: "")
+        switch cleaned {
+        case "": return nil
+        case "pro5x", "prolite": return "prolite"
+        case "pro20x", "pro": return "pro"
+        case "plus": return "plus"
+        case "team": return "team"
+        case "free": return "free"
+        case "business": return "business"
+        case "enterprise": return "enterprise"
+        default: return cleaned
+        }
     }
 
     /// The last days of every source and service, small enough to travel with the snapshot.
@@ -151,14 +447,21 @@ public struct TokenDays: Codable, Equatable, Sendable {
 public struct ModelTokens: Identifiable, Equatable, Sendable {
     public let name: String
     public let tokens: Int64
+    public let cost: CostEstimate?
     public var id: String { name }
+
+    public init(name: String, tokens: Int64, cost: CostEstimate? = nil) {
+        self.name = name; self.tokens = tokens; self.cost = cost
+    }
 
     /// Drops what does not change the model: a path in front, a release date and the effort level behind.
     static func name(_ raw: String) -> String {
         var name = raw.split(separator: "/").last.map(String.init)?.lowercased() ?? raw
         while let end = name.lastIndex(of: "-") {
             let suffix = name[name.index(after: end)...]
-            guard ["minimal", "low", "medium", "high", "xhigh", "tiered"].contains(suffix) || suffix.count == 8 && suffix.hasPrefix("20") && suffix.allSatisfy(\.isNumber) else { break }
+            guard ["minimal", "low", "medium", "high", "xhigh", "tiered", "trial", "thinking"].contains(suffix)
+                || (suffix == "h" && name[..<end].contains("-"))
+                || suffix.count == 8 && suffix.hasPrefix("20") && suffix.allSatisfy(\.isNumber) else { break }
             name = String(name[..<end])
         }
         return name
@@ -211,13 +514,18 @@ public struct ActivityGrid: Equatable, Sendable {
     }
 }
 
-/// Reads the daily token totals that the bundled engine counts from local logs.
+/// Reads the daily token totals, API-equivalent USD estimates, and recent hourly/window breakdowns from local logs.
 public enum TokenLogs {
     /// Services with logs on this Mac and the names the engine knows them by.
     public static let engineIDs = ["claude-code": "claude", "codex": "codex", "antigravity": "antigravity"]
 
     /// Day → model → tokens.
     static func parse(_ data: Data, engineID: String) throws -> [String: [String: Int64]] {
+        try parseScan(data, engineID: engineID).days
+    }
+
+    /// Parses tokens, per-model USD cost estimates, recent hourly buckets, and Codex weekly reset windows.
+    static func parseScan(_ data: Data, engineID: String) throws -> TokenLogScan {
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], rows.count == 1,
               rows[0]["provider"] as? String == engineID, let daily = rows[0]["daily"] as? [[String: Any]] else { throw ProviderFetchError.invalidResponse }
         func count(_ raw: Any?) -> Int64? {
@@ -225,19 +533,96 @@ public enum TokenLogs {
                   number.doubleValue >= 0, number.doubleValue < Double(Int64.max) else { return nil }
             return number.int64Value
         }
+        func amount(_ raw: Any?) -> Double? {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
+                  number.doubleValue >= 0 else { return nil }
+            return number.doubleValue
+        }
+        let currency = (rows[0]["currencyCode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let isUSD = currency == nil || currency == "USD"
+        let hasCostMetadata = isUSD && (rows[0]["last30DaysCostUSD"] != nil || rows[0]["sessionCostUSD"] != nil
+            || daily.contains { $0["totalCost"] != nil || ($0["modelBreakdowns"] as? [[String: Any]] ?? []).contains { $0["cost"] != nil || $0["unpricedTokens"] != nil } })
+
         var days: [String: [String: Int64]] = [:]
+        var costs: [String: [String: CostEstimate]] = [:]
         for row in daily {
             guard let day = row["date"] as? String, let total = count(row["totalTokens"]) else { continue }
             var models: [String: Int64] = [:]
-            for model in row["modelBreakdowns"] as? [[String: Any]] ?? [] {
+            var modelCosts: [String: CostEstimate] = [:]
+            let breakdowns = row["modelBreakdowns"] as? [[String: Any]] ?? []
+            for model in breakdowns {
                 guard let name = model["modelName"] as? String, name.count <= 120, let tokens = count(model["totalTokens"]) else { continue }
                 models[name] = TokenActivity.sum([models[name] ?? 0, tokens])
+                if hasCostMetadata {
+                    let usd = amount(model["cost"])
+                    let explicitUnpriced = count(model["unpricedTokens"]) ?? 0
+                    let unpriced = explicitUnpriced > 0 ? explicitUnpriced : (usd == nil && tokens > 0 ? tokens : 0)
+                    let estimate = CostEstimate(usd: usd ?? 0, unpricedTokens: unpriced)
+                    if estimate.hasValue {
+                        modelCosts[name] = (modelCosts[name] ?? CostEstimate()) + estimate
+                    }
+                }
             }
             let rest = total - TokenActivity.sum(models.values)
-            if rest > 0 { models["", default: 0] += rest }
+            if rest > 0 {
+                models["", default: 0] += rest
+                if hasCostMetadata {
+                    let attributedUSD = modelCosts.values.reduce(0.0) { $0 + $1.usd }
+                    let rowUSD = amount(row["totalCost"])
+                    let extraUSD = rowUSD.map { max(0, $0 - attributedUSD) } ?? 0
+                    let unpriced = extraUSD == 0 && rowUSD == nil ? rest : 0
+                    let estimate = CostEstimate(usd: extraUSD, unpricedTokens: unpriced)
+                    if estimate.hasValue { modelCosts[""] = (modelCosts[""] ?? CostEstimate()) + estimate }
+                }
+            } else if hasCostMetadata, modelCosts.isEmpty, total > 0 {
+                let rowUSD = amount(row["totalCost"])
+                let estimate = CostEstimate(usd: rowUSD ?? 0, unpricedTokens: rowUSD == nil ? total : 0)
+                if estimate.hasValue { modelCosts[""] = estimate }
+            }
             days[day] = models
+            if !modelCosts.isEmpty { costs[day] = modelCosts }
         }
-        return days
+
+        let isoFractional = ISO8601DateFormatter()
+        isoFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoPlain = ISO8601DateFormatter()
+        func parseDate(_ raw: Any?) -> Date? {
+            if let s = raw as? String { return isoFractional.date(from: s) ?? isoPlain.date(from: s) }
+            if let n = amount(raw), n > 0 { return Date(timeIntervalSince1970: n) }
+            return nil
+        }
+
+        var hourly: [HourlyUsage] = []
+        if isUSD, let rawHourly = rows[0]["hourly"] as? [[String: Any]] {
+            for item in rawHourly {
+                guard let hour = parseDate(item["hour"]) else { continue }
+                let tokens = count(item["totalTokens"]) ?? 0
+                let usd = amount(item["totalCost"])
+                let explicitUnpriced = count(item["unpricedTokens"]) ?? 0
+                let unpriced = explicitUnpriced > 0 ? explicitUnpriced : (usd == nil && tokens > 0 ? tokens : 0)
+                guard tokens > 0 || (usd ?? 0) > 0 else { continue }
+                hourly.append(HourlyUsage(hour: hour, tokens: tokens, costUSD: usd ?? 0, unpricedTokens: unpriced))
+            }
+        }
+
+        var codexWindows: [CodexWindowUsage] = []
+        if isUSD, engineID == "codex", let rawWindows = rows[0]["codexWindows"] as? [[String: Any]] {
+            for item in rawWindows {
+                guard let resetAt = count(item["secondaryResetAt"]), resetAt > 0 else { continue }
+                let tokens = count(item["totalTokens"]) ?? 0
+                let usd = amount(item["totalCost"]) ?? 0
+                let unpriced = count(item["unpricedTokens"]) ?? 0
+                guard tokens > 0 || usd > 0 else { continue }
+                codexWindows.append(CodexWindowUsage(
+                    planType: item["planType"] as? String,
+                    secondaryResetAt: resetAt,
+                    tokens: tokens,
+                    costUSD: usd,
+                    unpricedTokens: unpriced))
+            }
+        }
+
+        return TokenLogScan(days: days, costs: costs, hourly: hourly, codexWindows: codexWindows)
     }
 }
 
@@ -289,10 +674,16 @@ public actor TokenActivityStore {
             guard let engineID = TokenLogs.engineIDs[service], !reading.contains(service), now.timeIntervalSince(readAt[service] ?? .distantPast) >= age else { continue }
             reading.insert(service)
             do {
-                let year = current().needsYear(service, now: now, calendar: calendar)
-                if let data = try await transport.cost(provider: engineID, days: year ? 365 : 8) {
-                    let days = try TokenLogs.parse(data, engineID: engineID)
-                    _ = change(now) { $0.recordLogs(service, days); if year { $0.countedYear(service, now: now, calendar: calendar) } }
+                let state = current()
+                let year = state.needsYear(service, now: now, calendar: calendar)
+                let backfill = !year && state.needsCostBackfill(service)
+                if let data = try await transport.cost(provider: engineID, days: year ? 365 : (backfill ? 30 : 8)) {
+                    let scan = try TokenLogs.parseScan(data, engineID: engineID)
+                    _ = change(now) {
+                        $0.recordLogScan(service, scan)
+                        if year { $0.countedYear(service, now: now, calendar: calendar) }
+                        else if backfill { $0.backfilledCost(service, now: now, calendar: calendar) }
+                    }
                     readAt[service] = now
                 }
             } catch { activityLog.error("\(service, privacy: .public) token logs not read: \(String(describing: type(of: error)), privacy: .public)") }

@@ -162,4 +162,231 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(value, TokenActivity())
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains { $0.contains("corrupt") })
     }
+
+    // MARK: API Cost & Weekly Quota Windows
+
+    func testParseScanExtractsCostsUnpricedHourlyAndCodexWindows() throws {
+        let codexJSON = Data(#"""
+        [{
+          "provider": "codex",
+          "daily": [{
+            "date": "2026-12-19",
+            "totalTokens": 1200,
+            "totalCost": 1.75,
+            "modelBreakdowns": [
+              {"modelName": "gpt-6.3-astra", "totalTokens": 700, "cost": 1.25},
+              {"modelName": "experimental-x", "totalTokens": 300, "unpricedTokens": 300}
+            ]
+          }],
+          "hourly": [
+            {"hour": "2026-12-19T10:00:00Z", "totalTokens": 900, "totalCost": 1.25},
+            {"hour": "2026-12-19T11:00:00Z", "totalTokens": 300, "unpricedTokens": 300}
+          ],
+          "codexWindows": [
+            {"planType": "Plus", "secondaryResetAt": 1798051535, "totalTokens": 900, "totalCost": 1.25},
+            {"planType": "team", "secondaryResetAt": 1797984257, "totalTokens": 300, "totalCost": 0.50, "unpricedTokens": 100}
+          ]
+        }]
+        """#.utf8)
+        let scan = try TokenLogs.parseScan(codexJSON, engineID: "codex")
+        XCTAssertEqual(scan.days["2026-12-19"], ["gpt-6.3-astra": 700, "experimental-x": 300, "": 200])
+        XCTAssertEqual(scan.costs["2026-12-19"]?["gpt-6.3-astra"], CostEstimate(usd: 1.25, unpricedTokens: 0))
+        XCTAssertEqual(scan.costs["2026-12-19"]?["experimental-x"], CostEstimate(usd: 0, unpricedTokens: 300))
+        XCTAssertEqual(scan.costs["2026-12-19"]?[""], CostEstimate(usd: 0.50, unpricedTokens: 0))
+        XCTAssertEqual(scan.hourly.count, 2)
+        XCTAssertEqual(scan.hourly[1].unpricedTokens, 300)
+        XCTAssertEqual(scan.codexWindows.count, 2)
+        XCTAssertEqual(scan.codexWindows[0].planType, "plus")
+        XCTAssertEqual(scan.codexWindows[1].unpricedTokens, 100)
+
+        let nonUSDJSON = Data(#"""
+        [{
+          "provider": "claude",
+          "currencyCode": "CNY",
+          "daily": [{"date": "2026-12-19", "totalTokens": 500, "totalCost": 3.5, "modelBreakdowns": [{"modelName": "m", "totalTokens": 500, "cost": 3.5}]}],
+          "hourly": [{"hour": "2026-12-19T10:00:00Z", "totalTokens": 500, "totalCost": 3.5}]
+        }]
+        """#.utf8)
+        let cnyScan = try TokenLogs.parseScan(nonUSDJSON, engineID: "claude")
+        XCTAssertEqual(cnyScan.days["2026-12-19"], ["m": 500])
+        XCTAssertTrue(cnyScan.costs.isEmpty, "non-USD currencies must never mix into USD totals")
+        XCTAssertTrue(cnyScan.hourly.isEmpty)
+    }
+
+    func testCostsAggregateAcrossServicesModelsAndRepricingUpdates() {
+        let now = local(12, 19)
+        var activity = TokenActivity()
+        activity.recordLogScan("antigravity", TokenLogScan(
+            days: ["2026-12-19": ["gemini-4-neon-h": 100, "gemini-4-argon-trial": 50]],
+            costs: ["2026-12-19": [
+                "gemini-4-neon-h": CostEstimate(usd: 0, unpricedTokens: 100),
+                "gemini-4-argon-trial": CostEstimate(usd: 0.40, unpricedTokens: 0)
+            ]]))
+        XCTAssertEqual(activity.cost("antigravity", on: "2026-12-19"), CostEstimate(usd: 0.40, unpricedTokens: 100))
+
+        // Repricing with identical token total replaces unpriced estimate when unpricedTokens decreases.
+        activity.recordLogScan("antigravity", TokenLogScan(
+            days: ["2026-12-19": ["gemini-4-neon-h": 100, "gemini-4-argon-trial": 50]],
+            costs: ["2026-12-19": [
+                "gemini-4-neon-h": CostEstimate(usd: 1.10, unpricedTokens: 0),
+                "gemini-4-argon-trial": CostEstimate(usd: 0.40, unpricedTokens: 0)
+            ]]))
+        XCTAssertEqual(activity.cost("antigravity", on: "2026-12-19"), CostEstimate(usd: 1.50, unpricedTokens: 0))
+
+        activity.recordLogScan("claude-code", TokenLogScan(
+            days: ["2026-12-19": ["claude-opus-5-5-medium": 200]],
+            costs: ["2026-12-19": ["claude-opus-5-5-medium": CostEstimate(usd: 2.50, unpricedTokens: 20)]]))
+        // DeepSeek reports tokens without USD cost; USD totals must exclude it rather than inventing $0.
+        activity.recordReport("deepseek", source: "deepseek", [reported(12, 19, 80)])
+
+        let services = activity.services(last: 7, of: [("claude-code", "Claude"), ("antigravity", "Antigravity"), ("deepseek", "DeepSeek")], now: now, calendar: calendar)
+        XCTAssertEqual(services.map(\.id), ["claude-code", "antigravity", "deepseek"])
+        XCTAssertEqual(services[0].cost, CostEstimate(usd: 2.50, unpricedTokens: 20))
+        XCTAssertEqual(services[1].cost, CostEstimate(usd: 1.50, unpricedTokens: 0))
+        XCTAssertNil(services[2].cost)
+
+        let folded = ServiceTokens.folded(services, limit: 2, title: "Other")
+        XCTAssertEqual(folded.count, 2)
+        XCTAssertEqual(folded[1].cost, CostEstimate(usd: 1.50, unpricedTokens: 0))
+
+        let totals = activity.totals(last: 2, of: ["claude-code", "antigravity", "deepseek"], now: now, calendar: calendar)
+        XCTAssertEqual(totals.last?.tokens, 430)
+        XCTAssertEqual(totals.last?.cost, CostEstimate(usd: 4.00, unpricedTokens: 20))
+
+        let models = activity.models(last: 7, of: ["claude-code", "antigravity"], now: now, calendar: calendar)
+        XCTAssertEqual(models.map(\.name), ["claude-opus-5-5", "gemini-4-neon", "gemini-4-argon"])
+        XCTAssertEqual(models[0].cost, CostEstimate(usd: 2.50, unpricedTokens: 20))
+        XCTAssertEqual(models[1].cost, CostEstimate(usd: 1.10, unpricedTokens: 0))
+        XCTAssertEqual(models[2].cost, CostEstimate(usd: 0.40, unpricedTokens: 0))
+    }
+
+    func testQuotaWindowCostAlignsHourlyToExactResetWindow() {
+        let weekEnd = Date(timeIntervalSince1970: 1_797_775_200) // exact top-of-hour boundary
+        let weekStart = weekEnd.addingTimeInterval(-604_800)
+        let now = weekEnd.addingTimeInterval(-3_600)
+        // Simulate 1-second early jitter on reported resetAt (e.g. 21:59:59 instead of 22:00:00).
+        let jitteredReset = weekEnd.addingTimeInterval(-1)
+        let limit = LimitWindow(id: "seven_day", displayName: "Weekly", remainingPercentage: 30, resetAt: jitteredReset, windowDuration: 604_800)
+        let quota = ProviderQuota(id: "claude-code", displayName: "Claude", planName: "Max", limits: [limit], lastUpdated: now)
+        let presentation = SourcePresentation(quota, now: now)
+
+        var activity = TokenActivity()
+        XCTAssertNil(activity.quotaWindowCost(for: presentation, provider: quota, among: [presentation], now: now))
+
+        activity.recordLogScan("claude-code", TokenLogScan(
+            days: ["2026-12-19": ["claude-opus-5-5": 100]],
+            hourly: [
+                HourlyUsage(hour: weekStart.addingTimeInterval(-3_600), tokens: 999, costUSD: 42.07), // previous quota week
+                HourlyUsage(hour: weekStart, tokens: 300, costUSD: 120.00),
+                HourlyUsage(hour: weekEnd.addingTimeInterval(-3_600), tokens: 200, costUSD: 70.46, unpricedTokens: 15),
+                HourlyUsage(hour: weekEnd, tokens: 888, costUSD: 99.00) // next quota week
+            ]))
+
+        let window = activity.quotaWindowCost(for: presentation, provider: quota, among: [presentation], now: now)
+        XCTAssertNotNil(window)
+        XCTAssertEqual(window?.tokens, 500)
+        XCTAssertEqual(window?.cost.usd ?? -1, 190.46, accuracy: 0.0001)
+        XCTAssertEqual(window?.cost.unpricedTokens, 15)
+        XCTAssertEqual(window?.isAmbiguous, false)
+
+        // Window that has not started yet should not show a quota-week cost.
+        let notStartedLimit = LimitWindow(id: "seven_day", displayName: "Weekly", remainingPercentage: 100, resetAt: now.addingTimeInterval(604_800), windowDuration: 604_800)
+        let notStartedQuota = ProviderQuota(id: "claude-code", displayName: "Claude", planName: "Max", limits: [notStartedLimit], lastUpdated: now)
+        let notStartedPres = SourcePresentation(notStartedQuota, now: now)
+        XCTAssertNil(activity.quotaWindowCost(for: notStartedPres, provider: notStartedQuota, among: [notStartedPres], now: now))
+    }
+
+    func testCodexQuotaWindowMatchesPerAccountAndDetectsAmbiguity() {
+        let now = Date(timeIntervalSince1970: 1_797_700_000)
+        func codex(_ id: String, plan: String, resetAt: Int64) -> (ProviderQuota, SourcePresentation) {
+            let account = AccountPresentation(id: UUID(), signature: id)
+            let limit = LimitWindow(id: "weekly", displayName: "Weekly", remainingPercentage: 60, resetAt: Date(timeIntervalSince1970: Double(resetAt)), windowDuration: 604_800)
+            var quota = ProviderQuota(id: DisplaySourceID.make(provider: "codex", account: account.id), displayName: "Codex", planName: plan, limits: [limit], lastUpdated: now)
+            quota.account = account
+            return (quota, SourcePresentation(quota, now: now))
+        }
+        let (hanzQ, hanzP) = codex("hanz", plan: "Plus", resetAt: 1_798_051_535)
+        let (aliceQ, aliceP) = codex("alice", plan: "Team", resetAt: 1_797_984_257)
+        let (teamQ, teamP) = codex("team", plan: "Team", resetAt: 1_797_980_296)
+        let (idleQ, idleP) = codex("idle", plan: "Plus", resetAt: 1_798_255_939)
+        let all = [hanzP, aliceP, teamP, idleP]
+
+        var activity = TokenActivity()
+        activity.recordLogScan("codex", TokenLogScan(
+            days: ["2026-12-19": ["gpt-6.3-astra": 100]],
+            codexWindows: [
+                CodexWindowUsage(planType: "plus", secondaryResetAt: 1_798_051_500, tokens: 75_000_000, costUSD: 48.81), // 35s jitter
+                CodexWindowUsage(planType: "team", secondaryResetAt: 1_797_984_260, tokens: 47_000_000, costUSD: 4.94),
+                CodexWindowUsage(planType: "team", secondaryResetAt: 1_797_980_296, tokens: 34_000_000, costUSD: 9.56)
+            ]))
+
+        let hanzWin = activity.quotaWindowCost(for: hanzP, provider: hanzQ, among: all, now: now)
+        XCTAssertEqual(hanzWin?.tokens, 75_000_000)
+        XCTAssertEqual(hanzWin?.cost.usd ?? -1, 48.81, accuracy: 0.0001)
+        XCTAssertEqual(hanzWin?.isAmbiguous, false)
+
+        let aliceWin = activity.quotaWindowCost(for: aliceP, provider: aliceQ, among: all, now: now)
+        XCTAssertEqual(aliceWin?.cost.usd ?? -1, 4.94, accuracy: 0.0001)
+
+        let teamWin = activity.quotaWindowCost(for: teamP, provider: teamQ, among: all, now: now)
+        XCTAssertEqual(teamWin?.cost.usd ?? -1, 9.56, accuracy: 0.0001)
+
+        // An account that was not used on this Mac has nothing to show.
+        XCTAssertNil(activity.quotaWindowCost(for: idleP, provider: idleQ, among: all, now: now))
+
+        // Two same-plan accounts within 180s are flagged ambiguous; a different-plan account at the same timestamp is not.
+        let (_, clashTeamP) = codex("team2", plan: "Team", resetAt: 1_797_984_310)
+        let (diffPlanQ, diffPlanP) = codex("plusSameTime", plan: "Plus", resetAt: 1_797_984_260)
+        let withClash = all + [clashTeamP, diffPlanP]
+        XCTAssertEqual(activity.quotaWindowCost(for: aliceP, provider: aliceQ, among: withClash, now: now)?.isAmbiguous, true)
+        XCTAssertNil(activity.quotaWindowCost(for: diffPlanP, provider: diffPlanQ, among: withClash, now: now), "What the team account used is not shown for the Plus account")
+
+        // Single Codex account without codexWindows falls back to hourly slicing.
+        var hourlyOnly = TokenActivity()
+        hourlyOnly.recordLogScan("codex", TokenLogScan(
+            days: ["2026-12-19": ["gpt-6.3-astra": 500]],
+            hourly: [HourlyUsage(hour: Date(timeIntervalSince1970: 1_798_051_200 - 3_600), tokens: 500, costUSD: 2.10)]))
+        let singleWin = hourlyOnly.quotaWindowCost(for: hanzP, provider: hanzQ, among: [hanzP], now: now)
+        XCTAssertEqual(singleWin?.cost.usd ?? -1, 2.10, accuracy: 0.0001)
+    }
+
+    func testCostCoverageTellsWhatOtherDevicesUsed() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-19T12:00:00Z")!, calendar = TokenActivity.utc
+        var activity = TokenActivity()
+        activity.recordLogScan("codex", TokenLogScan(days: ["2026-12-18": ["gpt-6.2-sol": 40], "2026-12-19": ["gpt-6.2-sol": 10]],
+                                                     costs: ["2026-12-18": ["gpt-6.2-sol": CostEstimate(usd: 4)], "2026-12-19": ["gpt-6.2-sol": CostEstimate(usd: 1)]]))
+        activity.recordReport("codex", source: "a", [UsageDay(date: ISO8601DateFormatter().date(from: "2026-12-18T00:00:00Z")!, tokens: 100)])
+        let days = activity.services(last: 2, of: [("codex", "Codex")], now: now, calendar: calendar)[0].days
+        XCTAssertEqual(days.map(\.tokens), [100, 10])
+        XCTAssertEqual(days.map(\.localTokens), [40, 10])
+        XCTAssertEqual(ServiceTokens.costCoverage(days), 45)
+        XCTAssertNil(ServiceTokens.costCoverage(days.suffix(1)), "Everything was used on this Mac")
+        XCTAssertNil(ServiceTokens.costCoverage([]))
+        XCTAssertEqual(activity.totals(last: 2, of: ["codex"], now: now, calendar: calendar).map(\.localTokens), [40, 10])
+    }
+
+    private actor PricedEngine: ProviderEngineTransport {
+        private(set) var asked: [String] = []
+        func usage(provider: String) async throws -> Data { throw ProviderFetchError.unavailable }
+        func cost(provider: String, days: Int) async throws -> Data? {
+            asked.append("\(provider) \(days)")
+            return Data(#"[{"provider":"\#(provider)","daily":[{"date":"2026-10-06","totalTokens":10,"totalCost":0.25,"modelBreakdowns":[{"modelName":"claude-opus-5-5","totalTokens":10,"cost":0.25}]}]}]"#.utf8)
+        }
+    }
+
+    func testLegacyTokenRecordTriggersOneTimeCostBackfill() async throws {
+        let directory = try folder(), url = directory.appendingPathComponent("tokens.json"), now = local(10, 6)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Legacy v1 record without `costs`, `hourly`, `codexWindows`, or `costBackfilled`.
+        let legacy = Data(#"{"version":1,"logs":{"2026-10-06":{"claude-code":{"claude-opus-5-5":10}}},"reports":{},"yearCounted":{"claude-code":"2026-10-06"}}"#.utf8)
+        try legacy.write(to: url)
+
+        let engine = PricedEngine()
+        let store = TokenActivityStore(url: url, transport: engine, calendar: calendar)
+        let first = await store.readLogs(of: ["claude-code"], olderThan: 300, now: now)
+        XCTAssertEqual(first.cost("claude-code", on: "2026-10-06"), CostEstimate(usd: 0.25, unpricedTokens: 0))
+        _ = await store.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(301))
+        let asked = await engine.asked
+        XCTAssertEqual(asked, ["claude 30", "claude 8"], "one-time 30-day backfill then normal 8-day scans")
+    }
 }

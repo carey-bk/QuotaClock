@@ -722,5 +722,14 @@
   "Monthly": "每月",
   "Daily": "每日",
   "Automatic reads a source every minute while its figures move, and less often the longer they stand still. Opening the panel or the window brings everything up to date.": "“自动”会在额度变动时每分钟读取一次，长时间没有变动就逐步放慢；打开面板或窗口时会立即补读。",
-  "%1$@ to %2$@": "%1$@至%2$@"
+  "%1$@ to %2$@": "%1$@至%2$@",
+  "API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.": "API 等效美元金额按本机日志和公开 API 单价估算。“+”表示包含暂无公开定价的 Token。非美元计价的服务不计入此合计。",
+  "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.": "API 等效美元金额按公开 API 单价估算。“+”表示包含暂无公开定价的 Token。",
+  "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.": "本周额度窗口的美元金额按这台 Mac 上的日志匹配该账户的周重置时间估算。“+”表示包含暂无公开定价的 Token。",
+  "This quota week": "本周额度窗口",
+  "This Mac only": "仅本机",
+  "Includes %@ unpriced tokens": "含 %@ 未定价 Token",
+  "Multiple accounts share this reset time.": "多个同套餐账户重置时间相同，无法从本机日志拆分。",
+  "USD covers this Mac only: %d%% of the tokens": "金额仅含本机，占用量的 %d%%",
+  "Quota and reset": "额度与重置"
 }

@@ -119,19 +119,45 @@ public struct CostUsageHourlyEntry: Sendable, Equatable {
     public let costUSD: Double?
     public let tokensAreComplete: Bool
     public let costIsComplete: Bool
+    public let unpricedTokens: Int
 
     public init(
         hour: Date,
         totalTokens: Int?,
         costUSD: Double?,
         tokensAreComplete: Bool = true,
-        costIsComplete: Bool = true)
+        costIsComplete: Bool = true,
+        unpricedTokens: Int = 0)
     {
         self.hour = hour
         self.totalTokens = totalTokens
         self.costUSD = costUSD
         self.tokensAreComplete = tokensAreComplete && totalTokens.map { $0 >= 0 } == true
         self.costIsComplete = costIsComplete && costUSD.map { $0.isFinite && $0 >= 0 } == true
+        self.unpricedTokens = max(0, unpricedTokens)
+    }
+}
+
+/// Local Codex usage grouped by each weekly rate-limit window fingerprint (`planType` + `secondaryResetAt`).
+public struct CostUsageCodexWindow: Sendable, Codable, Equatable {
+    public let planType: String?
+    public let secondaryResetAt: Int64
+    public let totalTokens: Int
+    public let costUSD: Double
+    public let unpricedTokens: Int
+
+    public init(
+        planType: String?,
+        secondaryResetAt: Int64,
+        totalTokens: Int,
+        costUSD: Double,
+        unpricedTokens: Int = 0)
+    {
+        self.planType = planType
+        self.secondaryResetAt = secondaryResetAt
+        self.totalTokens = max(0, totalTokens)
+        self.costUSD = costUSD.isFinite && costUSD >= 0 ? costUSD : 0
+        self.unpricedTokens = max(0, unpricedTokens)
     }
 }
 
@@ -145,19 +171,22 @@ public struct CostUsageTimedEntry: Sendable, Equatable {
     public let costUSD: Double?
     public let tokensAreComplete: Bool
     public let costIsComplete: Bool
+    public let unpricedTokens: Int
 
     public init(
         timestamp: Date,
         totalTokens: Int?,
         costUSD: Double?,
         tokensAreComplete: Bool = true,
-        costIsComplete: Bool = true)
+        costIsComplete: Bool = true,
+        unpricedTokens: Int = 0)
     {
         self.timestamp = timestamp
         self.totalTokens = totalTokens
         self.costUSD = costUSD
         self.tokensAreComplete = tokensAreComplete && totalTokens.map { $0 >= 0 } == true
         self.costIsComplete = costIsComplete && costUSD.map { $0.isFinite && $0 >= 0 } == true
+        self.unpricedTokens = max(0, unpricedTokens)
     }
 }
 
@@ -220,6 +249,8 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
     public let hourly: [CostUsageHourlyEntry]
     /// Exact event-time slices for quota-window projection. Empty for legacy/coarse providers.
     public private(set) var quotaSlices: [CostUsageTimedEntry]
+    /// Local Codex usage grouped by weekly reset fingerprint for per-account attribution.
+    public let codexWindows: [CostUsageCodexWindow]
     public let updatedAt: Date
     /// A projected window's end; the source observation timestamp stays unchanged.
     public internal(set) var historyEndDate: Date?
@@ -249,6 +280,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         detailsAreComplete: Bool = false,
         hourly: [CostUsageHourlyEntry] = [],
         quotaSlices: [CostUsageTimedEntry] = [],
+        codexWindows: [CostUsageCodexWindow] = [],
         updatedAt: Date)
     {
         self.sessionTokens = sessionTokens
@@ -273,6 +305,7 @@ public struct CostUsageTokenSnapshot: Sendable, Equatable {
         self.sessions = sessions
         self.hourly = hourly
         self.quotaSlices = quotaSlices
+        self.codexWindows = codexWindows
         self.updatedAt = updatedAt
     }
 
@@ -485,6 +518,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         public let standardTokens: Int?
         public let priorityTokens: Int?
         public let incompleteRequestCount: Int?
+        public let unpricedTokens: Int?
         /// Provenance marker (#4752 point 2): this breakdown's cost comes from a source
         /// that **recorded** the amounts itself (e.g. the OpenCode local database), not
         /// from CodexBar's per-model pricing. Report-model case only — never persisted in
@@ -508,6 +542,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             case standardTokens
             case priorityTokens
             case incompleteRequestCount
+            case unpricedTokens
             case sourceRecorded
         }
 
@@ -531,6 +566,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.standardTokens = try container.decodeIfPresent(Int.self, forKey: .standardTokens)
             self.priorityTokens = try container.decodeIfPresent(Int.self, forKey: .priorityTokens)
             self.incompleteRequestCount = try container.decodeIfPresent(Int.self, forKey: .incompleteRequestCount)
+            self.unpricedTokens = try container.decodeIfPresent(Int.self, forKey: .unpricedTokens)
             self.sourceRecorded = try container.decodeIfPresent(Bool.self, forKey: .sourceRecorded)
         }
 
@@ -549,6 +585,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             standardTokens: Int? = nil,
             priorityTokens: Int? = nil,
             incompleteRequestCount: Int? = nil,
+            unpricedTokens: Int? = nil,
             sourceRecorded: Bool? = nil)
         {
             self.modelName = modelName
@@ -565,6 +602,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             self.standardTokens = standardTokens
             self.priorityTokens = priorityTokens
             self.incompleteRequestCount = incompleteRequestCount
+            self.unpricedTokens = unpricedTokens.flatMap { $0 > 0 ? $0 : nil }
             self.sourceRecorded = sourceRecorded
         }
 
@@ -584,6 +622,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
             try container.encodeIfPresent(self.standardTokens, forKey: .standardTokens)
             try container.encodeIfPresent(self.priorityTokens, forKey: .priorityTokens)
             try container.encodeIfPresent(self.incompleteRequestCount, forKey: .incompleteRequestCount)
+            try container.encodeIfPresent(self.unpricedTokens, forKey: .unpricedTokens)
             try container.encodeIfPresent(self.sourceRecorded, forKey: .sourceRecorded)
         }
 
@@ -876,6 +915,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
     public let summary: Summary?
     public let hourly: [CostUsageHourlyEntry]
     public let quotaSlices: [CostUsageTimedEntry]
+    public let codexWindows: [CostUsageCodexWindow]
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -889,6 +929,7 @@ public struct CostUsageDailyReport: Sendable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.hourly = []
         self.quotaSlices = []
+        self.codexWindows = []
 
         if container.contains(.type) {
             _ = try container.decode(String.self, forKey: .type)
@@ -906,12 +947,14 @@ public struct CostUsageDailyReport: Sendable, Codable {
         data: [Entry],
         summary: Summary?,
         hourly: [CostUsageHourlyEntry] = [],
-        quotaSlices: [CostUsageTimedEntry] = [])
+        quotaSlices: [CostUsageTimedEntry] = [],
+        codexWindows: [CostUsageCodexWindow] = [])
     {
         self.data = data
         self.summary = summary
         self.hourly = hourly
         self.quotaSlices = quotaSlices
+        self.codexWindows = codexWindows
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -971,6 +1014,7 @@ extension CostUsageDailyReport {
         var priorityCostUSD: Double?
         var standardTokens = OptionalCountAccumulator()
         var priorityTokens = OptionalCountAccumulator()
+        var unpricedTokens = OptionalCountAccumulator()
         var incompleteRequestCount = 0
 
         mutating func add(_ breakdown: ModelBreakdown) {
@@ -1001,6 +1045,11 @@ extension CostUsageDailyReport {
             }
             self.standardTokens.add(breakdown.standardTokens)
             self.priorityTokens.add(breakdown.priorityTokens)
+            if let unpriced = breakdown.unpricedTokens, unpriced > 0 {
+                self.unpricedTokens.add(unpriced)
+            } else if breakdown.costUSD == nil, let tokens = breakdown.totalTokens, tokens > 0 {
+                self.unpricedTokens.add(tokens)
+            }
         }
 
         func build(includeActivity: Bool = true) -> ModelBreakdown {
@@ -1019,6 +1068,7 @@ extension CostUsageDailyReport {
                 standardTokens: self.standardTokens.value,
                 priorityTokens: self.priorityTokens.value,
                 incompleteRequestCount: self.incompleteRequestCount > 0 ? self.incompleteRequestCount : nil,
+                unpricedTokens: self.unpricedTokens.value.flatMap { $0 > 0 ? $0 : nil },
                 sourceRecorded: self.sourceRecorded ? true : nil)
         }
     }
@@ -1152,11 +1202,13 @@ extension CostUsageDailyReport {
         let entries = self.mergedEntries(from: reports.lazy.flatMap(\.data), calendar: calendar)
         let mergedHourly = self.mergedHourly(from: reports, calendar: calendar)
         let mergedQuotaSlices = self.mergedQuotaSlices(from: reports)
+        let mergedCodexWindows = reports.flatMap(\.codexWindows)
         return CostUsageDailyReport(
             data: entries,
             summary: entries.isEmpty ? nil : self.summary(for: reports.lazy.flatMap(\.data)),
             hourly: mergedHourly,
-            quotaSlices: mergedQuotaSlices)
+            quotaSlices: mergedQuotaSlices,
+            codexWindows: mergedCodexWindows)
     }
 
     private static func mergedHourly(
@@ -1175,7 +1227,8 @@ extension CostUsageDailyReport {
                     totalTokens: entry.totalTokens,
                     costUSD: entry.costUSD,
                     tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete)
+                    costIsComplete: entry.costIsComplete,
+                    unpricedTokens: entry.unpricedTokens)
             }
 
             // An exact-only source still contributes to the merged chart hour. This is a true
@@ -1198,7 +1251,8 @@ extension CostUsageDailyReport {
                     totalTokens: entry.totalTokens,
                     costUSD: entry.costUSD,
                     tokensAreComplete: entry.tokensAreComplete,
-                    costIsComplete: entry.costIsComplete)
+                    costIsComplete: entry.costIsComplete,
+                    unpricedTokens: entry.unpricedTokens)
             }
         }
         return buckets.keys.sorted().map { hour in

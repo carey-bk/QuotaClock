@@ -10,6 +10,7 @@ struct CostUsageTemporalTotals {
     private var sawCost = false
     private var costIsValid = true
     private var completeCost = true
+    private var unpricedTokensCount = 0
 
     var knownTokenSubtotal: Int? {
         self.tokensAreValid ? self.tokens : nil
@@ -33,6 +34,16 @@ struct CostUsageTemporalTotals {
 
     var costIsComplete: Bool {
         self.completeCost && self.costUSD != nil
+    }
+
+    var unpricedTokens: Int {
+        self.unpricedTokensCount
+    }
+
+    mutating func addUnpricedTokens(_ value: Int) {
+        guard value > 0 else { return }
+        let (sum, overflow) = self.unpricedTokensCount.addingReportingOverflow(value)
+        self.unpricedTokensCount = overflow ? .max : sum
     }
 
     mutating func addTokens(_ value: Int?, isComplete: Bool = true) {
@@ -69,10 +80,12 @@ struct CostUsageTemporalTotals {
         totalTokens: Int?,
         costUSD: Double?,
         tokensAreComplete: Bool = true,
-        costIsComplete: Bool = true)
+        costIsComplete: Bool = true,
+        unpricedTokens: Int = 0)
     {
         self.addTokens(totalTokens, isComplete: tokensAreComplete)
         self.addCost(costUSD, isComplete: costIsComplete)
+        self.addUnpricedTokens(unpricedTokens)
     }
 
     func hourlyEntry(hour: Date) -> CostUsageHourlyEntry {
@@ -81,7 +94,8 @@ struct CostUsageTemporalTotals {
             totalTokens: self.totalTokens,
             costUSD: self.costUSD,
             tokensAreComplete: self.tokensAreComplete,
-            costIsComplete: self.costIsComplete)
+            costIsComplete: self.costIsComplete,
+            unpricedTokens: self.unpricedTokensCount)
     }
 
     func timedEntry(timestamp: Date) -> CostUsageTimedEntry {
@@ -90,6 +104,7 @@ struct CostUsageTemporalTotals {
             totalTokens: self.totalTokens,
             costUSD: self.costUSD,
             tokensAreComplete: self.tokensAreComplete,
-            costIsComplete: self.costIsComplete)
+            costIsComplete: self.costIsComplete,
+            unpricedTokens: self.unpricedTokensCount)
     }
 }

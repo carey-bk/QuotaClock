@@ -101,14 +101,32 @@ enum AntigravityLocalReader {
     /// model at all. The alias stays provider-local so shared Claude pricing keeps reporting
     /// unknown Claude variants as unpriced.
     static func pricingBaseModelID(for model: String) -> String? {
-        let lowered = model.lowercased()
-        if let alias = self.pricingModelAliases[lowered] { return alias }
-        guard let suffix = self.routingVariantSuffixes.first(where: lowered.hasSuffix) else { return nil }
-        let base = String(model.dropLast(suffix.count))
-        return base.isEmpty ? nil : self.pricingModelAliases[base.lowercased()] ?? base
+        var current = model
+        var changed = false
+        for _ in 0..<6 {
+            let lowered = current.lowercased()
+            if let alias = self.pricingModelAliases[lowered] {
+                current = alias
+                changed = true
+                continue
+            }
+            if let suffix = self.routingVariantSuffixes.first(where: lowered.hasSuffix) {
+                let base = String(current.dropLast(suffix.count))
+                guard !base.isEmpty else { break }
+                // Only strip short "-h" when the base still looks like a multi-segment model ID (e.g. gemini-4-neon).
+                if suffix == "-h", !base.contains("-") { break }
+                current = base
+                changed = true
+                continue
+            }
+            break
+        }
+        return changed ? current : nil
     }
 
-    private static let routingVariantSuffixes = ["-tiered", "-low", "-thinking"]
+    private static let routingVariantSuffixes = [
+        "-tiered", "-thinking", "-trial", "-xhigh", "-high", "-medium", "-low", "-minimal", "-h",
+    ]
 
     /// Gemini 3.1 Pro is catalogued only as `gemini-3.1-pro-preview`. Antigravity records it under
     /// its product aliases and effort tiers; ccusage's Antigravity adapter maps the same IDs.
@@ -274,12 +292,15 @@ enum AntigravityLocalReader {
             if let timestampMs = event.turn.timestampMs {
                 let timestamp = Date(timeIntervalSince1970: Double(timestampMs) / 1000)
                 let hour = calendar.dateInterval(of: .hour, for: timestamp)?.start ?? timestamp
+                let unpriced = entry.costUSD == nil ? (entry.totalTokens ?? 0) : 0
                 hourlyBuckets[hour, default: CostUsageTemporalTotals()].add(
                     totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD)
+                    costUSD: entry.costUSD,
+                    unpricedTokens: unpriced)
                 quotaSliceBuckets[timestamp, default: CostUsageTemporalTotals()].add(
                     totalTokens: entry.totalTokens,
-                    costUSD: entry.costUSD)
+                    costUSD: entry.costUSD,
+                    unpricedTokens: unpriced)
             }
             // Failed validation or aggregation must never reserve identity.
             rows[row] = event
@@ -376,7 +397,8 @@ enum AntigravityLocalReader {
                 outputTokens: usage.output,
                 cacheReadTokens: usage.cacheRead,
                 cacheCreationTokens: event.cacheWrite,
-                reasoningTokens: usage.reasoning)],
+                reasoningTokens: usage.reasoning,
+                unpricedTokens: cost == nil && total > 0 ? total : nil)],
             unpricedRequestCount: cost == nil ? 1 : 0,
             estimatedRequestCount: cost == nil ? 0 : 1)
     }
@@ -468,6 +490,7 @@ enum AntigravityLocalReader {
               let reason = self.checkedAdd(existing.reasoningTokens ?? 0, new.reasoningTokens ?? 0),
               let total = self.checkedAdd(existing.totalTokens ?? 0, new.totalTokens ?? 0),
               let requests = self.checkedAdd(existing.requestCount ?? 0, new.requestCount ?? 0) else { return nil }
+        let unpricedSum = self.checkedAdd(existing.unpricedTokens ?? 0, new.unpricedTokens ?? 0)
         return .init(
             modelName: existing.modelName,
             costUSD: self.sumCosts(existing.costUSD, new.costUSD),
@@ -477,7 +500,8 @@ enum AntigravityLocalReader {
             outputTokens: output,
             cacheReadTokens: read,
             cacheCreationTokens: creation,
-            reasoningTokens: reason)
+            reasoningTokens: reason,
+            unpricedTokens: unpricedSum.flatMap { $0 > 0 ? $0 : nil })
     }
 
     private static func sumCosts(_ lhs: Double?, _ rhs: Double?) -> Double? {

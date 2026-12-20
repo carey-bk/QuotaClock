@@ -1182,7 +1182,8 @@ extension CostUsageScanner {
                         modelName: model,
                         costUSD: cost,
                         totalTokens: sampleCount > 0 ? counts.totalTokens : nil,
-                        incompleteRequestCount: incompleteCount > 0 ? incompleteCount : nil))
+                        incompleteRequestCount: incompleteCount > 0 ? incompleteCount : nil,
+                        unpricedTokens: cost == nil && sampleCount > 0 ? counts.totalTokens : nil))
                 if let cost {
                     dayPricedCount.add(sampleCount)
                     dayCost += cost

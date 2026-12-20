@@ -1788,7 +1788,12 @@ public struct CostUsageFetcher: Sendable {
             allowedDays.contains(CostUsageLocalDay.key(from: slice.timestamp, calendar: calendar))
         }
         let summary = entries.isEmpty ? nil : CostUsageDailyReport.summary(for: entries)
-        return CostUsageDailyReport(data: entries, summary: summary, hourly: hourly, quotaSlices: quotaSlices)
+        return CostUsageDailyReport(
+            data: entries,
+            summary: summary,
+            hourly: hourly,
+            quotaSlices: quotaSlices,
+            codexWindows: report.codexWindows)
     }
 
     static func tokenSnapshot(
@@ -1857,6 +1862,7 @@ public struct CostUsageFetcher: Sendable {
             detailsAreComplete: detailsAreComplete,
             hourly: daily.hourly,
             quotaSlices: daily.quotaSlices,
+            codexWindows: daily.codexWindows,
             updatedAt: updatedAt ?? now)
         snapshot.hasSettledMissingParentGap = hasSettledMissingParentGap
         if let updatedAt, !calendar.isDate(updatedAt, inSameDayAs: now) {

@@ -38,22 +38,41 @@ public struct UpcomingReset: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Tokens of one service over the last days, all its accounts added up.
+/// Tokens and optional estimated API cost of one service over the last days, all its accounts added up.
 public struct ServiceTokens: Identifiable, Equatable, Sendable {
     public struct Day: Equatable, Sendable {
-        public let date: Date, tokens: Int64
-        public init(date: Date, tokens: Int64) { self.date = date; self.tokens = tokens }
+        public let date: Date, tokens: Int64, cost: CostEstimate?
+        /// The part of the tokens that logs on this Mac account for. The cost covers no more than these.
+        public let localTokens: Int64
+        public init(date: Date, tokens: Int64, cost: CostEstimate? = nil, localTokens: Int64? = nil) {
+            self.date = date; self.tokens = tokens; self.cost = cost; self.localTokens = min(tokens, localTokens ?? tokens)
+        }
     }
     public let id: String
     public let title: String
     public let days: [Day]
     public var total: Int64 { days.reduce(0) { $0 + $1.tokens } }
+    public var cost: CostEstimate? { CostEstimate.sum(days.compactMap(\.cost)) }
+
+    /// How much of the tokens a cost covers, in percent, or nil when it is practically all of them.
+    /// Accounts report the use of every device, while prices come from the logs on this Mac.
+    public static func costCoverage<S: Sequence>(_ days: S) -> Int? where S.Element == Day {
+        var tokens = 0.0, local = 0.0
+        for day in days { tokens += Double(day.tokens); local += Double(day.localTokens) }
+        guard tokens > 0, local / tokens < 0.95 else { return nil }
+        return Int((local / tokens * 100).rounded())
+    }
 
     /// Keeps the largest services and adds up the rest, so a chart never needs more shades than it can tell apart.
     public static func folded(_ services: [ServiceTokens], limit: Int, title: String) -> [ServiceTokens] {
         guard services.count > limit, limit > 1 else { return services }
         let rest = services.dropFirst(limit - 1)
-        let days = services[0].days.indices.map { index in Day(date: services[0].days[index].date, tokens: rest.reduce(0) { $0 + $1.days[index].tokens }) }
+        let days = services[0].days.indices.map { index in
+            Day(date: services[0].days[index].date,
+                tokens: rest.reduce(0) { $0 + $1.days[index].tokens },
+                cost: CostEstimate.sum(rest.compactMap { $0.days[index].cost }),
+                localTokens: rest.reduce(0) { $0 + $1.days[index].localTokens })
+        }
         return services.prefix(limit - 1) + [ServiceTokens(id: "other", title: title, days: days)]
     }
 }

@@ -222,13 +222,15 @@ struct SourceDetailView: View {
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
     @ViewBuilder private func usage(_ width: CGFloat) -> some View {
-        let shared = family.count > 1, services = Array(Set(model.sources(now: now).map(\.familyID)))
+        let allSources = model.sources(now: now)
+        let shared = family.count > 1, services = Array(Set(allSources.map(\.familyID)))
         let year = model.activity.days(last: 365, of: source.id, in: source.familyID, shared: shared, now: now)
+        let quotaWeek = model.activity.quotaWindowCost(for: source, provider: provider, among: allSources, now: now)
         let stats = usageStats(year)
-        if !stats.isEmpty {
+        if !stats.isEmpty || quotaWeek != nil {
             let reported = !(model.activity.reports[source.familyID] ?? [:]).isEmpty && source.familyID == "codex"
-            let card = SourceUsageCard(days: Array(year.suffix(30)), stats: stats, info: year.contains { $0.tokens > 0 } ? t(reported ? "Counted for the whole account, other devices included." : "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.") : nil,
-                                       text: t)
+            let card = SourceUsageCard(days: Array(year.suffix(30)), stats: stats, quotaWeek: quotaWeek, quotaWeekLocalOnlyBadge: reported,
+                                       info: usageInfo(year: year, quotaWeek: quotaWeek, reported: reported), text: t)
             // Logs do not tell which account used a model.
             if !shared, !model.activity.models(last: 30, of: [source.familyID], now: now).isEmpty {
                 HStack(alignment: .top, spacing: 12) {
@@ -238,19 +240,42 @@ struct SourceDetailView: View {
             } else { card }
         }
     }
+    private func usageInfo(year: [ServiceTokens.Day], quotaWeek: QuotaWindowCost?, reported: Bool) -> String? {
+        var parts: [String] = []
+        if year.contains(where: { $0.tokens > 0 }) {
+            parts.append(t(reported ? "Counted for the whole account, other devices included." : "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included."))
+        }
+        if quotaWeek != nil || year.contains(where: { $0.cost?.hasValue == true }) {
+            parts.append(t(reported && quotaWeek != nil
+                ? "Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing."
+                : "API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing."))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
     private func usageStats(_ year: [ServiceTokens.Day]) -> [SourceUsageCard.Stat] {
         let usage = provider.usage, wholeLife = usage?.totalDays == nil ? usage : nil
         func sum(_ days: ArraySlice<ServiceTokens.Day>) -> Int64 { days.reduce(0) { $0 + $1.tokens } }
         func shown(_ tokens: Int64) -> String { tokens > 0 ? t.tokens(tokens) : "—" }
+        func costNote(_ days: ArraySlice<ServiceTokens.Day>) -> String? {
+            guard let estimate = CostEstimate.sum(days.compactMap(\.cost)), estimate.usd > 0 else { return nil }
+            let coverage = ServiceTokens.costCoverage(days).map { " (" + t("This Mac only") + " \($0)%)" } ?? ""
+            return t.cost(estimate, compact: true, approx: true) + coverage
+        }
         var stats: [SourceUsageCard.Stat] = []
         if year.contains(where: { $0.tokens > 0 }) || usage?.totalTokens != nil {
-            stats = [.init(title: t("Today"), value: shown(year.last?.tokens ?? 0)), .init(title: t("Last %d days", 7), value: shown(sum(year.suffix(7)))),
+            let todayCost = costNote(year.suffix(1))
+            let weekCost = costNote(year.suffix(7))
+            stats = [.init(title: t("Today"), value: shown(year.last?.tokens ?? 0), note: todayCost),
+                     .init(title: t("Last %d days", 7), value: shown(sum(year.suffix(7))), note: weekCost),
                      .init(title: t("Peak day"), value: shown(max(wholeLife?.peakDailyTokens ?? 0, year.map(\.tokens).max() ?? 0)))]
             if let total = wholeLife?.totalTokens { stats.append(.init(title: t("All time"), value: t.tokens(total))) }
             else { stats.append(.init(title: t("Past year"), value: shown(sum(year[...])))) }
         }
         if let count = provider.bankResetCount { stats.append(.init(title: t("Reset credits"), value: String(count), note: count > 0 ? provider.bankResetExpiresAt.map { t("Soonest expires %@", t.clock($0)) } : nil)) }
         if let extra = provider.claudeExtraUsage, extra.enabled { stats.append(.init(title: t("Extra usage"), value: money(extra.used, extra.currency), note: extra.limit.map { t("Limit %@", money($0, extra.currency)) })) }
+        if let cny = provider.selectedProduct?.meters.first(where: { $0.id == "local.today.cny" && ($0.resetAt ?? .distantPast) > now }) {
+            stats.append(.init(title: t("Estimated CNY"), value: cny.formattedValue))
+        }
         return stats
     }
     private func money(_ value: Double?, _ currency: String?) -> String {
