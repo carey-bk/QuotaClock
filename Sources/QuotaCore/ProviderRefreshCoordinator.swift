@@ -97,7 +97,14 @@ public actor ProviderRefreshCoordinator {
     public func repairDisplay() throws { try publisher.repairDisplay(); publicationFailed = false }
     public func history(_ productID: String) -> QuotaHistory {
         if let remembered = LoginKey.split(productID) { return history?.history(remembered.product, scope: remembered.key) ?? QuotaHistory() }
+        // A saved account shown with the readings of the same login read otherwise has that login's history.
+        if let plain = mergedPlain(of: productID) { return history?.history(plain.id, scope: scope(of: plain.id)) ?? QuotaHistory() }
         return history?.history(productID, scope: scope(of: productID)) ?? QuotaHistory()
+    }
+    private func mergedPlain(of id: String) -> ProductQuota? {
+        guard let saved = products[id], saved.account != nil, let key = saved.accountKey else { return nil }
+        return products.values.first { $0.account == nil && !$0.isRememberedLogin && $0.providerID == saved.providerID && $0.accountKey == key &&
+            $0.health?.state == .healthy && preferences.isProductEnabled($0.id) }
     }
     /// A product that names its login keeps a history for each.
     private func scope(of id: String) -> String? { products[id]?.accountKey ?? historyScope(id) }
@@ -421,17 +428,16 @@ public actor ProviderRefreshCoordinator {
         try publisher.publish(next); snapshot = next; publicationFailed = false; publishSequence &+= 1
         return next
     }
-    /// A saved account of the same login as a source read otherwise shows once: as the saved account, with the newer
-    /// of the two readings. Claude Desktop's login and a saved Claude Code account of it are one account, one quota.
+    /// A saved account of the same login as a source read otherwise shows once: as the saved account, with the other
+    /// reading while that one works. Claude Desktop's login and a saved Claude Code account of it are one account, one quota.
     static func mergingSavedLogins(_ products: [ProductQuota]) -> [ProductQuota] {
         var result = products
         for plain in products where plain.account == nil && !plain.isRememberedLogin {
             guard let key = plain.accountKey,
                   let index = result.firstIndex(where: { $0.account != nil && $0.providerID == plain.providerID && $0.accountKey == key }) else { continue }
             var saved = result[index]
-            let plainFresh = plain.health?.state == .healthy, savedFresh = saved.health?.state == .healthy
-            let plainNewer = (plain.health?.lastSuccess ?? .distantPast) > (saved.health?.lastSuccess ?? .distantPast)
-            if plainFresh && (!savedFresh || plainNewer) || saved.meters.isEmpty {
+            // The other reading is read more often and keeps the login's history, so it counts while it works.
+            if plain.health?.state == .healthy || saved.meters.isEmpty {
                 saved.meters = plain.meters; saved.defaultMeterID = plain.defaultMeterID; saved.health = plain.health
                 saved.planName = plain.planName ?? saved.planName; saved.metricChangedAt = plain.metricChangedAt
             }

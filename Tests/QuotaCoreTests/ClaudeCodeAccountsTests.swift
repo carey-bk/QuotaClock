@@ -45,7 +45,7 @@ final class ClaudeCodeAccountsTests: XCTestCase {
         XCTAssertFalse(account.switchOption(currentIdentity: "k").canSwitch)
     }
 
-    func testASavedAccountOfTheDesktopLoginShowsOnceWithTheNewerReading() throws {
+    func testASavedAccountOfTheDesktopLoginShowsOnceWithItsReading() throws {
         func product(_ id: String, value: Decimal, account: UUID?, key: String?, at success: Date) -> ProductQuota {
             var product = ProductQuota(id: id, providerID: "claude-code", displayName: "Claude",
                 meters: [Meter(id: "weekly", displayName: "Weekly", kind: .percentageQuota, value: value, updatedAt: success, reliability: .officialCLI)], at: success)
@@ -56,7 +56,7 @@ final class ClaudeCodeAccountsTests: XCTestCase {
         }
         let id = UUID()
         let desktop = product("claude-code.subscription", value: 40, account: nil, key: "k", at: now)
-        let saved = product("claude-code.subscription.account.x", value: 60, account: id, key: "k", at: now.addingTimeInterval(-600))
+        let saved = product("claude-code.subscription.account.x", value: 60, account: id, key: "k", at: now.addingTimeInterval(600))
         let other = product("claude-code.subscription.account.y", value: 90, account: UUID(), key: "j", at: now)
         let merged = ProviderRefreshCoordinator.mergingSavedLogins([desktop, saved, other])
         XCTAssertEqual(merged.map(\.id), ["claude-code.subscription.account.x", "claude-code.subscription.account.y"])
