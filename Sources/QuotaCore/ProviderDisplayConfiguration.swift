@@ -49,7 +49,9 @@ public extension QuotaSnapshot {
         let candidates = ordered.filter { $0.baseProviderID == family }
         guard let first = candidates.first else { return nil }
         if let current = candidates.first(where: { $0.account?.isCurrent == true }) { return current }
-        if !candidates.contains(where: { $0.account != nil }) { return first }
+        // Only Codex has one login that all its saved accounts are measured against. A saved Claude Code account
+        // is no login of Claude Desktop's, so the first of the family is featured.
+        if !candidates.contains(where: { $0.account != nil }) || family != "codex" { return first }
         var missing = ProviderQuota(id: first.baseProviderID, displayName: first.displayName, planName: nil, limits: [], lastUpdated: generatedAt)
         missing.health = .init(state: .unavailable, reason: "Current account unavailable")
         return missing

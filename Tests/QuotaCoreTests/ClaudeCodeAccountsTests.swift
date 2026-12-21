@@ -65,4 +65,16 @@ final class ClaudeCodeAccountsTests: XCTestCase {
         // Another account beside the Desktop login stays apart.
         XCTAssertEqual(ProviderRefreshCoordinator.mergingSavedLogins([desktop, other]).count, 2)
     }
+
+    func testAFeaturedClaudeStaysShownWhenItsLoginIsASavedAccount() throws {
+        var saved = ProviderQuota(id: "claude-code.account.x", displayName: "Claude", planName: nil,
+            limits: [LimitWindow(id: "five_hour", displayName: "5-hour", remainingPercentage: 35)], lastUpdated: now)
+        saved.account = AccountPresentation(id: UUID(), signature: "Carey", isCurrent: false)
+        var preferences = PlatformPreferences()
+        preferences.providerDisplay = ProviderDisplayConfiguration(heroProviderID: "claude-code")
+        var snapshot = QuotaSnapshot(generatedAt: now, providers: [saved])
+        snapshot.platformPreferences = preferences
+        XCTAssertEqual(snapshot.automaticDisplayHero?.id, "claude-code.account.x")
+        XCTAssertNotEqual(MenuBarIndicator(snapshot: snapshot, now: now).text, "—")
+    }
 }
