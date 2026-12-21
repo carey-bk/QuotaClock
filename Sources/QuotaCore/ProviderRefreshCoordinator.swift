@@ -285,7 +285,9 @@ public actor ProviderRefreshCoordinator {
         let completedAt = Date()
         switch result {
         case .success(var product):
-            if let account = adapters[id] as? CodexAccountAdapter { product.account = account.presentation; product.accountLabel = account.accountLabel }
+            if let account = adapters[id] as? any AccountProductAdapter {
+                product.account = account.presentation; product.accountLabel = account.accountLabel
+            }
             else { adopt(&product, id: id, at: completedAt) }
             connectivityFailures.remove(id)
             failures[id] = 0; retryAfter[id] = nil
@@ -377,9 +379,10 @@ public actor ProviderRefreshCoordinator {
         refreshLog.notice("\(id, privacy: .public) history sorted into \(parts.count, privacy: .public) logins")
     }
     private func publish(at date: Date) throws -> QuotaSnapshot {
-        let groups = Dictionary(grouping: products.values.filter {
+        let shown = Self.mergingSavedLogins(products.values.filter {
             preferences.isProductEnabled($0.id) && ($0.account == nil || adapters[$0.id] != nil || $0.isRememberedLogin)
-        }.map { $0.refilled(at: date) }, by: \.sourceID)
+        }.map { $0.refilled(at: date) })
+        let groups = Dictionary(grouping: shown, by: \.sourceID)
         var providers = groups.map { id, values -> ProviderQuota in
             let ordered = values.sorted { a, b in
                 let x = ProviderCatalog.products.firstIndex { $0.id == a.id } ?? Int.max
@@ -417,6 +420,26 @@ public actor ProviderRefreshCoordinator {
         next.heroSelection = snapshot.heroSelection.followingCodexLogin; next.platformPreferences = preferences; next.tokens = snapshot.tokens
         try publisher.publish(next); snapshot = next; publicationFailed = false; publishSequence &+= 1
         return next
+    }
+    /// A saved account of the same login as a source read otherwise shows once: as the saved account, with the newer
+    /// of the two readings. Claude Desktop's login and a saved Claude Code account of it are one account, one quota.
+    static func mergingSavedLogins(_ products: [ProductQuota]) -> [ProductQuota] {
+        var result = products
+        for plain in products where plain.account == nil && !plain.isRememberedLogin {
+            guard let key = plain.accountKey,
+                  let index = result.firstIndex(where: { $0.account != nil && $0.providerID == plain.providerID && $0.accountKey == key }) else { continue }
+            var saved = result[index]
+            let plainFresh = plain.health?.state == .healthy, savedFresh = saved.health?.state == .healthy
+            let plainNewer = (plain.health?.lastSuccess ?? .distantPast) > (saved.health?.lastSuccess ?? .distantPast)
+            if plainFresh && (!savedFresh || plainNewer) || saved.meters.isEmpty {
+                saved.meters = plain.meters; saved.defaultMeterID = plain.defaultMeterID; saved.health = plain.health
+                saved.planName = plain.planName ?? saved.planName; saved.metricChangedAt = plain.metricChangedAt
+            }
+            if saved.usage == nil { saved.usage = plain.usage }
+            result[index] = saved
+            result.removeAll { $0.id == plain.id && $0.account == nil }
+        }
+        return result
     }
     public func markStale(now: Date = .now) throws -> QuotaSnapshot? {
         var changed = false

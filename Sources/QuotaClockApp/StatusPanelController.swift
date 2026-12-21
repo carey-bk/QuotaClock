@@ -269,7 +269,7 @@ private final class MenuPanelHostingView<Content: View>: NSHostingView<Content> 
                 if let previewSwitchAccount = self?.previewSwitchAccount { previewSwitchAccount(account.id); return }
                 #endif
                 // Signing in again continues in the main window.
-                if !account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { self?.showWindow(.source(id)) }
+                if !account.switchOption(currentIdentity: model.currentIdentity(of: account)).canSwitch { self?.showWindow(.source(id)) }
                 model.switchCodexAccount(account)
             },
             openMain: { [weak self] in self?.showWindow(.overview) },

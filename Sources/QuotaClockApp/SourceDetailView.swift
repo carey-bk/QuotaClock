@@ -63,7 +63,7 @@ struct SourceDetailView: View {
         .confirmationDialog(t("Switch to %@?", account?.signature ?? ""), isPresented: $confirmingSwitch) {
             if let account { Button(t("Switch")) { model.switchCodexAccount(account) } }
             Button(t("Cancel"), role: .cancel) { }
-        } message: { Text(t("This restarts Codex and interrupts running tasks.")) }
+        } message: { Text(t(switchNote)) }
         .confirmationDialog(removal.title, isPresented: $confirmingRemoval) {
             Button(t("Remove"), role: .destructive, action: remove)
             Button(t("Cancel"), role: .cancel) { }
@@ -150,12 +150,17 @@ struct SourceDetailView: View {
         if model.switchingAccountID == account.id {
             HStack(spacing: 6) { ProgressView().controlSize(.small); Text(t(model.accountSwitchStage ?? "Switching…")).font(.system(size: 11)).foregroundStyle(.secondary) }
         } else {
-            let direct = account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch
+            let direct = account.switchOption(currentIdentity: model.currentIdentity(of: account)).canSwitch
             Button { if direct { confirmingSwitch = true } else { model.switchCodexAccount(account) } } label: {
                 Label(t(direct ? "Switch to This Account" : "Sign In and Switch…"), systemImage: "arrow.left.arrow.right")
             }.disabled(model.signingIn || model.switchingAccountID != nil)
-                .help(t(direct ? "This restarts Codex and interrupts running tasks." : "Sign in to this account before switching to it."))
+                .help(t(direct ? switchNote : "Sign in to this account before switching to it."))
         }
+    }
+    private var switchNote: String {
+        account?.providerID == ClaudeCodeAccountStore.providerID
+            ? "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login."
+            : "This restarts Codex and interrupts running tasks."
     }
 
     // MARK: Status and figures

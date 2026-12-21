@@ -148,7 +148,7 @@ struct CyclesCard: View {
             if let requested {
                 Button(text("Switch")) {
                     // The account may have lost its login since the button was drawn; its page then goes on with signing in.
-                    if !requested.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { AppNavigator.shared.destination = .source(requested.sourceID) }
+                    if !requested.switchOption(currentIdentity: model.currentIdentity(of: requested)).canSwitch { AppNavigator.shared.destination = .source(requested.sourceID) }
                     model.switchCodexAccount(requested)
                 }
             }
@@ -364,7 +364,7 @@ private struct CycleRow: View {
         return account(lane)
     }
     private func begin(_ account: ProviderAccount, _ lane: CycleLane) {
-        if account.switchOption(currentIdentity: model.currentCodexIdentity).canSwitch { switchTo(account) } else { open(lane); model.switchCodexAccount(account) }
+        if account.switchOption(currentIdentity: model.currentIdentity(of: account)).canSwitch { switchTo(account) } else { open(lane); model.switchCodexAccount(account) }
     }
     /// Signing in again, switching to another saved account, or nothing. No service is named here.
     @ViewBuilder private func action(_ lane: CycleLane) -> some View {

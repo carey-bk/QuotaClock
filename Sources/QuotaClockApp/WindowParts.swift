@@ -9,7 +9,7 @@ extension SnapshotController {
         var value = ProviderQuota(id: id, displayName: providerBaseName(id), planName: account?.plan, limits: [], lastUpdated: .distantPast)
         value.displayPreference = platform.preference(id)
         if let account {
-            value.account = account.presentation(currentIdentity: currentCodexIdentity)
+            value.account = account.presentation(currentIdentity: currentIdentity(of: account))
             value.accountLabel = AccountLabel.masked(account.email)
             value.products = [ProductQuota(id: account.productID, providerID: account.providerID, displayName: account.descriptor.displayName, meters: [], at: .distantPast)]
         }

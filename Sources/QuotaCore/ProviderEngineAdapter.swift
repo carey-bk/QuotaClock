@@ -153,7 +153,7 @@ private actor ProviderEngineGate {
     }
 }
 
-public struct BundledProviderEngine: ProviderEngineTransport {
+public struct BundledProviderEngine: ProviderEngineTransport, ClaudeUsageTransport {
     public init() {}
     public func usage(provider: String) async throws -> Data {
         guard ProviderEngineCatalog.all.contains(where: { $0.id == provider }) else { throw ProviderFetchError.invalidResponse }
@@ -193,6 +193,31 @@ public struct BundledProviderEngine: ProviderEngineTransport {
                                              timeout: 15, extraEnvironment: ["CODEXBAR_DISABLE_KEYCHAIN_ACCESS": "1"])
                             }
                             continuation.resume(returning: data)
+                        } catch { continuation.resume(throwing: error) }
+                    }
+                }
+            }, onCancel: { cancellation.cancel() })
+            await ProviderEngineGate.shared.release()
+            return result
+        } catch { await ProviderEngineGate.shared.release(); throw error }
+    }
+    /// Claude through the `claude` command only, with a config of its own that names no credential.
+    public func claudeUsage(environment: [String: String]) async throws -> Data {
+        try await ProviderEngineGate.shared.acquire()
+        do {
+            let cancellation = ProcessCancellation()
+            let result = try await withTaskCancellationHandler(operation: {
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .utility).async {
+                        do {
+                            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-claude-\(UUID().uuidString)")
+                            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                            defer { try? FileManager.default.removeItem(at: folder) }
+                            let config = folder.appendingPathComponent("config.json")
+                            try Data(#"{"version":1,"providers":[{"id":"claude","enabled":true,"source":"cli"}]}"#.utf8).write(to: config)
+                            // Claude Code takes a few seconds to start and show its usage.
+                            continuation.resume(returning: try Self.run(arguments: Self.arguments(provider: "claude"), config: config,
+                                                                         cancellation: cancellation, timeout: 60, extraEnvironment: environment))
                         } catch { continuation.resume(throwing: error) }
                     }
                 }

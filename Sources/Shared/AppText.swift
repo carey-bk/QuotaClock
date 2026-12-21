@@ -805,7 +805,17 @@ enum AppText {
         "Sign In…": "登录…",
         "Sign in to Gemini": "登录 Gemini",
         "Gemini App": "Gemini App",
-        "5 Hour": "5 小时"
+        "5 Hour": "5 小时",
+        "Claude Code is not installed in Terminal. Install it, then try again.": "终端里没有安装 Claude Code。安装后再试一次。",
+        "The sign-in did not finish. Try again, and complete it in the browser.": "登录没有完成。再试一次，并在浏览器里完成登录。",
+        "This Claude account is already saved.": "这个 Claude 账号已经保存过了。",
+        "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "已登录，但登的是另一个 Claude 账号。请在浏览器里选 QuotaClock 显示的那个账号。",
+        "Could not save the Claude account.": "无法保存这个 Claude 账号。",
+        "Finish signing in to Claude in your browser.": "请在浏览器里完成 Claude 登录。",
+        "Claude Code in Terminal now uses this account.": "终端里的 Claude Code 现在用的是这个账号。",
+        "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "终端里的 Claude Code 会在浏览器里重新登录，请在那里选这个账号。Claude Desktop 的登录不受影响。",
+        "Claude Code account": "Claude Code 账号",
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1589,7 +1599,17 @@ enum AppText {
         "Sign In…": "登入…",
         "Sign in to Gemini": "登入 Gemini",
         "Gemini App": "Gemini App",
-        "5 Hour": "5 小時"
+        "5 Hour": "5 小時",
+        "Claude Code is not installed in Terminal. Install it, then try again.": "終端機裡沒有安裝 Claude Code。安裝後再試一次。",
+        "The sign-in did not finish. Try again, and complete it in the browser.": "登入沒有完成。再試一次，並在瀏覽器裡完成登入。",
+        "This Claude account is already saved.": "這個 Claude 帳號已經儲存過了。",
+        "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "已登入，但登的是另一個 Claude 帳號。請在瀏覽器裡選 QuotaClock 顯示的那個帳號。",
+        "Could not save the Claude account.": "無法儲存這個 Claude 帳號。",
+        "Finish signing in to Claude in your browser.": "請在瀏覽器裡完成 Claude 登入。",
+        "Claude Code in Terminal now uses this account.": "終端機裡的 Claude Code 現在用的是這個帳號。",
+        "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "終端機裡的 Claude Code 會在瀏覽器裡重新登入，請在那裡選這個帳號。Claude Desktop 的登入不受影響。",
+        "Claude Code account": "Claude Code 帳號",
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 會在瀏覽器裡登入這個帳號，並把它存在 QuotaClock 自己的資料夾裡。終端機和 Claude Desktop 的登入都不受影響。"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2373,7 +2393,17 @@ enum AppText {
         "Sign In…": "サインイン…",
         "Sign in to Gemini": "Gemini にサインイン",
         "Gemini App": "Gemini アプリ",
-        "5 Hour": "5 時間"
+        "5 Hour": "5 時間",
+        "Claude Code is not installed in Terminal. Install it, then try again.": "ターミナルに Claude Code がインストールされていません。インストールしてからもう一度お試しください。",
+        "The sign-in did not finish. Try again, and complete it in the browser.": "サインインが完了しませんでした。もう一度試し、ブラウザで最後まで進めてください。",
+        "This Claude account is already saved.": "この Claude アカウントは保存済みです。",
+        "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "サインインしましたが、別の Claude アカウントでした。ブラウザで QuotaClock に表示されたアカウントを選んでください。",
+        "Could not save the Claude account.": "Claude アカウントを保存できませんでした。",
+        "Finish signing in to Claude in your browser.": "ブラウザで Claude へのサインインを完了してください。",
+        "Claude Code in Terminal now uses this account.": "ターミナルの Claude Code はこのアカウントを使うようになりました。",
+        "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "ターミナルの Claude Code がブラウザでサインインし直します。そこでこのアカウントを選んでください。Claude Desktop のログインはそのままです。",
+        "Claude Code account": "Claude Code アカウント",
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code がブラウザでこのアカウントにサインインし、QuotaClock 専用のフォルダに保管します。ターミナルと Claude Desktop のログインはそのままです。"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3157,7 +3187,17 @@ enum AppText {
         "Sign In…": "로그인…",
         "Sign in to Gemini": "Gemini에 로그인",
         "Gemini App": "Gemini 앱",
-        "5 Hour": "5시간"
+        "5 Hour": "5시간",
+        "Claude Code is not installed in Terminal. Install it, then try again.": "터미널에 Claude Code가 설치되어 있지 않습니다. 설치한 뒤 다시 시도하세요.",
+        "The sign-in did not finish. Try again, and complete it in the browser.": "로그인이 끝나지 않았습니다. 다시 시도하고 브라우저에서 끝까지 진행하세요.",
+        "This Claude account is already saved.": "이 Claude 계정은 이미 저장되어 있습니다.",
+        "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "로그인했지만 다른 Claude 계정입니다. 브라우저에서 QuotaClock에 표시된 계정을 선택하세요.",
+        "Could not save the Claude account.": "Claude 계정을 저장하지 못했습니다.",
+        "Finish signing in to Claude in your browser.": "브라우저에서 Claude 로그인을 마치세요.",
+        "Claude Code in Terminal now uses this account.": "이제 터미널의 Claude Code가 이 계정을 사용합니다.",
+        "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "터미널의 Claude Code가 브라우저에서 다시 로그인합니다. 거기서 이 계정을 선택하세요. Claude Desktop의 로그인은 그대로입니다.",
+        "Claude Code account": "Claude Code 계정",
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code가 브라우저에서 이 계정에 로그인하고 QuotaClock 전용 폴더에 보관합니다. 터미널과 Claude Desktop의 로그인은 그대로입니다."
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3941,6 +3981,16 @@ enum AppText {
         "Sign In…": "Se connecter…",
         "Sign in to Gemini": "Se connecter à Gemini",
         "Gemini App": "App Gemini",
-        "5 Hour": "5 heures"
+        "5 Hour": "5 heures",
+        "Claude Code is not installed in Terminal. Install it, then try again.": "Claude Code n’est pas installé dans le Terminal. Installez-le, puis réessayez.",
+        "The sign-in did not finish. Try again, and complete it in the browser.": "La connexion n’a pas abouti. Réessayez et terminez-la dans le navigateur.",
+        "This Claude account is already saved.": "Ce compte Claude est déjà enregistré.",
+        "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "Connecté, mais avec un autre compte Claude. Choisissez dans le navigateur le compte indiqué dans QuotaClock.",
+        "Could not save the Claude account.": "Impossible d’enregistrer le compte Claude.",
+        "Finish signing in to Claude in your browser.": "Terminez la connexion à Claude dans votre navigateur.",
+        "Claude Code in Terminal now uses this account.": "Claude Code dans le Terminal utilise maintenant ce compte.",
+        "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "Claude Code dans le Terminal se reconnecte dans votre navigateur. Choisissez-y ce compte. Claude Desktop garde sa propre connexion.",
+        "Claude Code account": "Compte Claude Code",
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code connecte ce compte dans votre navigateur et le garde dans un dossier propre à QuotaClock. Vos connexions du Terminal et de Claude Desktop restent inchangées."
     ]
 }

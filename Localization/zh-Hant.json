@@ -780,5 +780,15 @@
   "Sign In…": "登入…",
   "Sign in to Gemini": "登入 Gemini",
   "Gemini App": "Gemini App",
-  "5 Hour": "5 小時"
+  "5 Hour": "5 小時",
+  "Claude Code is not installed in Terminal. Install it, then try again.": "終端機裡沒有安裝 Claude Code。安裝後再試一次。",
+  "The sign-in did not finish. Try again, and complete it in the browser.": "登入沒有完成。再試一次，並在瀏覽器裡完成登入。",
+  "This Claude account is already saved.": "這個 Claude 帳號已經儲存過了。",
+  "Signed in, but with another Claude account. Choose the account named in QuotaClock in the browser.": "已登入，但登的是另一個 Claude 帳號。請在瀏覽器裡選 QuotaClock 顯示的那個帳號。",
+  "Could not save the Claude account.": "無法儲存這個 Claude 帳號。",
+  "Finish signing in to Claude in your browser.": "請在瀏覽器裡完成 Claude 登入。",
+  "Claude Code in Terminal now uses this account.": "終端機裡的 Claude Code 現在用的是這個帳號。",
+  "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "終端機裡的 Claude Code 會在瀏覽器裡重新登入，請在那裡選這個帳號。Claude Desktop 的登入不受影響。",
+  "Claude Code account": "Claude Code 帳號",
+  "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 會在瀏覽器裡登入這個帳號，並把它存在 QuotaClock 自己的資料夾裡。終端機和 Claude Desktop 的登入都不受影響。"
 }

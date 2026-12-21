@@ -116,17 +116,65 @@ extension SnapshotController {
             let loaded = try await codexAccounts.accounts()
             let identity = await codexAccounts.currentIdentity()
             let revision = await codexAccounts.currentCredentialRevision()
-            let changed = loaded != accounts || currentCodexIdentity != identity || currentCodexCredentialRevision != revision
-            for old in accounts where !loaded.contains(where: { $0.id == old.id }) { await coordinator?.unregister(old.productID) }
-            let changedAccounts: [any ProductAdapter] = loaded.filter { !accounts.contains($0) || currentCodexIdentity != identity ||
+            let claude = (try? await claudeCodeAccounts.accounts()) ?? []
+            let claudeIdentity = claude.isEmpty ? nil : await terminalClaudeIdentity()
+            let all = loaded + claude
+            let changed = all != accounts || currentCodexIdentity != identity || currentCodexCredentialRevision != revision || currentClaudeIdentity != claudeIdentity
+            for old in accounts where !all.contains(where: { $0.id == old.id }) { await coordinator?.unregister(old.productID) }
+            var changedAccounts: [any ProductAdapter] = loaded.filter { !accounts.contains($0) || currentCodexIdentity != identity ||
                 (($0.connection == .currentSession || $0.credentialsHandedToCodex == true) && currentCodexCredentialRevision != revision)
             }.map { CodexAccountAdapter(account: $0, currentIdentity: identity, store: codexAccounts) }
+            changedAccounts += claude.filter { !accounts.contains($0) || currentClaudeIdentity != claudeIdentity }
+                .map { ClaudeCodeAccountAdapter(account: $0, currentIdentity: claudeIdentity, folder: claudeCodeAccounts.folder($0.id)) }
             await coordinator?.register(changedAccounts)
-            accounts = loaded; currentCodexIdentity = identity
+            accounts = all; currentCodexIdentity = identity; currentClaudeIdentity = claudeIdentity
             currentCodexCredentialRevision = revision
             // Publish the new identity immediately, even if quota refresh is slow or in backoff.
             if changed, let coordinator { show(try await coordinator.configure(platform)) }
         } catch { accountFeedback = accountMessage(error) }
+    }
+    /// Asks `claude` again only when its settings have changed, since that starts Claude Code.
+    private func terminalClaudeIdentity() async -> String? {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude.json")
+        let stamp = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        if stamp == claudeIdentityStamp { return currentClaudeIdentity }
+        claudeIdentityStamp = stamp
+        return await claudeCodeAccounts.currentIdentity()
+    }
+    /// The login an account is compared with to tell whether it is the one in use.
+    func currentIdentity(of account: ProviderAccount) -> String? {
+        account.providerID == ClaudeCodeAccountStore.providerID ? currentClaudeIdentity : currentCodexIdentity
+    }
+    /// Saves another Claude Code account: Claude Code's own sign-in runs in a folder of its own, in the browser.
+    func signInClaude(signature: String, replacing account: ProviderAccount? = nil) {
+        guard !onboardingPreview, !signingIn, switchingAccountID == nil else { return }
+        signingIn = true; signingInSourceID = account?.sourceID
+        accountFeedback = "Finish signing in to Claude in your browser."
+        providerSetup.beginConnection()
+        signInTask = Task {
+            defer { signingIn = false; signingInSourceID = nil; signInTask = nil }
+            do {
+                let saved = try await claudeCodeAccounts.signIn(signature: ProviderAccount.normalizedSignature(signature), replacing: account?.id)
+                try await accountAdded(saved, isNew: account == nil)
+            } catch is CancellationError { accountFeedback = nil }
+            catch { accountFeedback = accountMessage(error) }
+        }
+    }
+    /// Signs Terminal's `claude` in anew as the account, through Claude Code's sign-in in the browser.
+    private func switchClaude(_ account: ProviderAccount) {
+        guard !signingIn, switchingAccountID == nil, account.identityKey != currentClaudeIdentity else { return }
+        switchingAccountID = account.id
+        accountFeedback = nil; accountSwitchFeedback = nil; accountSwitchStage = "Finish signing in to Claude in your browser."
+        Task {
+            do {
+                try await claudeCodeAccounts.switchTerminal(to: account.id)
+                claudeIdentityStamp = nil
+                accountFeedback = "Claude Code in Terminal now uses this account."
+            } catch { accountFeedback = accountMessage(error); claudeIdentityStamp = nil }
+            accountSwitchFeedback = accountFeedback
+            switchingAccountID = nil; accountSwitchStage = nil
+            await reloadAccounts()
+        }
     }
     func accountAdded(_ account: ProviderAccount, isNew: Bool) async throws {
         await reloadAccounts()
@@ -156,6 +204,7 @@ extension SnapshotController {
         }
     }
     func signInCodex(signature: String, replacing account: ProviderAccount? = nil, switchAfterSignIn: Bool = false) {
+        if let account, account.providerID == ClaudeCodeAccountStore.providerID { signInClaude(signature: signature, replacing: account); return }
         guard !onboardingPreview else { return }
         guard !signingIn, switchingAccountID == nil else { return }
         signingIn = true; signingInSourceID = account?.sourceID; accountFeedback = nil; signInPrompt = nil
@@ -202,7 +251,9 @@ extension SnapshotController {
         guard !onboardingPreview else { return }
         Task {
             do {
-                try await codexAccounts.rename(account.id, signature: ProviderAccount.normalizedSignature(signature))
+                let name = ProviderAccount.normalizedSignature(signature)
+                if account.providerID == ClaudeCodeAccountStore.providerID { try await claudeCodeAccounts.rename(account.id, signature: name) }
+                else { try await codexAccounts.rename(account.id, signature: name) }
                 await reloadAccounts()
                 if let coordinator { show(try await coordinator.configure(platform)) }
                 accountFeedback = nil
@@ -214,7 +265,8 @@ extension SnapshotController {
         Task {
             do {
                 // The store refuses removal while its token is being rotated.
-                try await codexAccounts.remove(account.id)
+                if account.providerID == ClaudeCodeAccountStore.providerID { try await claudeCodeAccounts.remove(account.id) }
+                else { try await codexAccounts.remove(account.id) }
                 await coordinator?.unregister(account.productID)
                 await coordinator?.removeHistory(account.productID)
                 forgetActivity(source: account.sourceID, service: account.providerID, isLast: !accounts.contains { $0.id != account.id && $0.providerID == account.providerID })
@@ -231,10 +283,12 @@ extension SnapshotController {
     }
     func accountMessage(_ error: Error) -> String {
         (error as? CodexSwitchError)?.errorDescription ?? (error as? CodexDesktopSwitchError)?.errorDescription ??
+        (error as? ClaudeCodeAccountError)?.errorDescription ??
         (error as? AccountError)?.errorDescription ?? (error as? ProviderFetchError)?.errorDescription ?? "Could not access secure account storage."
     }
 
     func switchCodexAccount(_ account: ProviderAccount) {
+        if account.providerID == ClaudeCodeAccountStore.providerID { if !onboardingPreview { switchClaude(account) }; return }
         guard !onboardingPreview, !signingIn, switchingAccountID == nil,
               account.identityKey != currentCodexIdentity else { return }
         guard account.switchOption(currentIdentity: currentCodexIdentity).canSwitch else {

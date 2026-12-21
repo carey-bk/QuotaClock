@@ -47,11 +47,12 @@ public struct ProviderAccount: Codable, Equatable, Identifiable, Sendable {
     }
     public func switchOption(currentIdentity: String?) -> CodexAccountSwitchOption {
         .init(id: id, name: signature, isCurrent: identityKey == currentIdentity,
-              canSwitch: providerID == "codex" && identityKey != currentIdentity &&
-                connection == .independent && credentialsHandedToCodex != true)
+              canSwitch: identityKey != currentIdentity && (providerID == ClaudeCodeAccountStore.providerID ||
+                (providerID == "codex" && connection == .independent && credentialsHandedToCodex != true)))
     }
     public var descriptor: ProductDescriptor {
-        ProductDescriptor(id: productID, providerID: providerID, displayName: "Codex Subscription",
+        ProductDescriptor(id: productID, providerID: providerID,
+                          displayName: providerID == "codex" ? "Codex Subscription" : "Claude Subscription",
                           reliability: .officialCLI, connection: "account")
     }
 }

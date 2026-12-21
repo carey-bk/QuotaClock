@@ -21,6 +21,11 @@ import Network
     let usageStore = ObservedUsageStore()
     let apiRegistry = GenericAPIRegistry()
     let codexAccounts = CodexAccountStore()
+    let claudeCodeAccounts = ClaudeCodeAccountStore()
+    /// Who Terminal's `claude` is signed in as, while Claude Code accounts are saved.
+    @Published var currentClaudeIdentity: String?
+    /// When Claude Code's settings last changed, as `currentClaudeIdentity` was read.
+    var claudeIdentityStamp: Date?
     @Published var accounts: [ProviderAccount] = []
     @Published var currentCodexIdentity: String?
     var currentCodexCredentialRevision: String?

@@ -3,7 +3,7 @@ import QuotaCore
 
 /// Find a service, fill in what it needs and see it connect, all in one dialog.
 struct AddServiceView: View {
-    enum Step: Equatable { case browse, codex, service(String), custom }
+    enum Step: Equatable { case browse, codex, claudeAccount, service(String), custom }
     @ObservedObject var model: SnapshotController
     @State private var step: Step
     @State private var query = ""
@@ -20,6 +20,7 @@ struct AddServiceView: View {
             switch step {
             case .browse: browse
             case .codex: AddCodexView(model: model, back: back, close: close)
+            case .claudeAccount: AddClaudeAccountView(model: model, back: back, close: close)
             case .service(let id): AddConnectionView(model: model, providerID: id, back: back, close: close)
             case .custom: AddCustomAPIView(model: model, back: back, close: close)
             }
@@ -107,8 +108,8 @@ struct AddServiceView: View {
                 ServiceLogo(id: item.id, name: item.name)
                 VStack(alignment: .leading, spacing: 1) { Text(item.name).font(.system(size: 14, design: .serif)); Text(item.detail).font(.system(size: 10)).foregroundStyle(.secondary) }.lineLimit(1)
                 Spacer()
-                if connected { Label(t("Connected"), systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary) }
-                else if item.id == "codex", !model.accounts.isEmpty { Text(t("Add another")).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.primary.opacity(0.08), in: Capsule()) }
+                if connected, item.id != "claude-code" { Label(t("Connected"), systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary) }
+                else if item.id == "codex" && model.accounts.contains(where: { $0.providerID == "codex" }) || item.id == "claude-code" && connected { Text(t("Add another")).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.primary.opacity(0.08), in: Capsule()) }
                 else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary) }
             }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
@@ -118,7 +119,8 @@ struct AddServiceView: View {
         id != "codex" && model.productDefinitions.filter { $0.providerID == id && $0.supported }.allSatisfy { model.platform.enabledProducts.contains($0.id) }
     }
     private func choose(_ id: String) {
-        if isConnected(id) { close(id) } else if id == "codex" { model.accountFeedback = nil; step = .codex } else { step = .service(id) }
+        if id == "claude-code", isConnected(id) { model.accountFeedback = nil; step = .claudeAccount }
+        else if isConnected(id) { close(id) } else if id == "codex" { model.accountFeedback = nil; step = .codex } else { step = .service(id) }
     }
 }
 
@@ -280,6 +282,34 @@ private struct AddCodexView: View {
             StepFooter(text: t, cancel: { if model.signingIn { model.cancelCodexSignIn() }; close(nil) }) {
                 Button(t("Sign In") + "…") { model.signInCodex(signature: nickname) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || model.signingIn || model.switchingAccountID != nil)
                     .help(t("Sign in and save credentials in QuotaClock for ongoing monitoring and one-click account switching."))
+            }
+        }.onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
+    }
+    private func caption(_ value: String) -> some View { Text(value).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// Saves another Claude Code account, for its own row and for switching Terminal's `claude` to it.
+private struct AddClaudeAccountView: View {
+    @ObservedObject var model: SnapshotController
+    let back: () -> Void
+    let close: (String?) -> Void
+    @State private var nickname = ""
+    private var t: WindowText { WindowText(language: model.preferences.language) }
+    private var valid: Bool { NicknameRow.isValid(nickname, required: true) }
+    var body: some View {
+        VStack(spacing: 0) {
+            StepHeader(id: "claude-code", name: t("Claude Code account"), text: t, back: back, backDisabled: model.signingIn) { }
+            Form {
+                Section {
+                    TextField(t("Nickname"), text: $nickname, prompt: Text(t("Required"))).disabled(model.signingIn)
+                    if !nickname.isEmpty, !valid { Text(t("Use 1–16 letters and spaces for the nickname.")).font(.system(size: 11)).foregroundStyle(.secondary) }
+                } footer: { caption(t("Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.")) }
+                if model.signingIn { Section { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(t("Finish signing in to Claude in your browser.")).foregroundStyle(.secondary) } } }
+                else if let feedback = model.accountFeedback { Section { Problem(message: t(feedback)) } }
+            }.formStyle(.grouped)
+            StepFooter(text: t, cancel: { model.signInTask?.cancel(); close(nil) }) {
+                Button(t("Sign In") + "…") { model.signInClaude(signature: nickname) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(!valid || model.signingIn || model.switchingAccountID != nil || ClaudeCodeCLI.path() == nil)
             }
         }.onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
     }
