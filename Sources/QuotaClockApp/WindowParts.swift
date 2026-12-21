@@ -275,3 +275,65 @@ extension WindowText {
         return unit == .tokens ? (self.tokens(tokens), price) : (price ?? "—", self.tokens(tokens))
     }
 }
+
+// MARK: Sketch
+
+/// Paths and labels laid out the way a Canvas would draw them, shown as plain shapes.
+/// A Canvas renders into its own pool of full-size textures, which grows to about 200 MB as soon as one is on screen.
+final class Sketch {
+    struct Mark { let path: Path, color: Color }
+    struct Label { let text: Text, at: CGPoint, anchor: UnitPoint, opacity: Double }
+    fileprivate(set) var marks: [Mark] = []
+    fileprivate(set) var labels: [Label] = []
+    let size: CGSize
+    init(size: CGSize) { self.size = size }
+    var pen: Pen { Pen(sketch: self) }
+
+    /// Draws into the sketch like a graphics context: copies keep their own clip and opacity.
+    struct Pen {
+        let sketch: Sketch
+        var opacity = 1.0
+        private var clip: Path?
+        init(sketch: Sketch) { self.sketch = sketch }
+        mutating func clip(to path: Path, inverse: Bool = false) {
+            let area = inverse ? Path(CGRect(origin: .zero, size: sketch.size).insetBy(dx: -40, dy: -40)).subtracting(path) : path
+            clip = clip.map { $0.intersection(area) } ?? area
+        }
+        func fill(_ path: Path, _ color: Color) {
+            guard !path.isEmpty else { return }
+            sketch.add(clip.map { path.intersection($0) } ?? path, color.opacity(opacity))
+        }
+        func stroke(_ path: Path, _ color: Color, style: StrokeStyle) { fill(path.strokedPath(style), color) }
+        func stroke(_ path: Path, _ color: Color, lineWidth: CGFloat) { stroke(path, color, style: StrokeStyle(lineWidth: lineWidth)) }
+        func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
+            sketch.labels.append(Label(text: text, at: point, anchor: anchor, opacity: opacity))
+        }
+    }
+    fileprivate func add(_ path: Path, _ color: Color) {
+        guard !path.isEmpty else { return }
+        marks.append(Mark(path: path, color: color))
+    }
+    static func size(of string: String, _ font: NSFont) -> CGSize { (string as NSString).size(withAttributes: [.font: font]) }
+    static func serif(_ size: CGFloat) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size)
+        return base.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+    }
+}
+
+struct SketchView: View {
+    let sketch: Sketch
+    private struct Outline: Shape { let path: Path; func path(in rect: CGRect) -> Path { path } }
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(sketch.marks.indices, id: \.self) { index in Outline(path: sketch.marks[index].path).fill(sketch.marks[index].color) }
+            ForEach(sketch.labels.indices, id: \.self) { index in
+                let label = sketch.labels[index]
+                label.text.fixedSize().opacity(label.opacity)
+                    .alignmentGuide(.leading) { $0.width * label.anchor.x - label.at.x }
+                    .alignmentGuide(.top) { $0.height * label.anchor.y - label.at.y }
+            }
+        }
+        .frame(width: sketch.size.width, height: sketch.size.height, alignment: .topLeading)
+    }
+}
+

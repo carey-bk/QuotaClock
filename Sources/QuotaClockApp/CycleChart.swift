@@ -117,7 +117,7 @@ struct CyclesCard: View {
                     InfoButton(text: text("Each bar is one cycle of a quota, and its height is what was left. The dashed line goes on at the current pace, the dashed frame is the next cycle. Costs are estimated from the logs on this Mac with public API rates."))
                 }.padding(.horizontal, Self.padding).padding(.top, 13)
                 ZStack(alignment: .topLeading) {
-                    CycleDrawing(geometry: geometry, colors: colors, scheme: scheme, text: text, progress: revealed ? 1 : 0)
+                    CycleDrawing(geometry: geometry, colors: colors, scheme: scheme, text: text, progress: revealed ? 1 : 0).equatable()
                     if geometry.hasRings {
                         Text(text("5H")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                             .frame(width: CycleGeometry.ring + 12, height: 14).offset(x: geometry.ringCenter - CycleGeometry.ring / 2 - 6, y: 2).accessibilityHidden(true)
@@ -161,7 +161,8 @@ struct CyclesCard: View {
 // MARK: Drawing
 
 /// Days, turns, pace and the line of now, drawn by hand: one view however many turns there are, and none of the memory that Swift Charts takes.
-private struct CycleDrawing: View, Animatable {
+/// Drawn again only when what it shows changes. Plain shapes, not a Canvas: see `Sketch`.
+private struct CycleDrawing: View, Animatable, Equatable {
     let geometry: CycleGeometry
     let colors: [String: Color]
     let scheme: ColorScheme
@@ -171,45 +172,44 @@ private struct CycleDrawing: View, Animatable {
     var animatableData: Double { get { progress } set { progress = newValue } }
     private static let dash = StrokeStyle(lineWidth: 1, dash: [3, 3])
 
-    var body: some View {
-        Canvas { context, _ in
-            guard geometry.hasAxis else { return }
-            days(context)
-            for row in geometry.rows {
-                guard let lane = row.lane else { continue }
-                draw(lane, in: geometry.bar(row), color: colors[row.group.id] ?? ServiceInk.alone, context)
-            }
-            if let last = geometry.rows.last(where: { $0.lane?.window != nil }) {
-                context.stroke(line(geometry.x(geometry.now), geometry.axis - 6, last.y + last.height), with: .color(.primary.opacity(0.85)), lineWidth: 1.25)
-            }
-        }.frame(width: geometry.width, height: geometry.height).accessibilityHidden(true)
+    var body: some View { SketchView(sketch: sketch).frame(width: geometry.width, height: geometry.height).accessibilityHidden(true) }
+    private var sketch: Sketch {
+        let sketch = Sketch(size: CGSize(width: geometry.width, height: geometry.height))
+        guard geometry.hasAxis else { return sketch }
+        days(sketch.pen)
+        for row in geometry.rows {
+            guard let lane = row.lane else { continue }
+            draw(lane, in: geometry.bar(row), color: colors[row.group.id] ?? ServiceInk.alone, sketch.pen)
+        }
+        if let last = geometry.rows.last(where: { $0.lane?.window != nil }) {
+            sketch.pen.stroke(line(geometry.x(geometry.now), geometry.axis - 6, last.y + last.height), .primary.opacity(0.85), lineWidth: 1.25)
+        }
+        return sketch
     }
     /// A line through every row with a time axis. A balance has none and is not crossed out.
-    private func stroke(_ x: CGFloat, from top: CGFloat, color: Color, width: CGFloat, _ context: GraphicsContext) {
+    private func stroke(_ x: CGFloat, from top: CGFloat, color: Color, width: CGFloat, _ pen: Sketch.Pen) {
         var from = top, path = Path()
         for row in geometry.rows {
             if let lane = row.lane, lane.window == nil { from = row.y + row.height; continue }
             path.addPath(line(x, from, row.y + row.height)); from = row.y + row.height
         }
-        context.stroke(path, with: .color(color), lineWidth: width)
+        pen.stroke(path, color, lineWidth: width)
     }
     private func line(_ x: CGFloat, _ from: CGFloat, _ to: CGFloat) -> Path { Path { $0.move(to: CGPoint(x: x, y: from)); $0.addLine(to: CGPoint(x: x, y: to)) } }
 
-    private func days(_ context: GraphicsContext) {
+    private func days(_ pen: Sketch.Pen) {
         let calendar = Calendar.current, today = calendar.startOfDay(for: geometry.now), now = geometry.x(geometry.now)
-        let label = context.resolve(Text(text("Now")).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.primary))
-        let size = label.measure(in: CGSize(width: 200, height: 20)), taken = (now - size.width / 2 - 5)...(now + size.width / 2 + 5)
-        context.draw(label, at: CGPoint(x: now, y: 9))
+        let label = text("Now"), size = Sketch.size(of: label, .systemFont(ofSize: 10.5, weight: .medium)), taken = (now - size.width / 2 - 5)...(now + size.width / 2 + 5)
+        pen.draw(Text(label).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.primary), at: CGPoint(x: now, y: 9))
         let perDay = geometry.pointsPerSecond * 86_400, every = perDay >= 40 ? 1 : perDay >= 20 ? 2 : 3
         for offset in -7...7 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today), day > geometry.first, day < geometry.last else { continue }
             let x = geometry.x(day)
-            stroke(x, from: geometry.axis - 4, color: .primary.opacity(0.08), width: 1, context)
+            stroke(x, from: geometry.axis - 4, color: .primary.opacity(0.08), width: 1, pen)
             guard offset % every == 0 else { continue }
-            let name = context.resolve(Text(text.date(day, "MM/dd")).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary))
-            let width = name.measure(in: CGSize(width: 80, height: 20)).width
+            let name = text.date(day, "MM/dd"), width = Sketch.size(of: name, .monospacedDigitSystemFont(ofSize: 10, weight: .regular)).width
             guard !taken.overlaps((x + 3)...(x + 3 + width)), x + 3 + width <= geometry.end + 4 else { continue }
-            context.draw(name, at: CGPoint(x: x + 3, y: 9), anchor: .leading)
+            pen.draw(Text(name).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary), at: CGPoint(x: x + 3, y: 9), anchor: .leading)
         }
     }
 
@@ -220,55 +220,55 @@ private struct CycleDrawing: View, Animatable {
         return Path(roundedRect: CGRect(x: left, y: bar.minY, width: max(2, right - left), height: bar.height),
                     cornerRadii: RectangleCornerRadii(topLeading: opens, bottomLeading: opens, bottomTrailing: closes, topTrailing: closes))
     }
-    private func draw(_ lane: CycleLane, in bar: CGRect, color: Color, _ context: GraphicsContext) {
-        let now = geometry.now, whole = context
-        var context = context
-        if progress < 1 { context.clip(to: Path(CGRect(x: bar.minX, y: bar.minY - 5, width: bar.width * progress, height: bar.height + 10))) }
+    private func draw(_ lane: CycleLane, in bar: CGRect, color: Color, _ pen: Sketch.Pen) {
+        let now = geometry.now, whole = pen
+        var pen = pen
+        if progress < 1 { pen.clip(to: Path(CGRect(x: bar.minX, y: bar.minY - 5, width: bar.width * progress, height: bar.height + 10))) }
         for turn in lane.turns where turn.end > geometry.first && turn.start < geometry.last {
             let frame = frame(from: turn.start, to: turn.end, in: bar)
-            context.fill(frame, with: .color(color.opacity(0.14))); context.stroke(frame, with: .color(color.opacity(0.28)), lineWidth: 0.75)
-            var inner = context; inner.clip(to: frame)
+            pen.fill(frame, color.opacity(0.14)); pen.stroke(frame, color.opacity(0.28), lineWidth: 0.75)
+            var inner = pen; inner.clip(to: frame)
             guard let first = turn.points.first, let last = turn.points.last else { continue }
             func place(_ point: QuotaCycle.Point) -> CGPoint { CGPoint(x: geometry.x(point.at), y: CycleGeometry.y(point.remaining, in: bar)) }
             // Nothing was recorded before the first reading, only that it began full.
             if turn.beginsFull, first.at.timeIntervalSince(turn.start) > 3_600 {
                 let way = Path { $0.move(to: CGPoint(x: geometry.x(turn.start), y: bar.minY)); $0.addLine(to: place(first)) }
-                inner.stroke(way, with: .color(color.opacity(0.6)), style: Self.dash)
+                inner.stroke(way, color.opacity(0.6), style: Self.dash)
             }
             let left = Path { path in
                 path.move(to: CGPoint(x: place(first).x, y: bar.maxY)); turn.points.forEach { path.addLine(to: place($0)) }
                 path.addLine(to: CGPoint(x: place(last).x, y: bar.maxY)); path.closeSubpath()
             }
-            inner.fill(left, with: .color(color.opacity(turn.isRunning ? 0.88 : 0.5)))
+            inner.fill(left, color.opacity(turn.isRunning ? 0.88 : 0.5))
         }
         guard let window = lane.window else { return }
-        var ahead = context, pacing = context
-        let label = context.resolve(Text(QuotaFormat.percentage(window.remaining)).font(.system(size: 15, design: .serif)).monospacedDigit().foregroundStyle(window.tone.color(scheme) ?? .primary))
+        var ahead = pen, pacing = pen
+        let figure = QuotaFormat.percentage(window.remaining)
         // Right at the line of now, so that nobody takes it for a forecast.
-        let size = label.measure(in: CGSize(width: 80, height: 30)), place = CGRect(x: geometry.x(now) + 7, y: bar.midY - size.height / 2, width: size.width, height: size.height)
+        let size = Sketch.size(of: figure, Sketch.serif(15)), place = CGRect(x: geometry.x(now) + 7, y: bar.midY - size.height / 2, width: size.width, height: size.height)
         // The lines ahead leave room for the figure instead of running through it.
-        ahead.clip(to: Path(place.insetBy(dx: -4, dy: -1)), options: .inverse)
+        ahead.clip(to: Path(place.insetBy(dx: -4, dy: -1)), inverse: true)
         pacing.clip(to: Path(CGRect(x: place.maxX + 5, y: bar.minY - 4, width: max(0, bar.maxX - place.maxX), height: bar.height + 8)))
         if let reset = window.resetAt, let duration = window.duration, duration > 18_000 {
-            if window.notStarted { ahead.stroke(self.frame(from: now, to: now.addingTimeInterval(duration), in: bar), with: .color(color.opacity(0.55)), style: Self.dash) }
+            if window.notStarted { ahead.stroke(self.frame(from: now, to: now.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
             else if reset > now {
-                if reset < geometry.last.addingTimeInterval(-3 * 3_600) { ahead.stroke(self.frame(from: reset, to: reset.addingTimeInterval(duration), in: bar), with: .color(color.opacity(0.55)), style: Self.dash) }
+                if reset < geometry.last.addingTimeInterval(-3 * 3_600) { ahead.stroke(self.frame(from: reset, to: reset.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
                 if let pace = window.pace {
                     let end = end(of: window, pace, until: reset, duration: duration), from = CGPoint(x: geometry.x(now), y: CycleGeometry.y(window.remaining, in: bar))
-                    pacing.stroke(Path { $0.move(to: from); $0.addLine(to: CGPoint(x: geometry.x(end.at), y: CycleGeometry.y(end.left, in: bar))) }, with: .color(color), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    if end.left <= 0 { pacing.fill(Path(ellipseIn: CGRect(x: geometry.x(end.at) - 2.5, y: bar.maxY - 2.5, width: 5, height: 5)), with: .color(color)) }
+                    pacing.stroke(Path { $0.move(to: from); $0.addLine(to: CGPoint(x: geometry.x(end.at), y: CycleGeometry.y(end.left, in: bar))) }, color, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    if end.left <= 0 { pacing.fill(Path(ellipseIn: CGRect(x: geometry.x(end.at) - 2.5, y: bar.maxY - 2.5, width: 5, height: 5)), color) }
                 }
             }
         }
         for mark in geometry.marks(lane) {
             let x = geometry.x(mark.at)
-            ahead.stroke(line(x, bar.minY + 6, bar.maxY), with: .color(.primary.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+            ahead.stroke(line(x, bar.minY + 6, bar.maxY), .primary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             let ticket = CGRect(x: x - 8, y: bar.minY - 4, width: 16, height: 10)
-            context.fill(TicketShape().path(in: ticket), with: .color(.primary.opacity(0.72)))
-            if mark.count > 1 { context.draw(Text("\(mark.count)").font(.system(size: 8, weight: .semibold)).foregroundStyle(scheme == .dark ? Color.black : .white), at: CGPoint(x: ticket.midX, y: ticket.midY)) }
+            pen.fill(TicketShape().path(in: ticket), .primary.opacity(0.72))
+            if mark.count > 1 { pen.draw(Text("\(mark.count)").font(.system(size: 8, weight: .semibold)).foregroundStyle(scheme == .dark ? Color.black : .white), at: CGPoint(x: ticket.midX, y: ticket.midY)) }
         }
-        var figure = whole; figure.opacity = lane.source.isStale ? 0.5 : 1
-        figure.draw(label, at: CGPoint(x: place.midX, y: place.midY))
+        var shown = whole; shown.opacity = lane.source.isStale ? 0.5 : 1
+        shown.draw(Text(figure).font(.system(size: 15, design: .serif)).monospacedDigit().foregroundStyle(window.tone.color(scheme) ?? .primary), at: CGPoint(x: place.midX, y: place.midY))
     }
     /// Where the average pace since the turn began leads to: an empty quota, or what is left at the reset.
     private func end(of window: QuotaWindowPresentation, _ pace: QuotaPace, until reset: Date, duration: TimeInterval) -> (at: Date, left: Double) {

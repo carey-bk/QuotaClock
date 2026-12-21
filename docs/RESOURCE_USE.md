@@ -35,6 +35,13 @@ accounts are in use.
   most every 5 minutes. The engine is told where `agy` is, because it would otherwise ask two login shells.
 - **Swift Charts takes over 200 MB of graphics memory for a moment whenever a chart is drawn.** What is always on
   show, like the overview, is drawn with plain shapes. The trend on the source pages still uses it.
+- **So does a SwiftUI `Canvas`.** As soon as one is on screen, its renderer keeps a pool of 27 textures of 8 MB each
+  (217 MB) for a few seconds, again after every update that redraws it. With the cycle chart and the activity grid as
+  Canvases, build 145 reached 330 MB within 3 s of every start, window or not. Both are now worked out as paths
+  (`Sketch`) and shown as ordinary shapes, and they are drawn again only when what they show changes. Clips are cut
+  into the paths with `Path.intersection`, so no mask or offscreen layer is needed either.
+- **A closed menu panel shows nothing.** Its "updated … ago" kept counting every second for good once the panel had
+  been opened (`MenuPanelPresence`).
 
 ## Sleep, quitting and logins (build 143)
 
@@ -57,3 +64,6 @@ renewal ends the old login at once, so a Codex that is stopped before it has sto
 
 Build 143 uses 72 MB (96 MB at most after the start) and 0.4% CPU without a window while one account is in use and
 read every minute. The first minutes after a start show more because of the first reading of the logs.
+
+Build 151 with the overview open, measured alone on 2026-12-21: 82 MB, 99 MB at most after the start, 0.41% CPU over
+127 s with four Codex accounts in use. Build 145 had reached 334 MB at the start and 1.05% CPU.

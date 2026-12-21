@@ -2,7 +2,7 @@ import SwiftUI
 import QuotaCore
 
 /// Wording, dates and figures for the windows, in the app's own language.
-struct WindowText {
+struct WindowText: Equatable {
     let language: AppLanguage
     func callAsFunction(_ key: String) -> String { AppText.value(key, language) }
     func callAsFunction(_ key: String, _ values: CVarArg...) -> String { String(format: AppText.value(key, language), arguments: values) }

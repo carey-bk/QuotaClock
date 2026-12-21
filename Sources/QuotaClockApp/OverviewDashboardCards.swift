@@ -444,6 +444,7 @@ struct SourceUsageCard: View {
 
 /// One square a day, darker the more was used that day. The squares grow and shrink with the period and the window.
 struct ActivityCard: View {
+    @Environment(\.colorScheme) private var scheme
     let activity: TokenActivity
     let services: [String]
     let unit: UsageUnit
@@ -462,7 +463,7 @@ struct ActivityCard: View {
     private static let aside: CGFloat = 150
 
     /// Squares as large as the width allows, up to a size that keeps the card low.
-    private struct Size { let cell: CGFloat, gap: CGFloat, width: CGFloat, height: CGFloat
+    private struct Size: Equatable { let cell: CGFloat, gap: CGFloat, width: CGFloat, height: CGFloat
         init(_ columns: Int, _ rows: Int, width: CGFloat, most: CGFloat) {
             let free = width / CGFloat(max(1, columns)); gap = min(6, max(2, free * 0.16))
             cell = min(most, max(4, (width - gap * CGFloat(columns - 1)) / CGFloat(max(1, columns))))
@@ -508,19 +509,7 @@ struct ActivityCard: View {
     /// One drawing however many squares there are. Only the frame of the pointed one is a view of its own.
     private func squares(_ grid: ActivityGrid, _ size: Size) -> some View {
         let step = size.cell + size.gap, levels: [Double] = [0.06, 0.22, 0.42, 0.64, 0.90], radius = min(7, size.cell * 0.22)
-        return Canvas { context, _ in
-            for (column, cells) in grid.columns.enumerated() {
-                for (row, cell) in cells.enumerated() {
-                    guard let cell else { continue }
-                    let square = CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: size.cell, height: size.cell)
-                    if cell.isRecorded { context.fill(Path(roundedRect: square, cornerRadius: radius), with: .color(.primary.opacity(levels[cell.level]))) }
-                    else { context.stroke(Path(roundedRect: square.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius), with: .color(.primary.opacity(0.13)), lineWidth: 1) }
-                    guard grid.months.isEmpty, size.cell >= 22 else { continue }
-                    let ink: Color = cell.level > 2 ? Color(nsColor: .windowBackgroundColor) : .primary
-                    context.draw(Text(text.date(cell.date, "d")).font(.system(size: min(13, size.cell * 0.32), design: .serif)).foregroundStyle(ink.opacity(cell.isRecorded ? 1 : 0.5)), at: CGPoint(x: square.midX, y: square.midY))
-                }
-            }
-        }
+        return Squares(grid: grid, size: size, levels: levels, radius: radius, text: text, scheme: scheme).equatable()
         .frame(width: size.width, height: size.height).contentShape(Rectangle())
         .onContinuousHover { phase in
             guard case .active(let point) = phase, step > 0 else { pointer.cell = nil; return }
@@ -529,6 +518,35 @@ struct ActivityCard: View {
             if cell != pointer.cell { pointer.place = (column, row); pointer.cell = cell }
         }
         .overlay(alignment: .topLeading) { Outline(pointer: pointer, cell: size.cell, step: step, radius: radius) }
+    }
+    /// Drawn again only when the squares change, as a few plain shapes: see `Sketch`.
+    private struct Squares: View, Equatable {
+        let grid: ActivityGrid, size: Size, levels: [Double], radius: CGFloat, text: WindowText, scheme: ColorScheme
+        var body: some View { SketchView(sketch: sketch) }
+        private var sketch: Sketch {
+            let step = size.cell + size.gap, sketch = Sketch(size: CGSize(width: size.width, height: size.height)), pen = sketch.pen
+            var filled = [Path](repeating: Path(), count: levels.count), empty = Path()
+            for (column, cells) in grid.columns.enumerated() {
+                for (row, cell) in cells.enumerated() {
+                    guard let cell else { continue }
+                    let square = CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: size.cell, height: size.cell)
+                    if cell.isRecorded { filled[cell.level].addPath(Path(roundedRect: square, cornerRadius: radius)) }
+                    else { empty.addPath(Path(roundedRect: square.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius)) }
+                }
+            }
+            for (level, path) in filled.enumerated() { pen.fill(path, .primary.opacity(levels[level])) }
+            pen.stroke(empty, .primary.opacity(0.13), lineWidth: 1)
+            guard grid.months.isEmpty, size.cell >= 22 else { return sketch }
+            for (column, cells) in grid.columns.enumerated() {
+                for (row, cell) in cells.enumerated() {
+                    guard let cell else { continue }
+                    let ink: Color = cell.level > 2 ? Color(nsColor: .windowBackgroundColor) : .primary
+                    pen.draw(Text(text.date(cell.date, "d")).font(.system(size: min(13, size.cell * 0.32), design: .serif)).foregroundStyle(ink.opacity(cell.isRecorded ? 1 : 0.5)),
+                             at: CGPoint(x: CGFloat(column) * step + size.cell / 2, y: CGFloat(row) * step + size.cell / 2))
+                }
+            }
+            return sketch
+        }
     }
     private struct Caption: View {
         let pointer: Pointer, unit: UsageUnit, text: WindowText
