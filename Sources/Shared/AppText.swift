@@ -796,7 +796,16 @@ enum AppText {
         "Account changed": "换了账号",
         "Not signed in": "未登录",
         "Forget This Account": "忘记这个账号",
-        "Signed in to another account": "这台 Mac 已登录另一个账号"
+        "Signed in to another account": "这台 Mac 已登录另一个账号",
+        "Gemini app · Google sign-in in QuotaClock": "Gemini App · 在 QuotaClock 里登录 Google",
+        "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "在 QuotaClock 的小窗口里登录一次 Google。这个登录只存在 QuotaClock 里，和你的浏览器、Gemini App 互不相干，只用来读取 gemini.google.com/usage。在这里退出登录即可删除。",
+        "Google account": "Google 账号",
+        "Sign Out": "退出登录",
+        "Sign In Again…": "重新登录…",
+        "Sign In…": "登录…",
+        "Sign in to Gemini": "登录 Gemini",
+        "Gemini App": "Gemini App",
+        "5 Hour": "5 小时"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1571,7 +1580,16 @@ enum AppText {
         "Account changed": "換了帳號",
         "Not signed in": "未登入",
         "Forget This Account": "忘記這個帳號",
-        "Signed in to another account": "這台 Mac 已登入另一個帳號"
+        "Signed in to another account": "這台 Mac 已登入另一個帳號",
+        "Gemini app · Google sign-in in QuotaClock": "Gemini App · 在 QuotaClock 裡登入 Google",
+        "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "在 QuotaClock 的小視窗裡登入一次 Google。這個登入只存在 QuotaClock 裡，和你的瀏覽器、Gemini App 互不相干，只用來讀取 gemini.google.com/usage。在這裡登出即可刪除。",
+        "Google account": "Google 帳號",
+        "Sign Out": "登出",
+        "Sign In Again…": "重新登入…",
+        "Sign In…": "登入…",
+        "Sign in to Gemini": "登入 Gemini",
+        "Gemini App": "Gemini App",
+        "5 Hour": "5 小時"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2346,7 +2364,16 @@ enum AppText {
         "Account changed": "アカウント変更",
         "Not signed in": "未ログイン",
         "Forget This Account": "このアカウントを忘れる",
-        "Signed in to another account": "このMacは別のアカウントでサインイン中"
+        "Signed in to another account": "このMacは別のアカウントでサインイン中",
+        "Gemini app · Google sign-in in QuotaClock": "Gemini アプリ · QuotaClock で Google にサインイン",
+        "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "QuotaClock のウインドウで Google に一度サインインします。サインインは QuotaClock の中だけに保存され、ブラウザや Gemini アプリとは別で、gemini.google.com/usage を読むためだけに使われます。ここでサインアウトすると削除されます。",
+        "Google account": "Google アカウント",
+        "Sign Out": "サインアウト",
+        "Sign In Again…": "もう一度サインイン…",
+        "Sign In…": "サインイン…",
+        "Sign in to Gemini": "Gemini にサインイン",
+        "Gemini App": "Gemini アプリ",
+        "5 Hour": "5 時間"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3121,7 +3148,16 @@ enum AppText {
         "Account changed": "계정 변경됨",
         "Not signed in": "로그인 안 됨",
         "Forget This Account": "이 계정 지우기",
-        "Signed in to another account": "이 Mac은 다른 계정으로 로그인됨"
+        "Signed in to another account": "이 Mac은 다른 계정으로 로그인됨",
+        "Gemini app · Google sign-in in QuotaClock": "Gemini 앱 · QuotaClock에서 Google 로그인",
+        "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "QuotaClock 창에서 Google에 한 번 로그인합니다. 로그인은 브라우저나 Gemini 앱과 별도로 QuotaClock 안에만 남고 gemini.google.com/usage를 읽는 데만 쓰입니다. 여기서 로그아웃하면 삭제됩니다.",
+        "Google account": "Google 계정",
+        "Sign Out": "로그아웃",
+        "Sign In Again…": "다시 로그인…",
+        "Sign In…": "로그인…",
+        "Sign in to Gemini": "Gemini에 로그인",
+        "Gemini App": "Gemini 앱",
+        "5 Hour": "5시간"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3896,6 +3932,15 @@ enum AppText {
         "Account changed": "Autre compte",
         "Not signed in": "Non connecté",
         "Forget This Account": "Oublier ce compte",
-        "Signed in to another account": "Ce Mac utilise un autre compte"
+        "Signed in to another account": "Ce Mac utilise un autre compte",
+        "Gemini app · Google sign-in in QuotaClock": "App Gemini · connexion Google dans QuotaClock",
+        "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "Connectez-vous une fois à Google dans une fenêtre de QuotaClock. La connexion reste dans QuotaClock, à part de vos navigateurs et de l’app Gemini, et sert seulement à lire gemini.google.com/usage. Déconnectez-vous ici pour la supprimer.",
+        "Google account": "Compte Google",
+        "Sign Out": "Se déconnecter",
+        "Sign In Again…": "Se reconnecter…",
+        "Sign In…": "Se connecter…",
+        "Sign in to Gemini": "Se connecter à Gemini",
+        "Gemini App": "App Gemini",
+        "5 Hour": "5 heures"
     ]
 }

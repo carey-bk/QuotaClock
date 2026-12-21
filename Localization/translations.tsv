@@ -771,3 +771,12 @@ Account changed|アカウント変更|계정 변경됨|Autre compte
 Not signed in|未ログイン|로그인 안 됨|Non connecté
 Forget This Account|このアカウントを忘れる|이 계정 지우기|Oublier ce compte
 Signed in to another account|このMacは別のアカウントでサインイン中|이 Mac은 다른 계정으로 로그인됨|Ce Mac utilise un autre compte
+Gemini app · Google sign-in in QuotaClock|Gemini アプリ · QuotaClock で Google にサインイン|Gemini 앱 · QuotaClock에서 Google 로그인|App Gemini · connexion Google dans QuotaClock
+Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.|QuotaClock のウインドウで Google に一度サインインします。サインインは QuotaClock の中だけに保存され、ブラウザや Gemini アプリとは別で、gemini.google.com/usage を読むためだけに使われます。ここでサインアウトすると削除されます。|QuotaClock 창에서 Google에 한 번 로그인합니다. 로그인은 브라우저나 Gemini 앱과 별도로 QuotaClock 안에만 남고 gemini.google.com/usage를 읽는 데만 쓰입니다. 여기서 로그아웃하면 삭제됩니다.|Connectez-vous une fois à Google dans une fenêtre de QuotaClock. La connexion reste dans QuotaClock, à part de vos navigateurs et de l’app Gemini, et sert seulement à lire gemini.google.com/usage. Déconnectez-vous ici pour la supprimer.
+Google account|Google アカウント|Google 계정|Compte Google
+Sign Out|サインアウト|로그아웃|Se déconnecter
+Sign In Again…|もう一度サインイン…|다시 로그인…|Se reconnecter…
+Sign In…|サインイン…|로그인…|Se connecter…
+Sign in to Gemini|Gemini にサインイン|Gemini에 로그인|Se connecter à Gemini
+Gemini App|Gemini アプリ|Gemini 앱|App Gemini
+5 Hour|5 時間|5시간|5 heures

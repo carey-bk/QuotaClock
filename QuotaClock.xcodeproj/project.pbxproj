@@ -25,6 +25,7 @@
 		20DE6AD7248072D8E1CCAE8F /* ProviderCardSubscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1CC6AE41EF04BB0717C1C9 /* ProviderCardSubscription.swift */; };
 		2489F5E20DD535CCB8EEDB83 /* StatusPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81922209ED7EE2E25DB0D5B6 /* StatusPanelController.swift */; };
 		24913AF9E156DD13D2C2F2AA /* AppText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78560832C7F18655036E2F79 /* AppText.swift */; };
+		2659E36A518E41E4E0097D24 /* GeminiSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F956EF57CF6D4529E34009E /* GeminiSignIn.swift */; };
 		273E9582CF679FF37D0E33DF /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DF173D1985CAB2806717A4B /* MainWindowView.swift */; };
 		297B10F5ADAC5635CD281CB1 /* ProviderCardStandard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1903652A9E73DEFC4800C9 /* ProviderCardStandard.swift */; };
 		32BB26E7AE806D9F7422B0DC /* BrandWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC84F3815ABE399762AE1D71 /* BrandWordmark.swift */; };
@@ -168,6 +169,7 @@
 		29DE8B8F11B06C99DE9AD812 /* ScreenSaver.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ScreenSaver.framework; path = System/Library/Frameworks/ScreenSaver.framework; sourceTree = SDKROOT; };
 		2D284F7B18B29EC09758312C /* AppAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearance.swift; sourceTree = "<group>"; };
 		2E4566153C04161B1A0CE0B4 /* LogoSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogoSelection.swift; sourceTree = "<group>"; };
+		2F956EF57CF6D4529E34009E /* GeminiSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiSignIn.swift; sourceTree = "<group>"; };
 		3094127B259C8261E821C4B1 /* ProviderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCard.swift; sourceTree = "<group>"; };
 		335D311144CB1E14FDDC8A4C /* LanguageSelectionRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSelectionRows.swift; sourceTree = "<group>"; };
 		3C2DB6176E95A602C10D2E0F /* OnboardingSurfacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingSurfacesView.swift; sourceTree = "<group>"; };
@@ -292,6 +294,7 @@
 				72EDDA89BF42FB354FCBCEAF /* ConnectionDraft.swift */,
 				C4FE1C600CA4DED1169428A2 /* CycleChart.swift */,
 				5FC9EEF86E079A4C862861A5 /* CycleHistoryCard.swift */,
+				2F956EF57CF6D4529E34009E /* GeminiSignIn.swift */,
 				8D076CB5EEF8B2E3C1E9AD43 /* GenericAPIController.swift */,
 				A7A8EBE8BC7E8224A08E1B38 /* GlobalHotKey.swift */,
 				335D311144CB1E14FDDC8A4C /* LanguageSelectionRows.swift */,
@@ -691,6 +694,7 @@
 				6E770A597FC3A471DE312875 /* ConnectionDraft.swift in Sources */,
 				4486E4001903AF0C5E8E4261 /* CycleChart.swift in Sources */,
 				6C098AE306CE90B718EB8CBA /* CycleHistoryCard.swift in Sources */,
+				2659E36A518E41E4E0097D24 /* GeminiSignIn.swift in Sources */,
 				0BA1A69FF2BA20917D325CDF /* GenericAPIController.swift in Sources */,
 				62BA882309DB56402EE3DC50 /* GlobalHotKey.swift in Sources */,
 				F1475CFF39FB93F74B0CF0B5 /* LanguageSelectionRows.swift in Sources */,
@@ -803,7 +807,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 156;
+				CURRENT_PROJECT_VERSION = 157;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -891,7 +895,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 156;
+				CURRENT_PROJECT_VERSION = 157;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;

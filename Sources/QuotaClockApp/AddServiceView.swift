@@ -34,10 +34,10 @@ struct AddServiceView: View {
 
     // MARK: Browsing
 
-    private static let local = ["codex", "claude-code", "antigravity"], common = ["deepseek", "kimi", "glm", "bailian"]
+    private static let local = ["codex", "claude-code", "antigravity"], common = ["gemini", "deepseek", "kimi", "glm", "bailian"]
     /// Other names people look for.
     private static let aliases: [String: String] = [
-        "codex": "openai chatgpt", "claude-code": "anthropic", "antigravity": "google gemini", "glm": "智谱 智譜 bigmodel z.ai", "kimi": "月之暗面 moonshot", "bailian": "百炼 百煉 通义 通義 qwen 阿里云 alibaba dashscope",
+        "codex": "openai chatgpt", "claude-code": "anthropic", "antigravity": "google gemini", "gemini": "google bard app", "glm": "智谱 智譜 bigmodel z.ai", "kimi": "月之暗面 moonshot", "bailian": "百炼 百煉 通义 通義 qwen 阿里云 alibaba dashscope",
         "engine-doubao": "豆包 字节 volcengine", "engine-moonshot": "月之暗面", "engine-mimo": "小米", "engine-stepfun": "阶跃星辰", "engine-alibaba": "阿里云 百炼 通义", "engine-qwencloud": "通义 阿里云", "engine-zai": "智谱", "engine-grok": "xai"
     ]
     private struct Entry: Identifiable { let id: String, name: String, detail: String }
@@ -53,6 +53,7 @@ struct AddServiceView: View {
             detail = count == 0 ? t("Codex app or a browser sign-in") : t("%d accounts connected", count)
         case "claude-code": detail = "Claude Code · Claude Desktop"
         case "antigravity": detail = t("Antigravity on this Mac")
+        case "gemini": detail = t("Gemini app · Google sign-in in QuotaClock")
         case "glm": detail = t("API key of the coding plan")
         case "bailian": detail = t("Command-line sign-in")
         default: detail = t("API Key")

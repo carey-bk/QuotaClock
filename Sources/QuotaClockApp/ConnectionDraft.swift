@@ -4,7 +4,7 @@ import QuotaCore
 /// What it takes to read one product: a key, a tool's login, or a choice between two local apps.
 /// Shared by the add-service dialog and a source's details.
 @MainActor final class ConnectionDraft: ObservableObject, Identifiable {
-    enum Kind { case key, engine(ProviderEngineDefinition), cli, claude, local }
+    enum Kind { case key, engine(ProviderEngineDefinition), cli, claude, local, web }
     let product: ProductDescriptor
     let kind: Kind
     @Published var key = ""
@@ -22,6 +22,7 @@ import QuotaCore
         if let definition = ProviderEngineCatalog.all.first(where: { $0.productID == product.id }) { kind = .engine(definition) }
         else if product.connection == "key" { kind = .key }
         else if product.connection == "cli" { kind = .cli }
+        else if product.connection == "web" { kind = .web }
         else if product.providerID == "claude-code" { kind = .claude }
         else { kind = .local }
         profile = UserDefaults.standard.string(forKey: "profile.\(product.id)") ?? "default"
@@ -39,6 +40,7 @@ import QuotaCore
         case .engine: savedEngine != nil
         case .cli: !profile.trimmingCharacters(in: .whitespaces).isEmpty
         case .claude, .local: true
+        case .web: GeminiWebSession.shared.signedIn
         }
     }
     /// Something differs from what is stored.
@@ -48,7 +50,7 @@ import QuotaCore
         case .engine: savedEngine != nil && savedEngine != engine
         case .cli: profile != UserDefaults.standard.string(forKey: profileKey) ?? "default"
         case .claude: claudeSource != UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
-        case .local: false
+        case .local, .web: false
         }
     }
     func save() throws {
@@ -58,7 +60,7 @@ import QuotaCore
         case .engine(let definition): try ProviderEngineConfiguration.save(engine, provider: definition.id); savedEngine = engine
         case .cli: UserDefaults.standard.set(profile.trimmingCharacters(in: .whitespaces), forKey: profileKey)
         case .claude: UserDefaults.standard.set(claudeSource, forKey: "claude.loginSource")
-        case .local: break
+        case .local, .web: break
         }
         objectWillChange.send()
     }
@@ -87,7 +89,7 @@ import QuotaCore
             if let old = stored.engine, old != savedEngine { try ProviderEngineConfiguration.save(old, provider: definition.id); savedEngine = old }
         case .cli: UserDefaults.standard.set(stored.profile, forKey: profileKey)
         case .claude: UserDefaults.standard.set(stored.claudeSource, forKey: "claude.loginSource")
-        case .local: break
+        case .local, .web: break
         }
         self.stored = nil
     }
@@ -149,6 +151,7 @@ struct ConnectionFields: View {
         case .claude: t("Choose the signed-in Claude app on this Mac. Desktop reads its encrypted login through macOS Keychain. Open the selected app to renew an expired session, then refresh. Accounts are never mixed.")
         case .local: draft.product.providerID == "antigravity"
             ? t("Reads model quotas from the Antigravity app signed in on this Mac. Open Antigravity and sign in, then refresh. QuotaClock does not store Antigravity credentials.") : t("Uses your local CLI session.")
+        case .web: t("Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.")
         }
     }
     var body: some View {
@@ -158,6 +161,7 @@ struct ConnectionFields: View {
         case .cli: field("CLI profile", prompt: nil, $draft.profile)
         case .claude: picker("Login source", $draft.claudeSource) { Text("Claude Code CLI").tag("code"); Text("Claude Desktop").tag("desktop") }
         case .local: EmptyView()
+        case .web: GoogleSignInRow(draft: draft, text: text, inCard: inCard)
         }
     }
     @ViewBuilder private func label(_ key: String) -> some View {
@@ -210,3 +214,26 @@ extension View {
     /// A text field in a settings card looks like the value it holds, at the end of its row.
     func cardField() -> some View { labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: 320) }
 }
+
+/// The Google sign-in that the Gemini app's usage page is read with.
+private struct GoogleSignInRow: View {
+    @ObservedObject var draft: ConnectionDraft
+    @ObservedObject private var session = GeminiWebSession.shared
+    let text: WindowText
+    let inCard: Bool
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Text(session.signedIn ? session.label ?? text("Signed in") : text("Not signed in")).foregroundStyle(.secondary).lineLimit(1)
+                if session.signedIn {
+                    Button(text("Sign Out")) { Task { await session.signOut(); draft.objectWillChange.send() } }
+                    Button(text("Sign In Again…"), action: signIn)
+                } else { Button(text("Sign In…"), action: signIn) }
+            }
+        } label: { Text(text("Google account")) }
+    }
+    private func signIn() {
+        session.signIn(title: text("Sign in to Gemini")) { _ in draft.objectWillChange.send() }
+    }
+}
+

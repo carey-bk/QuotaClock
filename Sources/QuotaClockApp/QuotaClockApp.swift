@@ -321,7 +321,7 @@ import Network
                 GLMProvider(), KimiProvider(), KimiAPIProvider(), KimiAPIProvider(international: true),
                 BailianProvider(product: "coding-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.coding-plan") ?? "default" }),
                 BailianProvider(product: "token-plan", profile: { UserDefaults.standard.string(forKey: "profile.bailian.token-plan") ?? "default" }),
-                AntigravityProvider()] + ProviderEngineCatalog.all.map { ProviderEngineAdapter(definition: $0) } + customAPIs.map { GenericAPIProduct(configuration: $0, store: usageStore) }
+                AntigravityProvider(), GeminiWebSession.shared.adapter()] + ProviderEngineCatalog.all.map { ProviderEngineAdapter(definition: $0) } + customAPIs.map { GenericAPIProduct(configuration: $0, store: usageStore) }
             coordinator = ProviderRefreshCoordinator(adapters: adapters, publisher: writer, existing: safeExisting, preferences: platform,
                 history: QuotaHistoryStore(), historyScope: { $0 == "claude-code.subscription" ? UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code" : nil })
             Task {

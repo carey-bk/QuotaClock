@@ -771,5 +771,14 @@
   "Account changed": "换了账号",
   "Not signed in": "未登录",
   "Forget This Account": "忘记这个账号",
-  "Signed in to another account": "这台 Mac 已登录另一个账号"
+  "Signed in to another account": "这台 Mac 已登录另一个账号",
+  "Gemini app · Google sign-in in QuotaClock": "Gemini App · 在 QuotaClock 里登录 Google",
+  "Sign in to Google once in a window of QuotaClock. The sign-in stays in QuotaClock, apart from your browsers and the Gemini app, and is only used to read gemini.google.com/usage. Sign out here to remove it.": "在 QuotaClock 的小窗口里登录一次 Google。这个登录只存在 QuotaClock 里，和你的浏览器、Gemini App 互不相干，只用来读取 gemini.google.com/usage。在这里退出登录即可删除。",
+  "Google account": "Google 账号",
+  "Sign Out": "退出登录",
+  "Sign In Again…": "重新登录…",
+  "Sign In…": "登录…",
+  "Sign in to Gemini": "登录 Gemini",
+  "Gemini App": "Gemini App",
+  "5 Hour": "5 小时"
 }
