@@ -96,7 +96,17 @@ public actor ProviderRefreshCoordinator {
     public func latestSequence() -> UInt64 { publishSequence }
     public func repairDisplay() throws { try publisher.repairDisplay(); publicationFailed = false }
     public func history(_ productID: String) -> QuotaHistory {
-        history?.history(productID, scope: historyScope(productID)) ?? QuotaHistory()
+        if let remembered = LoginKey.split(productID) { return history?.history(remembered.product, scope: remembered.key) ?? QuotaHistory() }
+        return history?.history(productID, scope: scope(of: productID)) ?? QuotaHistory()
+    }
+    /// A product that names its login keeps a history for each.
+    private func scope(of id: String) -> String? { products[id]?.accountKey ?? historyScope(id) }
+    /// Forgets a login that is not signed in, with its history.
+    public func forget(_ productID: String) throws -> QuotaSnapshot? {
+        guard let remembered = LoginKey.split(productID), products[productID] != nil else { return nil }
+        products[productID] = nil
+        history?.remove(remembered.product, scope: remembered.key)
+        return try publish(at: .now)
     }
     /// How often the product is really read: the chosen interval, or the service's own limit when that is longer.
     /// `longest` applies while its figures stand still.
@@ -234,8 +244,8 @@ public actor ProviderRefreshCoordinator {
                 let previousProduct = products[id]
                 reconcile(id: id, result: result, attemptedAt: attempt)
                 // A login switched while the request was in flight leaves its owner unknown.
-                if case .success = result, let product = products[id], scope == historyScope(id) {
-                    history?.record(product, scope: scope, at: product.health?.lastSuccess ?? attempt)
+                if case .success = result, let product = products[id], product.accountKey != nil || scope == historyScope(id) {
+                    history?.record(product, scope: product.accountKey ?? scope, at: product.health?.lastSuccess ?? attempt)
                 }
                 do { await onUpdate(try publish(at: .now)) }
                 catch {
@@ -276,6 +286,7 @@ public actor ProviderRefreshCoordinator {
         switch result {
         case .success(var product):
             if let account = adapters[id] as? CodexAccountAdapter { product.account = account.presentation; product.accountLabel = account.accountLabel }
+            else { adopt(&product, id: id, at: completedAt) }
             connectivityFailures.remove(id)
             failures[id] = 0; retryAfter[id] = nil
             product.health = ProviderHealth(state: .healthy, lastAttempt: attemptedAt, lastSuccess: completedAt)
@@ -322,17 +333,54 @@ public actor ProviderRefreshCoordinator {
         }
     }
     private func trend(_ provider: ProviderQuota, at date: Date) -> QuotaTrend? {
-        guard let product = provider.selectedProduct else { return nil }
+        guard let product = provider.selectedProduct, self.history != nil else { return nil }
+        let past = history(product.id)
         if let limit = SourcePresentation.primaryLimit(provider) {
-            return history?.history(product.id, scope: historyScope(product.id)).trend(limit.id, window: QuotaPace.window(for: limit), at: date)
+            return past.trend(limit.id, window: QuotaPace.window(for: limit), at: date)
         }
-        return provider.primaryMeter.flatMap { history?.history(product.id, scope: historyScope(product.id)).trend($0.id, window: nil, at: date) }
+        return provider.primaryMeter.flatMap { past.trend($0.id, window: nil, at: date) }
+    }
+    /// Keeps each login of a product apart. One that is no longer signed in stays as it was last read.
+    private func adopt(_ product: inout ProductQuota, id: String, at date: Date) {
+        let previous = products[id]
+        if product.accountKey == nil, let key = previous?.accountKey {
+            product.accountKey = key
+            if product.accountLabel == nil { product.accountLabel = previous?.accountLabel }
+        }
+        guard let key = product.accountKey else { return }
+        if let previous, let old = previous.accountKey, old != key {
+            if let kept = previous.remembered(at: date) { products[kept.id] = kept }
+        } else if previous?.accountKey == nil {
+            sortHistory(id, key: key, like: product)
+        }
+        products[LoginKey.rememberedID(id, key)] = nil
+    }
+    /// The first reading that names its login takes over the history read before. Antigravity's is sorted by the
+    /// account changes the agy-powertools plugin noted, where there are any, and the other accounts are remembered.
+    private func sortHistory(_ id: String, key: String, like product: ProductQuota) {
+        guard var store = history, !store.exists(id, scope: key) else { return }
+        let before = historyScope(id), past = store.history(id, scope: before)
+        guard !past.series.isEmpty else { return }
+        var parts = [key: past], labels: [String: String] = [:]
+        if id == AntigravityProvider.productID {
+            let timeline = AntigravitySignIn.timeline()
+            let changes = timeline.compactMap { entry in LoginKey.make("antigravity", entry.email).map { (at: entry.since, key: $0) } }
+            for entry in timeline { if let other = LoginKey.make("antigravity", entry.email) { labels[other] = AccountLabel.masked(entry.email) } }
+            if changes.contains(where: { $0.key == key }) { parts = past.split(by: changes) }
+        }
+        for (login, part) in parts { store.replace(id, scope: login, with: part) }
+        store.remove(id, scope: before)
+        history = store
+        for (login, part) in parts where login != key {
+            if let kept = product.remembered(key: login, label: labels[login], history: part) { products[kept.id] = kept }
+        }
+        refreshLog.notice("\(id, privacy: .public) history sorted into \(parts.count, privacy: .public) logins")
     }
     private func publish(at date: Date) throws -> QuotaSnapshot {
         let groups = Dictionary(grouping: products.values.filter {
-            preferences.isProductEnabled($0.id) && ($0.account == nil || adapters[$0.id] != nil)
-        }, by: \.sourceID)
-        let providers = groups.map { id, values -> ProviderQuota in
+            preferences.isProductEnabled($0.id) && ($0.account == nil || adapters[$0.id] != nil || $0.isRememberedLogin)
+        }.map { $0.refilled(at: date) }, by: \.sourceID)
+        var providers = groups.map { id, values -> ProviderQuota in
             let ordered = values.sorted { a, b in
                 let x = ProviderCatalog.products.firstIndex { $0.id == a.id } ?? Int.max
                 let y = ProviderCatalog.products.firstIndex { $0.id == b.id } ?? Int.max
@@ -357,6 +405,13 @@ public actor ProviderRefreshCoordinator {
             return provider
         }.sorted {
             return ($0.id == "codex" ? "" : $0.id) < ($1.id == "codex" ? "" : $1.id)
+        }
+        // Beside a remembered login, the one read now is marked as signed in.
+        let remembered = Set(providers.filter { $0.products?.contains(where: \.isRememberedLogin) == true }.map(\.baseProviderID))
+        providers = providers.map { provider in
+            var provider = provider
+            if provider.account == nil, provider.accountKey != nil, remembered.contains(provider.baseProviderID) { provider.isSignedIn = true }
+            return provider
         }
         var next = QuotaSnapshot(generatedAt: date, providers: providers)
         next.heroSelection = snapshot.heroSelection.followingCodexLogin; next.platformPreferences = preferences; next.tokens = snapshot.tokens

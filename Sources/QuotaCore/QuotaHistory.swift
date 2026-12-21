@@ -71,6 +71,7 @@ public struct QuotaHistory: Codable, Equatable, Sendable {
     var resetsGone: [Date] { zip(resetCounts ?? [], (resetCounts ?? []).dropFirst()).compactMap { $1.count < $0.count ? $1.at : nil } }
     public init() {}
     public var firstRecorded: Date? { series.values.compactMap(\.first?.at).min() }
+    mutating func append(_ point: QuotaHistoryPoint, to meter: String) { series[meter, default: []].append(point) }
     public func points(_ meterID: String, since start: Date = .distantPast) -> [QuotaHistoryPoint] {
         (series[meterID] ?? []).filter { $0.at >= start }
     }
@@ -215,6 +216,22 @@ public struct QuotaHistoryStore: Sendable {
         cache[name] = value
         do { try PrivateUsageFiles.write(value, to: directory.appendingPathComponent(name)) }
         catch { refreshLog.error("\(name, privacy: .public) history not saved: \(String(describing: error), privacy: .public)") }
+    }
+    public func exists(_ productID: String, scope: String?) -> Bool {
+        cache[Self.fileName(productID, scope: scope)] != nil ||
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent(Self.fileName(productID, scope: scope)).path)
+    }
+    /// Writes a whole history, as when one login's readings are sorted out of another's.
+    public mutating func replace(_ productID: String, scope: String?, with value: QuotaHistory) {
+        let name = Self.fileName(productID, scope: scope)
+        do { try PrivateUsageFiles.write(value, to: directory.appendingPathComponent(name)); cache[name] = value }
+        catch { refreshLog.error("\(name, privacy: .public) history not saved: \(String(describing: error), privacy: .public)") }
+    }
+    /// Removes one login's history.
+    public mutating func remove(_ productID: String, scope: String?) {
+        let name = Self.fileName(productID, scope: scope)
+        cache[name] = nil
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
     /// Removes every login's history for the product.
     public mutating func remove(_ productID: String) {

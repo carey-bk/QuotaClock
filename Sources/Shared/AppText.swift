@@ -793,7 +793,10 @@ enum AppText {
         "Reset early with a reset credit": "用重置卡提前重置",
         "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 账户同时发生",
         "Reset early, only this account. That is usually a reset credit.": "提前重置，只有这个账户。通常是用了重置卡。",
-        "Account changed": "换了账号"
+        "Account changed": "换了账号",
+        "Not signed in": "未登录",
+        "Forget This Account": "忘记这个账号",
+        "Signed in to another account": "这台 Mac 已登录另一个账号"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1565,7 +1568,10 @@ enum AppText {
         "Reset early with a reset credit": "用重置卡提前重置",
         "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 帳戶同時發生",
         "Reset early, only this account. That is usually a reset credit.": "提前重置，只有這個帳戶。通常是用了重置卡。",
-        "Account changed": "換了帳號"
+        "Account changed": "換了帳號",
+        "Not signed in": "未登入",
+        "Forget This Account": "忘記這個帳號",
+        "Signed in to another account": "這台 Mac 已登入另一個帳號"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2337,7 +2343,10 @@ enum AppText {
         "Reset early with a reset credit": "リセットクレジットで期限前にリセット",
         "Reset early, all %@ accounts at the same time": "期限前にリセット（すべての %@ アカウントが同時）",
         "Reset early, only this account. That is usually a reset credit.": "期限前にリセット（このアカウントのみ）。通常はリセットクレジットによるものです。",
-        "Account changed": "アカウント変更"
+        "Account changed": "アカウント変更",
+        "Not signed in": "未ログイン",
+        "Forget This Account": "このアカウントを忘れる",
+        "Signed in to another account": "このMacは別のアカウントでサインイン中"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3109,7 +3118,10 @@ enum AppText {
         "Reset early with a reset credit": "초기화 이용권으로 조기 초기화",
         "Reset early, all %@ accounts at the same time": "조기 초기화: 모든 %@ 계정이 동시에 초기화됨",
         "Reset early, only this account. That is usually a reset credit.": "이 계정만 조기 초기화됨. 보통 초기화 이용권을 사용한 경우입니다.",
-        "Account changed": "계정 변경됨"
+        "Account changed": "계정 변경됨",
+        "Not signed in": "로그인 안 됨",
+        "Forget This Account": "이 계정 지우기",
+        "Signed in to another account": "이 Mac은 다른 계정으로 로그인됨"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3881,6 +3893,9 @@ enum AppText {
         "Reset early with a reset credit": "Réinitialisé en avance avec un crédit",
         "Reset early, all %@ accounts at the same time": "Réinitialisé en avance, tous les comptes %@ en même temps",
         "Reset early, only this account. That is usually a reset credit.": "Réinitialisé en avance, ce compte seulement. C’est en général un crédit de réinitialisation.",
-        "Account changed": "Autre compte"
+        "Account changed": "Autre compte",
+        "Not signed in": "Non connecté",
+        "Forget This Account": "Oublier ce compte",
+        "Signed in to another account": "Ce Mac utilise un autre compte"
     ]
 }

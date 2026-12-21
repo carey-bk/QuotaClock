@@ -768,3 +768,6 @@ Reset early with a reset credit|リセットクレジットで期限前にリセ
 Reset early, all %@ accounts at the same time|期限前にリセット（すべての %@ アカウントが同時）|조기 초기화: 모든 %@ 계정이 동시에 초기화됨|Réinitialisé en avance, tous les comptes %@ en même temps
 Reset early, only this account. That is usually a reset credit.|期限前にリセット（このアカウントのみ）。通常はリセットクレジットによるものです。|이 계정만 조기 초기화됨. 보통 초기화 이용권을 사용한 경우입니다.|Réinitialisé en avance, ce compte seulement. C’est en général un crédit de réinitialisation.
 Account changed|アカウント変更|계정 변경됨|Autre compte
+Not signed in|未ログイン|로그인 안 됨|Non connecté
+Forget This Account|このアカウントを忘れる|이 계정 지우기|Oublier ce compte
+Signed in to another account|このMacは別のアカウントでサインイン中|이 Mac은 다른 계정으로 로그인됨|Ce Mac utilise un autre compte

@@ -10,7 +10,9 @@ enum CLIUsageCommand {
         environment: [String: String],
         label: String,
         timeout: TimeInterval = Self.timeout,
-        preflight: (@Sendable (URL) async throws -> Void)? = nil) async throws -> Data
+        preflight: (@Sendable (URL) async throws -> Void)? = nil,
+        // QuotaClock patch: a look at what the command left in its temporary directory, before that is removed.
+        inspect: (@Sendable (URL) -> Void)? = nil) async throws -> Data
     {
         try Task.checkCancellation()
         guard let binary else { throw SubprocessRunnerError.binaryNotFound(label) }
@@ -45,6 +47,7 @@ enum CLIUsageCommand {
                 reapDescendants: true,
                 label: label)
             try Task.checkCancellation()
+            inspect?(directory)
             return Data(result.stdout.utf8)
         } catch {
             try Task.checkCancellation()

@@ -326,6 +326,7 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
             case 200:
                 var quota = try ClaudeQuotaParser.parse(data, at: date)
                 quota.planName = account.plan
+                quota.accountKey = LoginKey.make("claude", AccountLabel.claudeAccountID(desktop: loginSource == "desktop"))
                 if localUsageEnabled {
                     let scope: LocalTokenScope = loginSource == "desktop" ? .claudeDesktop : .claudeCLI
                     quota.accountLabel = AccountLabel.claude(desktop: loginSource == "desktop")

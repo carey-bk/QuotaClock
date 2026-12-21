@@ -102,6 +102,8 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
     public var account: AccountPresentation?
     /// Shortened sign-in name. See `AccountLabel`.
     public var accountLabel: String?
+    /// Names the login behind a product that reads whoever is signed in. See `LoginKey`.
+    public var accountKey: String?
     public init(id: String, providerID: String, displayName: String, meters: [Meter], at: Date,
                 defaultMeterID: String? = nil, planName: String? = nil) {
         self.id = id; self.providerID = providerID; self.displayName = displayName; self.meters = meters
@@ -110,7 +112,7 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
     public func validated() throws -> Self {
         guard !id.isEmpty, !providerID.isEmpty, !displayName.isEmpty,
               Set(meters.map(\.id)).count == meters.count else { throw ProviderFetchError.invalidResponse }
-        if let account, !ProviderAccount.validSignature(account.signature) { throw ProviderFetchError.invalidResponse }
+        if let account, !account.signature.isEmpty, !ProviderAccount.validSignature(account.signature) { throw ProviderFetchError.invalidResponse }
         for meter in meters { _ = try meter.validated() }
         return self
     }
@@ -206,7 +208,7 @@ public enum ProductMigration {
         var product = ProductQuota(id: definition?.id ?? ProviderCatalog.legacyProductID(old.id), providerID: old.id,
             displayName: definition?.displayName ?? old.displayName, meters: meters, at: old.quotaChangedAt,
             defaultMeterID: old.primaryLimit?.id ?? old.primaryBalance.map { "balance.\($0.currency)" }, planName: old.planName)
-        product.claudeExtraUsage = old.claudeExtraUsage; product.accountLabel = old.accountLabel
+        product.claudeExtraUsage = old.claudeExtraUsage; product.accountLabel = old.accountLabel; product.accountKey = old.accountKey
         product.health = old.health; product.bankResetCount = old.bankResetCount; product.bankResetExpiresAt = old.bankResetExpiresAt; product.resetCards = old.resetCards; product.usage = old.usage
         product.balances = old.balances; product.balanceAvailable = old.balanceAvailable
         return product

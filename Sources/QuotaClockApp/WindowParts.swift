@@ -64,14 +64,16 @@ struct SourceTitle: View {
     /// Under its service's heading, where the account name is enough.
     var grouped = false
     var body: some View {
+        // Under its service's heading a login without a nickname is named by its address, instead of the service again.
+        let named = grouped && source.nickname == nil && source.isCurrentLogin != nil ? label : nil
         VStack(alignment: .leading, spacing: 1) {
             Group {
-                if grouped, let nickname = source.nickname { Text(nickname).italic() }
+                if grouped, let nickname = source.nickname ?? named { Text(nickname).italic() }
                 else if let nickname = source.nickname {
                     Text("\(Text(source.title)) \(Text(nickname).font(.system(size: size * 0.86, design: .serif)).italic())")
                 } else { Text(source.title) }
             }.font(.system(size: size, design: .serif)).lineLimit(1).minimumScaleFactor(0.8)
-            if let label { Text(label).font(.system(size: size > 20 ? 12 : 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+            if let label, named == nil { Text(label).font(.system(size: size > 20 ? 12 : 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
         }
     }
 }

@@ -68,14 +68,16 @@ struct MenuSourceRow: View {
         } else { ServiceMark(familyID: source.familyID) }
     }
     private var name: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        // Under its service's heading a login without a nickname is named by its address, as in the window.
+        let named = grouped && source.nickname == nil && source.isCurrentLogin != nil ? source.accountLabel : nil
+        return VStack(alignment: .leading, spacing: 1) {
             Group {
-                if grouped { Text(source.nickname ?? source.title).italic() }
+                if grouped { Text(source.nickname ?? named ?? source.title).italic() }
                 else if let nickname = source.nickname {
                     Text("\(Text(source.title)) \(Text(nickname).font(.system(size: 12, design: .serif)).italic())")
                 } else { Text(source.title) }
             }.font(.system(size: 14, design: .serif)).lineLimit(1).minimumScaleFactor(0.7)
-            if let detail = source.accountLabel ?? source.rowFamily {
+            if let detail = named == nil ? source.accountLabel ?? source.rowFamily : source.rowFamily {
                 Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.85)
             }

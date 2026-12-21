@@ -3,10 +3,22 @@ import QuotaCore
 
 extension SnapshotController {
     var connectedSources: [String] {
-        let known = accounts.map(\.sourceID) + ProviderCatalog.providers.map(\.id).filter { $0 != "codex" && enabled($0) } + customAPIs.map(\.providerID)
+        let remembered = rememberedLogins
+        let known = accounts.map(\.sourceID) + ProviderCatalog.providers.map(\.id).filter { $0 != "codex" && enabled($0) } + customAPIs.map(\.providerID) + remembered
+        let order = platform.connectionOrder ?? []
         var result: [String] = []
-        for id in (platform.connectionOrder ?? []) + known where known.contains(id) && !result.contains(id) { result.append(id) }
+        for id in order + known where known.contains(id) && !result.contains(id) {
+            // A login of this Mac that is not signed in goes beside the others of its service, until it is moved.
+            let service = DisplaySourceID.provider(of: id)
+            if remembered.contains(id), !order.contains(id), let last = result.lastIndex(where: { DisplaySourceID.provider(of: $0) == service }) {
+                result.insert(id, at: last + 1)
+            } else { result.append(id) }
+        }
         return result
+    }
+    /// Sources of logins that are not signed in, whose last figures are kept. See `LoginKey`.
+    var rememberedLogins: [String] {
+        (snapshot?.providers ?? []).filter { $0.products?.contains(where: \.isRememberedLogin) == true && enabled(DisplaySourceID.provider(of: $0.id)) }.map(\.id)
     }
     var displaySources: [String] { connectedSources.filter { enabled($0) } }
     /// Upgrade existing connections once. Linking only reads the active Codex session.
@@ -58,6 +70,11 @@ extension SnapshotController {
     var selectedHeroProviderID: String {
         let choices = heroChoices.map(\.id), saved = displayConfiguration.heroProviderID ?? ""
         return [saved, DisplaySourceID.provider(of: saved)].first(where: choices.contains) ?? choices.first ?? ""
+    }
+    /// Forgets a login of this Mac that is not signed in, with its history.
+    func forgetLogin(_ sourceID: String) {
+        guard let product = snapshot?.providers.first(where: { $0.id == sourceID })?.products?.first(where: \.isRememberedLogin) else { return }
+        Task { if let next = try? await coordinator?.forget(product.id) { show(next) } }
     }
     /// Features exactly this source, so a saved account stays featured when another one signs in.
     func featureSource(_ id: String) {

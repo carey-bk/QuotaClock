@@ -499,7 +499,9 @@ public struct TokenDays: Codable, Equatable, Sendable {
     var isValid: Bool { [services, sources].flatMap(\.values).allSatisfy { $0.count <= 31 && $0.allSatisfy { $0 >= 0 } } }
 
     public func days(of provider: ProviderQuota, last count: Int = 14, now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
-        dated(sources[provider.id] ?? (provider.account == nil || sources.isEmpty ? services[provider.baseProviderID] : nil) ?? [], last: count, now: now, calendar: calendar)
+        // A remembered login has no tokens of its own here: the logs are those of whoever is signed in.
+        let shared = provider.account == nil || (sources.isEmpty && provider.account?.signature.isEmpty == false)
+        return dated(sources[provider.id] ?? (shared ? services[provider.baseProviderID] : nil) ?? [], last: count, now: now, calendar: calendar)
     }
     /// Services by total, largest first, all covering the same days.
     public func services(_ shown: [(id: String, title: String)], last count: Int = 7, now: Date, calendar: Calendar = .current) -> [ServiceTokens] {

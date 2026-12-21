@@ -79,6 +79,7 @@ public struct PlatformPreferences: Codable, Equatable, Sendable {
         codexMultiAccount = try c.decodeIfPresent(Bool.self, forKey: .codexMultiAccount) ?? false
     }
     public func isProductEnabled(_ id: String) -> Bool {
+        if let remembered = LoginKey.split(id) { return isProductEnabled(remembered.product) }
         guard enabledProducts.contains(id) else { return false }
         if id == "codex.subscription" { return !codexMultiAccount }
         if id.hasPrefix("codex.subscription.account.") { return codexMultiAccount }
@@ -176,7 +177,7 @@ public extension ProviderQuota {
         }
         result.planName = product.planName; result.health = product.health
         result.lastUpdated = product.health?.lastSuccess ?? primary?.updatedAt ?? result.lastUpdated
-        result.claudeExtraUsage = product.claudeExtraUsage; result.accountLabel = product.accountLabel
+        result.claudeExtraUsage = product.claudeExtraUsage; result.accountLabel = product.accountLabel; result.accountKey = product.accountKey
         result.bankResetCount = product.bankResetCount; result.bankResetExpiresAt = product.bankResetExpiresAt; result.resetCards = product.resetCards; result.usage = product.usage
         result.balanceAvailable = product.balanceAvailable
         return result

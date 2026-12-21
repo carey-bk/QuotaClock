@@ -273,6 +273,7 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
         timeout: TimeInterval = CLIUsageCommand.timeout) async throws -> ProviderFetchResult
     {
         let environment = Self.childEnvironment(environment)
+        let signedIn = AntigravityLogIdentity()
         do {
             let data = try await CLIUsageCommand.run(
                 binary: binary,
@@ -289,9 +290,18 @@ struct AntigravityCLIUsageFetchStrategy: ProviderFetchStrategy {
                     directory: directory,
                     timeout: min(timeout, 3))
                 guard let version, version >= (1, 5, 22) else { throw AntigravityStatusProbeError.requiresUpdate }
+            } inspect: { directory in
+                signedIn.read(directory.appendingPathComponent("agy.log"))
             }
             let snapshot = try AntigravityStatusProbe.parseCLIUsageReport(data)
-            return try self.makeResult(usage: snapshot.toUsageSnapshot(), sourceLabel: "cli")
+            var usage = try snapshot.toUsageSnapshot()
+            // QuotaClock patch: agy names the signed-in account only in its log, so that several accounts stay apart.
+            if let email = signedIn.email {
+                let known = usage.identity
+                usage = usage.withIdentity(ProviderIdentitySnapshot(providerID: known?.providerID, accountEmail: email,
+                    accountOrganization: known?.accountOrganization, loginMethod: known?.loginMethod, accountID: known?.accountID))
+            }
+            return try self.makeResult(usage: usage, sourceLabel: "cli")
         } catch let error as SubprocessRunnerError {
             throw AntigravityCLIPrintFailure.error(for: error)
         }

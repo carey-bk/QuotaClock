@@ -102,7 +102,10 @@ public struct ProviderEngineAdapter: ProductAdapter {
                 }
             }
         }
-        product.accountLabel = AccountLabel.masked(identity?["accountEmail"] as? String ?? usage["accountEmail"] as? String)
+        let email = identity?["accountEmail"] as? String ?? usage["accountEmail"] as? String
+        product.accountLabel = AccountLabel.masked(email)
+        // Keeps the readings of each signed-in account apart. Only a one-way key of the address is kept.
+        if product.accountLabel != nil { product.accountKey = LoginKey.make(providerID, email) }
         // Full account emails, diagnostics, cookies, reset IDs and raw detail strings never enter the display snapshot.
         return try product.validated()
     }

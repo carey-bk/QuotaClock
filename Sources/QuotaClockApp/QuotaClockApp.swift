@@ -237,6 +237,9 @@ import Network
     }
     func enabled(_ providerID: String) -> Bool {
         if let account = accounts.first(where: { $0.sourceID == providerID }) { return platform.isProductEnabled(account.productID) }
+        if snapshot?.providers.first(where: { $0.id == providerID })?.products?.contains(where: \.isRememberedLogin) == true {
+            return enabled(DisplaySourceID.provider(of: providerID))
+        }
         return productDefinitions.contains { $0.providerID == providerID && platform.isProductEnabled($0.id) }
     }
     /// As large as the Dock shows it.
@@ -339,9 +342,26 @@ import Network
         if let current = snapshot, next.generatedAt < current.generatedAt { return }
         if !onboardingPreview { QuotaNotifications.shared.consume(next, language: preferences.language) }
         snapshot = next
+        if !onboardingPreview { followLogins(next) }
         if !onboardingPreview { updateActivity { await $0.record(next.providers) } }
         scheduleWidgetReload(for: next)
         logger.notice("Published revision=\(next.revision.uuidString, privacy: .public) providers=\(next.providers.count)")
+    }
+    /// A nickname and the other choices for a source belong to its login. When another login of the product is read,
+    /// the two change places: the source read now keeps its ID, a remembered one has an ID of its own.
+    private func followLogins(_ next: QuotaSnapshot) {
+        var preferences = platform
+        for source in next.providers where source.account == nil {
+            guard let product = source.products?.first(where: { $0.accountKey != nil && !$0.isRememberedLogin }), let key = product.accountKey else { continue }
+            let stored = "login.signedIn." + product.id, before = UserDefaults.standard.string(forKey: stored)
+            if before != key { UserDefaults.standard.set(key, forKey: stored) }
+            guard let before, before != key else { continue }
+            let left = DisplaySourceID.make(provider: product.providerID, account: LoginKey.accountID(product.id, before))
+            let back = DisplaySourceID.make(provider: product.providerID, account: LoginKey.accountID(product.id, key))
+            let mine = preferences.display[source.id]
+            preferences.display[source.id] = preferences.display[back]; preferences.display[left] = mine; preferences.display[back] = nil
+        }
+        savePlatform(preferences)
     }
     private func updateActivity(_ change: @escaping @Sendable (TokenActivityStore) async -> TokenActivity) {
         let store = activityStore

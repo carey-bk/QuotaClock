@@ -27,4 +27,16 @@ public enum AccountLabel {
         }
         return masked(account["emailAddress"] as? String)
     }
+    /// The ID of the Claude account signed in for that login: Claude Code's, or the one the Desktop app used last.
+    static func claudeAccountID(desktop: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        func object(_ path: String) -> [String: Any]? {
+            let url = home.appendingPathComponent(path)
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 32 * 1_048_576,
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        }
+        let id = desktop ? object("Library/Application Support/Claude/config.json")?["lastKnownAccountUuid"] as? String
+            : (object(".claude.json")?["oauthAccount"] as? [String: Any])?["accountUuid"] as? String
+        return id.flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
+    }
 }

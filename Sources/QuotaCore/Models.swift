@@ -94,6 +94,10 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var trend: QuotaTrend?
     /// Shortened sign-in name, such as "p***n@example.com". Kept out of the screen saver export.
     public var accountLabel: String?
+    /// See `ProductQuota.accountKey`.
+    public var accountKey: String?
+    /// The login read now, shown beside remembered ones of the same product.
+    public var isSignedIn: Bool?
     public var primaryLimit: LimitWindow? { limits.first(where: \.isPrimary) ?? limits.first }
     public var primaryBalance: BalanceAmount? { balances?.first(where: { $0.currency == "CNY" }) ?? balances?.first }
     public var hasMetric: Bool { products != nil ? primaryMeter != nil : (primaryLimit != nil || primaryBalance != nil) }
@@ -166,7 +170,7 @@ public struct QuotaSnapshot: Codable, Equatable, Sendable {
         guard Set(providers.map(\.id)).count == providers.count, tokens?.isValid ?? true else { throw SnapshotError.invalidData }
         for provider in providers {
             if let account = provider.account {
-                guard ProviderAccount.validSignature(account.signature),
+                guard account.signature.isEmpty || ProviderAccount.validSignature(account.signature),
                       provider.id == DisplaySourceID.make(provider: provider.baseProviderID, account: account.id),
                       provider.products?.allSatisfy({ $0.account == account }) == true else { throw SnapshotError.invalidData }
             }
@@ -236,7 +240,7 @@ public struct DisplaySnapshot: Sendable {
                 safe.health = ProviderHealth(state: health.state, lastSuccess: health.lastSuccess,
                     reason: health.reason == nil ? nil : health.state.displayName, usingLastKnownGood: health.usingLastKnownGood)
             }
-            safe.account = source.account
+            safe.account = source.account; safe.isSignedIn = source.isSignedIn
             safe.trend = source.trend
             safe.displayPreference = source.displayPreference
             safe.products = source.products?.map { product in

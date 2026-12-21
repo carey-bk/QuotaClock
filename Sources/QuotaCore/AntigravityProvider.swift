@@ -22,6 +22,7 @@ public struct AntigravityProvider: ProductAdapter {
     }
 
     public func fetchProduct(at date: Date) async throws -> ProductQuota {
+        // The engine names the signed-in account (from agy's log). Without it the reading keeps to the login read before.
         var product = try Self.parse(await transport.usage(provider: Self.engineID), at: date)
         if cacheLocalTokens {
             product.usage = await AntigravityLocalTokenCache.shared.usage(at: date, transport: transport)

@@ -73,7 +73,7 @@ public enum DisplaySourceID {
 }
 public extension ProviderQuota {
     var baseProviderID: String { products?.first?.providerID ?? id }
-    var nickname: String? { account?.signature ?? displayPreference?.nickname?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmptyNickname }
+    var nickname: String? { account?.signature.nonEmptyNickname ?? displayPreference?.nickname?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmptyNickname }
     var sourceTitle: String { displayName + (nickname.map { " \($0)" } ?? "") }
 }
 public extension QuotaSnapshot {

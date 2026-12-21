@@ -768,5 +768,8 @@
   "Reset early with a reset credit": "用重置卡提前重置",
   "Reset early, all %@ accounts at the same time": "提前重置，所有 %@ 账户同时发生",
   "Reset early, only this account. That is usually a reset credit.": "提前重置，只有这个账户。通常是用了重置卡。",
-  "Account changed": "换了账号"
+  "Account changed": "换了账号",
+  "Not signed in": "未登录",
+  "Forget This Account": "忘记这个账号",
+  "Signed in to another account": "这台 Mac 已登录另一个账号"
 }

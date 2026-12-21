@@ -48,6 +48,8 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     public let plan: String?
     /// Signed in on this Mac right now. Nil for sources without saved accounts.
     public let isCurrentLogin: Bool?
+    /// A login of this Mac that is not signed in: shown as it was last read, never read itself.
+    public let isRememberedLogin: Bool
     public let status: Status
     public let windows: [QuotaWindowPresentation]
     public let primaryWindowID: String?
@@ -63,7 +65,8 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         id = provider.id; familyID = provider.baseProviderID
         title = Self.title(provider)
         nickname = provider.nickname; accountLabel = provider.accountLabel; plan = provider.planName
-        isCurrentLogin = provider.account?.isCurrent
+        isCurrentLogin = provider.account?.isCurrent ?? provider.isSignedIn
+        isRememberedLogin = provider.products?.contains(where: \.isRememberedLogin) == true
         updatedAt = provider.successfulQuotaUpdate; resets = provider.unusedResets(at: now)
         let stale = provider.isQuotaStale(at: now)
         windows = provider.limits.map { QuotaWindowPresentation($0, stale: stale, now: now, readAt: provider.successfulQuotaUpdate) }

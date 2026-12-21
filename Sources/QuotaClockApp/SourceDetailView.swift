@@ -92,7 +92,12 @@ struct SourceDetailView: View {
                 HStack {
                     if enabled { Text([source.updatedAt.map { t("Updated %@", t.ago($0, now: now)) }, pace].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary) }
                     Spacer()
-                    Button(t(account != nil ? "Remove Account…" : "Remove Service…"), role: .destructive) { confirmingRemoval = true }.disabled(model.signingIn || model.switchingAccountID != nil || model.validatingAPI)
+                    if source.isRememberedLogin {
+                        // Its history and last figures only; the login itself stays with the service.
+                        Button(t("Forget This Account"), role: .destructive) { model.forgetLogin(source.id) }
+                    } else {
+                        Button(t(account != nil ? "Remove Account…" : "Remove Service…"), role: .destructive) { confirmingRemoval = true }.disabled(model.signingIn || model.switchingAccountID != nil || model.validatingAPI)
+                    }
                 }
             }
         }
@@ -175,7 +180,7 @@ struct SourceDetailView: View {
             }
             Spacer()
             if let account, note.warning { signInAgain(account) }
-            else if enabled, source.status != .live { Button(t("Retry")) { model.refresh(source.id) }.disabled(model.refreshing || model.switchingAccountID != nil) }
+            else if enabled, source.status != .live, !source.isRememberedLogin { Button(t("Retry")) { model.refresh(source.id) }.disabled(model.refreshing || model.switchingAccountID != nil) }
         }.font(.system(size: 12))
     }
     private func signInAgain(_ account: ProviderAccount) -> some View {

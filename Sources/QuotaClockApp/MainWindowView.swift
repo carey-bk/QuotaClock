@@ -176,11 +176,12 @@ private struct SidebarView: View {
         }
         .accessibilityElement(children: .combine)
         .contextMenu {
-            Button(t("Refresh")) { model.refresh(source.id) }.disabled(model.refreshing || !model.enabled(source.id))
+            Button(t("Refresh")) { model.refresh(source.id) }.disabled(model.refreshing || !model.enabled(source.id) || source.isRememberedLogin)
             Button(t("Feature")) { model.featureSource(source.id) }.disabled(model.snapshot?.hero?.id == source.id)
             Divider()
             Button(t("Move Up")) { step(source.id, by: -1) }.disabled(busy)
             Button(t("Move Down")) { step(source.id, by: 1) }.disabled(busy)
+            if source.isRememberedLogin { Divider(); Button(t("Forget This Account")) { model.forgetLogin(source.id) } }
         }
     }
 }
