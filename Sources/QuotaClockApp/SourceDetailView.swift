@@ -130,7 +130,7 @@ struct SourceDetailView: View {
         }
     }
     private var name: some View {
-        let details = [source.accountLabel, source.plan].compactMap { $0 }
+        let details = [source.accountLabel, source.logins, source.plan].compactMap { $0 }
         return HStack(spacing: 14) {
             ServiceMark(familyID: source.familyID, size: 30).frame(width: 34)
             SourceTitle(source: source, label: details.isEmpty ? nil : details.joined(separator: " · "), size: 24)

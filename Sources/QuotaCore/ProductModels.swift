@@ -104,6 +104,8 @@ public struct ProductQuota: Codable, Equatable, Identifiable, Sendable {
     public var accountLabel: String?
     /// Names the login behind a product that reads whoever is signed in. See `LoginKey`.
     public var accountKey: String?
+    /// The apps whose logins this row stands for, when one account is signed in in several: "Desktop", "Code".
+    public var loginSources: [String]?
     public init(id: String, providerID: String, displayName: String, meters: [Meter], at: Date,
                 defaultMeterID: String? = nil, planName: String? = nil) {
         self.id = id; self.providerID = providerID; self.displayName = displayName; self.meters = meters

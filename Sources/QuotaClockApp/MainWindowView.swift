@@ -171,6 +171,7 @@ private struct SidebarView: View {
         HStack(spacing: 8) {
             SourceLeading(source: source, grouped: group.sources.count > 1)
             SourceTitle(source: source, label: source.accountLabel ?? source.rowFamily, grouped: group.sources.count > 1)
+                .help(source.logins.map { t("Signed in with this account: %@", $0) } ?? "")
             Spacer(minLength: 4)
             SidebarFigures(source: source, paused: !model.enabled(source.id), text: t)
         }

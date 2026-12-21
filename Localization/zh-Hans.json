@@ -790,5 +790,6 @@
   "Claude Code in Terminal now uses this account.": "终端里的 Claude Code 现在用的是这个账号。",
   "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "终端里的 Claude Code 会在浏览器里重新登录，请在那里选这个账号。Claude Desktop 的登录不受影响。",
   "Claude Code account": "Claude Code 账号",
-  "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。"
+  "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。",
+  "Signed in with this account: %@": "登录了这个账号的：%@"
 }

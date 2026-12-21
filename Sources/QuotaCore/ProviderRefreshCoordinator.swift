@@ -386,7 +386,9 @@ public actor ProviderRefreshCoordinator {
         refreshLog.notice("\(id, privacy: .public) history sorted into \(parts.count, privacy: .public) logins")
     }
     private func publish(at date: Date) throws -> QuotaSnapshot {
-        let shown = Self.mergingSavedLogins(products.values.filter {
+        // Terminal's Claude Code, or Claude Desktop, as the Claude source is set to read.
+        let claudeApp = historyScope("claude-code.subscription") == "desktop" ? "Desktop" : "Code"
+        let shown = Self.mergingSavedLogins(apps: { $0.providerID == ClaudeCodeAccountStore.providerID ? claudeApp : nil }, products.values.filter {
             preferences.isProductEnabled($0.id) && ($0.account == nil || adapters[$0.id] != nil || $0.isRememberedLogin)
         }.map { $0.refilled(at: date) })
         let groups = Dictionary(grouping: shown, by: \.sourceID)
@@ -398,6 +400,7 @@ public actor ProviderRefreshCoordinator {
             }
             var provider = ProviderQuota(id: id, displayName: ProviderCatalog.providers.first { $0.id == id }?.displayName ?? ordered.first?.displayName ?? id, planName: nil, limits: [], lastUpdated: date)
             provider.account = ordered.first?.account; provider.accountLabel = ordered.first?.accountLabel
+            provider.loginSources = ordered.first?.loginSources
             provider.displayName = ProviderCatalog.providers.first { $0.id == ordered.first?.providerID }?.displayName ?? provider.displayName
             provider.products = ordered
             provider.displayPreference = preferences.preference(id)
@@ -430,7 +433,7 @@ public actor ProviderRefreshCoordinator {
     }
     /// A saved account of the same login as a source read otherwise shows once: as the saved account, with the other
     /// reading while that one works. Claude Desktop's login and a saved Claude Code account of it are one account, one quota.
-    static func mergingSavedLogins(_ products: [ProductQuota]) -> [ProductQuota] {
+    static func mergingSavedLogins(apps: (ProductQuota) -> String? = { _ in nil }, _ products: [ProductQuota]) -> [ProductQuota] {
         var result = products
         for plain in products where plain.account == nil && !plain.isRememberedLogin {
             guard let key = plain.accountKey,
@@ -442,6 +445,8 @@ public actor ProviderRefreshCoordinator {
                 saved.planName = plain.planName ?? saved.planName; saved.metricChangedAt = plain.metricChangedAt
             }
             if saved.usage == nil { saved.usage = plain.usage }
+            // The saved account is a Claude Code login; the other is the app the service is read from.
+            if let app = apps(plain) { saved.loginSources = Array(NSOrderedSet(array: [app, "Code"])) as? [String] }
             result[index] = saved
             result.removeAll { $0.id == plain.id && $0.account == nil }
         }

@@ -373,6 +373,10 @@ private struct CycleRow: View {
         else if lane.source.isCurrentLogin == true { Text(text("Current")).font(.system(size: 11)).foregroundStyle(.secondary) }
         else if lane.source.isRememberedLogin { Text(text("Not signed in")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
         else if let account = switchable(lane), hovered { quiet(text("Switch")) { begin(account, lane) } }
+        else if let logins = lane.source.logins {
+            Text(logins).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                .help(text("Signed in with this account: %@", logins))
+        }
     }
     private func quiet(_ title: String, run: @escaping () -> Void) -> some View {
         Button(action: run) {

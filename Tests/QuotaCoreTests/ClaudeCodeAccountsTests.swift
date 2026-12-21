@@ -58,7 +58,11 @@ final class ClaudeCodeAccountsTests: XCTestCase {
         let desktop = product("claude-code.subscription", value: 40, account: nil, key: "k", at: now)
         let saved = product("claude-code.subscription.account.x", value: 60, account: id, key: "k", at: now.addingTimeInterval(600))
         let other = product("claude-code.subscription.account.y", value: 90, account: UUID(), key: "j", at: now)
-        let merged = ProviderRefreshCoordinator.mergingSavedLogins([desktop, saved, other])
+        let merged = ProviderRefreshCoordinator.mergingSavedLogins(apps: { _ in "Desktop" }, [desktop, saved, other])
+        XCTAssertEqual(merged[0].loginSources, ["Desktop", "Code"])
+        XCTAssertNil(merged[1].loginSources)
+        // Read from Terminal's Claude Code, the saved account is no second app, and the note is not shown.
+        XCTAssertEqual(ProviderRefreshCoordinator.mergingSavedLogins(apps: { _ in "Code" }, [desktop, saved])[0].loginSources, ["Code"])
         XCTAssertEqual(merged.map(\.id), ["claude-code.subscription.account.x", "claude-code.subscription.account.y"])
         XCTAssertEqual(merged[0].meters.first?.value, 40)
         XCTAssertEqual(merged[0].account?.id, id)

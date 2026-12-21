@@ -98,6 +98,8 @@ public struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     public var accountKey: String?
     /// The login read now, shown beside remembered ones of the same product.
     public var isSignedIn: Bool?
+    /// See `ProductQuota.loginSources`.
+    public var loginSources: [String]?
     public var primaryLimit: LimitWindow? { limits.first(where: \.isPrimary) ?? limits.first }
     public var primaryBalance: BalanceAmount? { balances?.first(where: { $0.currency == "CNY" }) ?? balances?.first }
     public var hasMetric: Bool { products != nil ? primaryMeter != nil : (primaryLimit != nil || primaryBalance != nil) }
@@ -240,7 +242,7 @@ public struct DisplaySnapshot: Sendable {
                 safe.health = ProviderHealth(state: health.state, lastSuccess: health.lastSuccess,
                     reason: health.reason == nil ? nil : health.state.displayName, usingLastKnownGood: health.usingLastKnownGood)
             }
-            safe.account = source.account; safe.isSignedIn = source.isSignedIn
+            safe.account = source.account; safe.isSignedIn = source.isSignedIn; safe.loginSources = source.loginSources
             safe.trend = source.trend
             safe.displayPreference = source.displayPreference
             safe.products = source.products?.map { product in

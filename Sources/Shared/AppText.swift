@@ -815,7 +815,8 @@ enum AppText {
         "Claude Code in Terminal now uses this account.": "终端里的 Claude Code 现在用的是这个账号。",
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "终端里的 Claude Code 会在浏览器里重新登录，请在那里选这个账号。Claude Desktop 的登录不受影响。",
         "Claude Code account": "Claude Code 账号",
-        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。"
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。",
+        "Signed in with this account: %@": "登录了这个账号的：%@"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1609,7 +1610,8 @@ enum AppText {
         "Claude Code in Terminal now uses this account.": "終端機裡的 Claude Code 現在用的是這個帳號。",
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "終端機裡的 Claude Code 會在瀏覽器裡重新登入，請在那裡選這個帳號。Claude Desktop 的登入不受影響。",
         "Claude Code account": "Claude Code 帳號",
-        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 會在瀏覽器裡登入這個帳號，並把它存在 QuotaClock 自己的資料夾裡。終端機和 Claude Desktop 的登入都不受影響。"
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 會在瀏覽器裡登入這個帳號，並把它存在 QuotaClock 自己的資料夾裡。終端機和 Claude Desktop 的登入都不受影響。",
+        "Signed in with this account: %@": "登入了這個帳號的：%@"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2403,7 +2405,8 @@ enum AppText {
         "Claude Code in Terminal now uses this account.": "ターミナルの Claude Code はこのアカウントを使うようになりました。",
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "ターミナルの Claude Code がブラウザでサインインし直します。そこでこのアカウントを選んでください。Claude Desktop のログインはそのままです。",
         "Claude Code account": "Claude Code アカウント",
-        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code がブラウザでこのアカウントにサインインし、QuotaClock 専用のフォルダに保管します。ターミナルと Claude Desktop のログインはそのままです。"
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code がブラウザでこのアカウントにサインインし、QuotaClock 専用のフォルダに保管します。ターミナルと Claude Desktop のログインはそのままです。",
+        "Signed in with this account: %@": "このアカウントでサインイン中：%@"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3197,7 +3200,8 @@ enum AppText {
         "Claude Code in Terminal now uses this account.": "이제 터미널의 Claude Code가 이 계정을 사용합니다.",
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "터미널의 Claude Code가 브라우저에서 다시 로그인합니다. 거기서 이 계정을 선택하세요. Claude Desktop의 로그인은 그대로입니다.",
         "Claude Code account": "Claude Code 계정",
-        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code가 브라우저에서 이 계정에 로그인하고 QuotaClock 전용 폴더에 보관합니다. 터미널과 Claude Desktop의 로그인은 그대로입니다."
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code가 브라우저에서 이 계정에 로그인하고 QuotaClock 전용 폴더에 보관합니다. 터미널과 Claude Desktop의 로그인은 그대로입니다.",
+        "Signed in with this account: %@": "이 계정으로 로그인됨: %@"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3991,6 +3995,7 @@ enum AppText {
         "Claude Code in Terminal now uses this account.": "Claude Code dans le Terminal utilise maintenant ce compte.",
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "Claude Code dans le Terminal se reconnecte dans votre navigateur. Choisissez-y ce compte. Claude Desktop garde sa propre connexion.",
         "Claude Code account": "Compte Claude Code",
-        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code connecte ce compte dans votre navigateur et le garde dans un dossier propre à QuotaClock. Vos connexions du Terminal et de Claude Desktop restent inchangées."
+        "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code connecte ce compte dans votre navigateur et le garde dans un dossier propre à QuotaClock. Vos connexions du Terminal et de Claude Desktop restent inchangées.",
+        "Signed in with this account: %@": "Connecté avec ce compte : %@"
     ]
 }

@@ -45,6 +45,8 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
     public let nickname: String?
     /// Shortened sign-in name, when the service has one.
     public let accountLabel: String?
+    /// The apps signed in with this account, as "Desktop · Code", when it stands for more than one login.
+    public let logins: String?
     public let plan: String?
     /// Signed in on this Mac right now. Nil for sources without saved accounts.
     public let isCurrentLogin: Bool?
@@ -65,6 +67,7 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         id = provider.id; familyID = provider.baseProviderID
         title = Self.title(provider)
         nickname = provider.nickname; accountLabel = provider.accountLabel; plan = provider.planName
+        logins = provider.loginSources.flatMap { $0.count > 1 ? $0.joined(separator: " · ") : nil }
         isCurrentLogin = provider.account?.isCurrent ?? provider.isSignedIn
         isRememberedLogin = provider.products?.contains(where: \.isRememberedLogin) == true
         updatedAt = provider.successfulQuotaUpdate; resets = provider.unusedResets(at: now)
