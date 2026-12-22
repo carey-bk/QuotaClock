@@ -508,9 +508,10 @@ struct ActivityCard: View {
                         }
                     }.frame(width: area.width, height: 12, alignment: .leading)
                 }
-                summary(grid, wide: inner >= 520)
+                // The choices above stay buttons of their own.
+                summary(grid, wide: inner >= 520).accessibilityElement(children: .combine)
             }
-        }.accessibilityElement(children: .combine)
+        }
     }
     /// One drawing however many squares there are. Only the frame of the pointed one is a view of its own.
     private func squares(_ grid: ActivityGrid, _ size: Size) -> some View {
