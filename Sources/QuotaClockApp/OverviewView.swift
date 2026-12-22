@@ -35,8 +35,9 @@ struct OverviewView: View {
                 if SnapshotController.showsMainWindow { model.readTokenLogs(olderThan: 600) }
             }
             // Turns are put together when there are new figures and someone can see them, and now and then while nothing arrives.
-            .task(id: SnapshotController.showsMainWindow ? Reading(revision: model.snapshot?.revision, sources: sources.map(\.id), time: Int(now.timeIntervalSinceReferenceDate / 600)) : nil) {
-                guard SnapshotController.showsMainWindow else { return }
+            // The first time does not wait for that, so a page opened behind another window is not empty when it comes into view.
+            .task(id: SnapshotController.showsMainWindow || turns == nil ? Reading(revision: model.snapshot?.revision, sources: sources.map(\.id), time: Int(now.timeIntervalSinceReferenceDate / 600)) : nil) {
+                guard SnapshotController.showsMainWindow || turns == nil, model.coordinator != nil else { return }
                 let next = await model.turns(of: sources, now: now)
                 if !Task.isCancelled, next != turns { turns = next }
             }

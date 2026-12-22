@@ -117,11 +117,11 @@ public struct CycleLane: Identifiable, Equatable, Sendable {
     }
 }
 public extension QuotaCycle {
-    /// The turns of every window of a source that lasts longer than five hours. The figures on show are the latest reading.
-    static func turns(of source: SourcePresentation, history: QuotaHistory, now: Date) -> [String: [QuotaCycle]] {
+    /// The turns of every window of a source that lasts longer than five hours, or of all of them. The figures on show are the latest reading.
+    static func turns(of source: SourcePresentation, history: QuotaHistory, now: Date, withShort: Bool = false) -> [String: [QuotaCycle]] {
         var found: [String: [QuotaCycle]] = [:]
-        for window in source.windows where window.span != .fiveHour {
-            guard let duration = window.duration, duration > 18_000 else { continue }
+        for window in source.windows where withShort || window.span != .fiveHour {
+            guard let duration = window.duration, duration > (withShort ? 0 : 18_000) else { continue }
             var readings = history.points(window.id)
             if let at = source.updatedAt, at > readings.last?.at ?? .distantPast { readings.append(QuotaHistoryPoint(at: at, value: window.remaining, resetAt: window.resetAt)) }
             var turns = all(readings, duration: duration, now: now)

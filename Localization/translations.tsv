@@ -548,7 +548,6 @@ About %@ left at reset|リセット時に約 %@ 残る見込み|초기화 시 �
 About QuotaClock|QuotaClock について|QuotaClock에 관하여|À propos de QuotaClock
 Account|アカウント|계정|Compte
 Account authorization|アカウント認可|계정 인증|Autorisation du compte
-Activity|使用量|사용량|Activité
 Add Anyway|このまま追加|그래도 추가|Ajouter quand même
 Add Service|サービスを追加|서비스 추가|Ajouter un service
 Add a service to see its quota here, in the menu bar and in widgets.|サービスを追加すると、ここ、メニューバー、ウィジェットに利用枠が表示されます。|서비스를 추가하면 여기와 메뉴 막대, 위젯에서 한도를 볼 수 있습니다.|Ajoutez un service pour voir son quota ici, dans la barre des menus et dans les widgets.
@@ -615,7 +614,6 @@ Overview|概要|개요|Vue d’ensemble
 Panel|パネル|패널|Panneau
 Paste the key here|ここにキーを貼り付け|여기에 키 붙여넣기|Collez la clé ici
 Paused|一時停止中|일시 정지됨|En pause
-Paused. Turn on “Read this source” below to continue.|一時停止中です。下の「このソースを読み取る」をオンにすると再開します。|일시 정지되었습니다. 아래의 ‘이 소스 읽기’를 켜면 다시 시작합니다.|En pause. Activez « Lire cette source » ci-dessous pour reprendre.
 Peak day|1 日の最高|일일 최고|Jour record
 Popular|よく使われるサービス|자주 쓰는 서비스|Les plus courants
 Position under the icon|アイコンに対する位置|아이콘 기준 위치|Position sous l’icône
@@ -626,7 +624,6 @@ Quota|利用枠|한도|Quota
 Quota is low|残りの利用枠が少ない|한도 부족|Quota bas
 QuotaClock may not send notifications yet.|QuotaClock の通知はまだ許可されていません。|QuotaClock의 알림이 아직 허용되지 않았습니다.|QuotaClock n’est pas encore autorisé à envoyer des notifications.
 Quotas of other services|その他のサービスの利用枠|다른 서비스의 한도|Quotas des autres services
-Range|期間|기간|Période
 Read this service's sign-in from your browser|ブラウザにあるこのサービスのログイン情報を読み取る|브라우저에서 이 서비스의 로그인 정보 읽기|Lire la connexion à ce service dans votre navigateur
 Read this source|このソースを読み取る|이 소스 읽기|Lire cette source
 Read through|読み取り方法|읽기 방식|Mode de lecture
@@ -673,7 +670,6 @@ The saved settings of this service cannot be read. They are left as they are.|�
 The state of every source and of the widgets, without account names, keys or quota figures. Useful when reporting a problem.|各ソースとウィジェットの状態です。アカウント名、キー、利用枠の数値は含みません。問題の報告に役立ちます。|각 소스와 위젯의 상태입니다. 계정 이름, 키, 한도 수치는 포함하지 않습니다. 문제를 알릴 때 유용합니다.|L’état de chaque source et des widgets, sans nom de compte, clé ni chiffre de quota. Utile pour signaler un problème.
 Theme|テーマ|테마|Thème
 This removes its saved login and its quota history. Codex remains signed in.|保存されたログイン情報と利用枠の履歴を削除します。Codex はログインしたままです。|저장된 로그인 정보와 한도 기록이 삭제됩니다. Codex 로그인은 유지됩니다.|Supprime la connexion enregistrée et l’historique du quota. Codex reste connecté.
-This window|今回|이번 주기|Période en cours
 Topped up|チャージ|충전|Rechargé
 Trend|推移|추이|Évolution
 Version %@ is available|バージョン %@ が利用できます|버전 %@ 사용 가능|La version %@ est disponible
@@ -719,9 +715,6 @@ Automatic reads a source every minute while its figures move, and less often the
 %1$@ to %2$@|%1$@〜%2$@|%1$@~%2$@|%1$@ à %2$@
 API-equivalent USD is estimated from logs on this Mac using public API rates. “+” marks tokens without public pricing. Non-USD services are excluded.|API 換算の米ドル額はこの Mac のログと公開 API 単価から推定します。「+」は公開価格のないトークンを含みます。米ドル以外のサービスは集計に含まれません。|API 환산 달러 금액은 이 Mac의 로그와 공개 API 단가로 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다. USD 외 통화 서비스는 합계에서 제외됩니다.|Le montant équivalent API en USD est estimé d’après les journaux de ce Mac et les tarifs publics. « + » indique des jetons sans tarif public. Les services hors USD sont exclus.
 API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.|API 換算の米ドル額は公開 API 単価から推定します。「+」は公開価格のないトークンを含みます。|API 환산 달러 금액은 공개 API 단가로 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다.|Le montant équivalent API en USD est estimé d’après les tarifs publics. « + » indique des jetons sans tarif public.
-Weekly window USD is estimated from logs on this Mac matched to this account's weekly reset time. “+” marks tokens without public pricing.|週間枠の米ドル額は、この Mac のログをこのアカウントの週間リセット時刻に照合して推定します。「+」は公開価格のないトークンを含みます。|주간 한도 기간의 달러 금액은 이 Mac의 로그를 이 계정의 주간 초기화 시각과 대조해 추정합니다. ‘+’는 공개 단가가 없는 토큰을 포함함을 뜻합니다.|Le montant USD de la fenêtre hebdomadaire est estimé à partir des journaux de ce Mac associés à l’heure de réinitialisation de ce compte. « + » indique des jetons sans tarif public.
-This quota week|現在の週間枠|이번 주 한도 기간|Fenêtre hebdomadaire
-This Mac only|この Mac のみ|이 Mac만|Ce Mac uniquement
 Includes %@ unpriced tokens|価格未設定のトークン %@ を含む|단가 미등록 토큰 %@ 포함|Inclut %@ jetons sans tarif
 Multiple accounts share this reset time.|同じリセット時刻のアカウントが複数あるため、ローカルログを分離できません。|같은 초기화 시각을 공유하는 계정이 여러 개 있어 로컬 로그를 분리할 수 없습니다.|Plusieurs comptes partagent cette réinitialisation ; impossible de séparer les journaux locaux.
 USD covers this Mac only: %d%% of the tokens|金額はこの Mac のみ：トークンの %d%%|금액은 이 Mac만 포함: 토큰의 %d%%|USD pour ce Mac seul : %d%% des jetons
@@ -756,9 +749,7 @@ Left at %@|%@ 時点の残り|%@ 남은 양|Restant le %@
 Reset early|期限前にリセット|조기 초기화|Réinitialisé en avance
 A cycle begins with the first use.|最初の使用で新しいサイクルが始まります。|처음 사용할 때 새 주기가 시작됩니다.|Un cycle commence à la première utilisation.
 Until reset|リセットまで|초기화까지|Avant réinit.
-Cycle history|サイクルの履歴|주기 기록|Historique des cycles
 Used|使用|사용|Utilisé
-How much of the quota each cycle used, the running one last. Costs are estimated from the logs on this Mac with public API rates.|各サイクルで使った割合です。進行中のものは最後に並びます。金額はこの Mac のログと公開 API 料金からの概算です。|각 주기에서 사용한 비율이며 진행 중인 주기가 마지막에 표시됩니다. 금액은 이 Mac의 로그와 공개 API 요금으로 추산한 값입니다.|La part du quota utilisée à chaque cycle, le cycle en cours en dernier. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API.
 This account was first used here on %1$@. Its cycle began on %2$@.|このアカウントをここで使い始めたのは %1$@、サイクルの開始は %2$@ です。|이 계정은 %1$@부터 여기서 사용했고, 주기는 %2$@에 시작되었습니다.|Ce compte est utilisé ici depuis le %1$@. Son cycle a commencé le %2$@.
 Another account was signed in on %@.|%@ に別のアカウントへ切り替わりました。|%@에 다른 계정으로 바뀌었습니다.|Un autre compte a été connecté le %@.
 Reset early with a reset credit|リセットクレジットで期限前にリセット|초기화 이용권으로 조기 초기화|Réinitialisé en avance avec un crédit
@@ -791,3 +782,12 @@ Signed in with this account: %@|このアカウントでサインイン中：%@|
 Previous %1$d days %2$@|その前の %1$d 日間 %2$@|이전 %1$d일 %2$@|%1$d jours précédents %2$@
 %1$d%% of the previous %2$d days|その前の %2$d 日間の %1$d%%|이전 %2$d일의 %1$d%%|%1$d %% des %2$d jours précédents
 Daily average|1 日平均|일평균|Moyenne par jour
+Cycles|サイクル|주기|Cycles
+What was left of the quota during a cycle. Dotted stretches have no records. Costs are estimated from the logs on this Mac with public API rates.|サイクル中の残量です。点線の区間には記録がありません。料金はこの Mac のログから公開 API 料金で推定しています。|주기 동안 남은 한도입니다. 점선 구간은 기록이 없습니다. 비용은 이 Mac의 로그를 바탕으로 공개 API 요금으로 추정합니다.|Quota restant au cours d’un cycle. Les parties en pointillé n’ont pas de relevé. Les coûts sont estimés d’après les journaux de ce Mac et les tarifs publics de l’API.
+Show fewer|表示を減らす|간단히 보기|Afficher moins
+%d earlier cycles|以前のサイクル %d 件|이전 주기 %d개|%d cycles précédents
+Source Settings|ソースの設定|소스 설정|Réglages de la source
+Resume|再開|다시 시작|Reprendre
+Paused. Nothing is being read for this source.|一時停止中です。このソースは読み取られていません。|일시 정지되었습니다. 이 소스를 읽지 않고 있습니다.|En pause. Cette source n’est pas relevée.
+This removes its saved login and its quota history. Claude Code and Claude Desktop stay signed in.|保存されたログイン情報と利用枠の履歴を削除します。Claude Code と Claude Desktop はログインしたままです。|저장된 로그인 정보와 한도 기록을 삭제합니다. Claude Code와 Claude Desktop은 로그인된 상태로 유지됩니다.|Supprime la connexion enregistrée et l’historique de quota. Claude Code et Claude Desktop restent connectés.
+The logs name no account, so every account of this service is included.|ログにはアカウント名がないため、このサービスのすべてのアカウントが含まれます。|로그에는 계정 이름이 없어 이 서비스의 모든 계정이 포함됩니다.|Les journaux ne nomment aucun compte : tous les comptes de ce service sont inclus.

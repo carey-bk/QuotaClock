@@ -105,6 +105,28 @@ final class QuotaCycleTests: XCTestCase {
         XCTAssertEqual(QuotaCycle.used(joined, since: at(-12)), 5, accuracy: 0.001)
     }
 
+    // MARK: The course of one turn
+
+    func testThePastTurnIsDrawnOverItsWholeLength() {
+        let found = turns([(-160, 90, 0.5), (-159, 88, 0.5), (-100, 60, 0.5), (-60, 40, 0.5), (-59.5, 38, 0.5), (-50, 100, 118), (-49, 97, 118), (0, 80, 118)])
+        XCTAssertEqual(found.map(\.ending), [.early, .running])
+        let window = QuotaWindowPresentation(LimitWindow(id: "w", displayName: "Weekly", remainingPercentage: 80, resetAt: at(118), windowDuration: week), stale: false, now: now)
+        let past = QuotaChart(found[0], of: window, now: now)
+        XCTAssertEqual(past.domain, found[0].began...found[0].resetAt, "a turn that ended early leaves the rest of its time empty")
+        XCTAssertNil(past.projection, "what is over is not foretold")
+        XCTAssertEqual(past.points.first?.value, 90); XCTAssertEqual(past.points.last?.value, 38)
+        XCTAssertEqual(past.bridges.map(\.to.value), found[0].beginsFull ? [90, 60, 40] : [60, 40], "long pauses are bridged, not drawn as if they had been watched")
+        let running = QuotaChart(found[1], of: window, now: now)
+        XCTAssertNotNil(running.projection)
+        XCTAssertEqual(running.domain.upperBound, at(118))
+    }
+    func testShortWindowsHaveTurnsOnlyWhereAsked() {
+        let shown = source([("5h", "5-hour", 60, 2, 18_000), ("w", "Weekly", 40, 100, week)])
+        XCTAssertEqual(Set(QuotaCycle.turns(of: shown, history: QuotaHistory(), now: now).keys), ["w"])
+        let all = QuotaCycle.turns(of: shown, history: QuotaHistory(), now: now, withShort: true)
+        XCTAssertEqual(Set(all.keys), ["5h", "w"]); XCTAssertEqual(all["5h"]?.map(\.ending), [.running])
+    }
+
     // MARK: Lanes
 
     private func source(_ limits: [(String, String, Double, Double, TimeInterval)]) -> SourcePresentation {

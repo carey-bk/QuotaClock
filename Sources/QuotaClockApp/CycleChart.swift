@@ -370,7 +370,7 @@ private struct CycleRow: View {
     @ViewBuilder private func action(_ lane: CycleLane) -> some View {
         if let account = account(lane), model.switchingAccountID == account.id { ProgressView().controlSize(.mini) }
         else if case .signInRequired = lane.source.status { quiet(text("Sign In")) { open(lane) } }
-        else if lane.source.isCurrentLogin == true { Text(text("Current")).font(.system(size: 11)).foregroundStyle(.secondary) }
+        else if row.isGrouped, lane.source.isCurrentLogin == true { Text(text("Current")).font(.system(size: 11)).foregroundStyle(.secondary) }
         else if lane.source.isRememberedLogin { Text(text("Not signed in")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
         else if let account = switchable(lane), hovered { quiet(text("Switch")) { begin(account, lane) } }
         else if let logins = lane.source.logins {
@@ -393,7 +393,7 @@ private struct CycleRow: View {
         }
         let windows = [window(lane.fiveHour), window(lane.window)].compactMap { $0 }
         return [[lane.source.title, lane.source.nickname, lane.leads ? lane.source.plan : lane.name.map { text($0) }].compactMap { $0 }.joined(separator: " "),
-                lane.source.isCurrentLogin == true ? text("Current") : lane.source.isRememberedLogin ? text("Not signed in") : nil, model.enabled(lane.source.id) ? nil : text("Paused")].compactMap { $0 }
+                row.isGrouped && lane.source.isCurrentLogin == true ? text("Current") : lane.source.isRememberedLogin ? text("Not signed in") : nil, model.enabled(lane.source.id) ? nil : text("Paused")].compactMap { $0 }
             .appending(windows.isEmpty ? [lane.source.headline].compactMap { $0 } : windows)
             .appending(lane.leads ? [lane.source.resets.map { ResetList.spoken($0, now: geometry.now, text: text) }].compactMap { $0 } : []).joined(separator: "; ")
     }

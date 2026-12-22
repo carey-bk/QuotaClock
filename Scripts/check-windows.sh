@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Usage: check-windows.sh [--dark] [--language english] [--activate] [--guide] [--empty | --trouble] [--height points] [--only prefix] [--saver] [--output folder] [--stay]
+# Usage: check-windows.sh [--dark] [--language english] [--activate] [--guide] [--empty | --trouble] [--height points] [--only prefix] [--settings] [--saver] [--output folder] [--stay]
 # Opens the app's real main window and settings on a copy of this Mac's figures, checks how they open and takes a picture of each page.
+# --settings shows the settings dialog of every source.
 # --saver also opens the full-screen saver preview, which covers the screen for two seconds.
 # It stays in the background; --activate also brings it forward, which takes the keyboard for a few seconds.
 set -euo pipefail

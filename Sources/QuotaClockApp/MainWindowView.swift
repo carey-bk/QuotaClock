@@ -20,7 +20,7 @@ struct MainWindowView: View {
                 if inSettings {
                     SettingsView(model: model)
                 } else if let shown {
-                    SourceDetailView(model: model, source: shown, now: now).id(shown.id)
+                    SourceDetailView(model: model, source: shown, now: now, unit: knowsCosts ? unit : .tokens).id(shown.id)
                 } else {
                     OverviewView(model: model, sources: sources, now: now, unit: knowsCosts ? unit : .tokens)
                 }
@@ -28,7 +28,7 @@ struct MainWindowView: View {
             .navigationTitle(inSettings ? t("Settings") : (shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview")))
             .toolbar {
                 if !inSettings {
-                    if shown == nil, knowsCosts, !sources.isEmpty {
+                    if knowsCosts, !sources.isEmpty, shown.map({ TokenLogs.engineIDs[DisplaySourceID.provider(of: $0.familyID)] != nil }) ?? true {
                         ToolbarItem(placement: .primaryAction) {
                             Picker(t("Show tokens or cost"), selection: $unit) { Text(t("Tokens")).tag(UsageUnit.tokens); Text(t("Cost")).tag(UsageUnit.cost) }
                                 .pickerStyle(.segmented).fixedSize().help(t("Show tokens or cost"))

@@ -212,6 +212,8 @@ import SwiftUI
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
             navigator.destination = .source(id)
+            // "--settings" shows the dialog over the page.
+            if args.contains("--settings") { await settle(); navigator.editingSource = true; expect(await until { front?.attachedSheet != nil }, "the settings of source \(index) open as a dialog") }
             // "--click 10,20;30,40 --type text" operates the one page that is being photographed.
             if let points = option("--click"), option("--only") == "2-source-\(index)" {
                 await settle()
@@ -224,7 +226,12 @@ import SwiftUI
                     expect(model.platform.preference(id).nickname == typed, "Return saves the nickname")
                 }
             }
+            if option("--only") == "2-source-\(index)" {
+                await settle()
+                for rest in option("--rest")?.split(separator: ";") ?? [] { NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init)) }
+            }
             await capture("2-source-\(index)")
+            if args.contains("--settings") { navigator.editingSource = false; _ = await until { front?.attachedSheet == nil } }
         }
         navigator.addService(); expect(await until { front?.attachedSheet != nil }, "adding a service opens the dialog"); await capture("3-add")
         navigator.addingService = false; _ = await until { front?.attachedSheet == nil }

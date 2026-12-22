@@ -276,8 +276,12 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     // MARK: Reading
 
     public func tokens(_ service: String, on day: String) -> Int64 {
-        max(Self.sum(logs[day]?[service]?.values), Self.sum((reports[service] ?? [:]).values.compactMap { $0[day] }))
+        let reported = (reports[service] ?? [:]).values.compactMap { $0[day] }
+        return max(Self.sum(logs[day]?[service]?.values), Self.countsPerAccount(service) ? Self.sum(reported) : reported.max() ?? 0)
     }
+    /// Codex counts every account on its own, with all its devices. Any other service reads the logs of this Mac, which name no account:
+    /// each of its logins then reports the very same tokens.
+    public static func countsPerAccount(_ service: String) -> Bool { service == "codex" }
     private func localTokens(_ service: String, on day: String) -> Int64 { Self.sum(logs[day]?[service]?.values) }
     /// Estimated API-equivalent USD cost of one service on one local day, from local logs.
     public func cost(_ service: String, on day: String) -> CostEstimate? {
@@ -351,16 +355,6 @@ public struct TokenActivity: Codable, Equatable, Sendable {
             .sorted { $0.tokens == $1.tokens ? $0.name < $1.name : $0.tokens > $1.tokens }
     }
 
-    /// API-equivalent USD cost for one source's active weekly quota window (`[resetAt - 7d, resetAt)`), or nil when this Mac has no logs of it.
-    public func quotaWindowCost(for source: SourcePresentation, provider: ProviderQuota, among allSources: [SourcePresentation], now: Date = .now) -> QuotaWindowCost? {
-        func weekly(_ source: SourcePresentation) -> QuotaWindowPresentation? { source.pools.first?.weekly ?? source.windows.first { $0.span == .weekly } }
-        guard let window = weekly(source), !window.notStarted, let resetAt = window.resetAt, let duration = window.duration, duration > 0 else { return nil }
-        let service = DisplaySourceID.provider(of: source.familyID)
-        let rivals = allSources.filter { DisplaySourceID.provider(of: $0.familyID) == service && $0.id != source.id }.map { sibling in
-            Rival(plan: sibling.plan, resets: weekly(sibling).flatMap { other in other.notStarted ? nil : other.resetAt.map { [$0...$0] } } ?? [])
-        }
-        return windowCost(service, plan: provider.planName ?? source.plan, resets: resetAt...resetAt, start: resetAt.addingTimeInterval(-duration), end: resetAt, rivals: rivals, now: now)
-    }
     /// What one turn of a source's quota took, on this Mac and elsewhere. `cycles` are all known turns of the source, `others` those of every other source.
     public func usage(of cycle: QuotaCycle, source: SourcePresentation, cycles: [QuotaCycle],
                       others: [(source: SourcePresentation, cycles: [QuotaCycle])], now: Date, calendar: Calendar = .current) -> CycleUsage? {

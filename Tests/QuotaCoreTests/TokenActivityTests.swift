@@ -310,6 +310,18 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(models[2].cost, CostEstimate(usd: 0.40, unpricedTokens: 0))
     }
 
+    /// As on 2026-12-19: Claude Desktop and a saved Claude Code account both read the logs of this Mac.
+    func testLoginsThatReadTheSameLogsAreNotAddedUp() {
+        let day = ISO8601DateFormatter().date(from: "2026-12-19T00:00:00Z")!, key = "2026-12-19"
+        var activity = TokenActivity()
+        for source in ["claude-code", "claude-code.account.x"] { activity.recordReport("claude-code", source: source, [UsageDay(date: day, tokens: 196)]) }
+        XCTAssertEqual(activity.tokens("claude-code", on: key), 196)
+        activity.recordLogs("claude-code", [key: ["claude-opus-5-5": 200]])
+        XCTAssertEqual(activity.tokens("claude-code", on: key), 200, "the logs were read after the report")
+        for source in ["codex.account.a", "codex.account.b"] { activity.recordReport("codex", source: source, [UsageDay(date: day, tokens: 50)]) }
+        XCTAssertEqual(activity.tokens("codex", on: key), 100, "Codex accounts each count their own")
+    }
+
     func testQuotaWindowCostAlignsHourlyToExactResetWindow() {
         let weekEnd = Date(timeIntervalSince1970: 1_797_775_200) // exact top-of-hour boundary
         let weekStart = weekEnd.addingTimeInterval(-604_800)
@@ -442,5 +454,16 @@ final class TokenActivityTests: XCTestCase {
         _ = await restarted.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(900))
         let later = await engine.asked
         XCTAssertEqual(later.last, "claude 8", "it stays known after a restart")
+    }
+}
+
+private extension TokenActivity {
+    /// What the running turn of a source's weekly quota took on this Mac, going by the figures on show alone.
+    func quotaWindowCost(for source: SourcePresentation, provider: ProviderQuota, among all: [SourcePresentation], now: Date) -> QuotaWindowCost? {
+        func turns(_ source: SourcePresentation) -> [QuotaCycle] {
+            source.windows.first { $0.span == .weekly }.flatMap { QuotaCycle.turns(of: source, history: QuotaHistory(), now: now)[$0.id] } ?? []
+        }
+        let own = turns(source)
+        return own.last.flatMap { usage(of: $0, source: source, cycles: own, others: all.filter { $0.id != source.id }.map { ($0, turns($0)) }, now: now)?.local }
     }
 }

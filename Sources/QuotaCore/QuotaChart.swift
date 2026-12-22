@@ -21,8 +21,11 @@ public struct QuotaChart: Equatable, Sendable {
         public let value: Double
         public let runsOut: Bool
     }
+    /// Leads over a stretch without records, where nothing but time passed.
+    public struct Bridge: Equatable, Sendable { public let from: Point, to: Point }
     public let domain: ClosedRange<Date>
     public let points: [Point]
+    public let bridges: [Bridge]
     public let projection: Projection?
     public let recordedSince: Date?
 
@@ -47,6 +50,22 @@ public struct QuotaChart: Equatable, Sendable {
         self.init(history: history, meterID: meterID, current: value, readAt: readAt,
                   domain: now.addingTimeInterval(-(range.span ?? 7 * 86_400))...now, resets: false, projection: nil)
     }
+    /// One turn over the whole time it was to last, so that turns that ended early can be compared with others.
+    public init(_ cycle: QuotaCycle, of window: QuotaWindowPresentation, now: Date) {
+        domain = cycle.began...max(cycle.resetAt, cycle.began.addingTimeInterval(1))
+        projection = cycle.isRunning ? Self.projection(window, now: now) : nil
+        recordedSince = cycle.points.first?.at
+        var segment = 0, result: [Point] = []
+        for point in cycle.points {
+            if let last = result.last, point.at.timeIntervalSince(last.at) > Self.longestGap { segment += 1 }
+            result.append(Point(at: point.at, value: point.remaining, segment: segment))
+        }
+        points = Self.thinned(result, domain: domain)
+        // It was full when it began, even where nobody looked.
+        let opening = points.first.flatMap { first in cycle.beginsFull && first.at > cycle.start ? [Bridge(from: Point(at: cycle.start, value: 100, segment: -1), to: first)] : nil }
+        bridges = (opening ?? []) + Self.bridges(points)
+    }
+    private static func bridges(_ points: [Point]) -> [Bridge] { zip(points, points.dropFirst()).filter { $0.segment != $1.segment }.map(Bridge.init) }
     private init(history: QuotaHistory, meterID: String, current: Double, readAt: Date, domain: ClosedRange<Date>, resets: Bool, projection: Projection?) {
         self.domain = domain; self.projection = projection
         recordedSince = history.points(meterID).first?.at
@@ -58,6 +77,8 @@ public struct QuotaChart: Equatable, Sendable {
             result.append(Point(at: point.at, value: point.value, segment: segment))
         }
         points = Self.thinned(result, domain: domain)
+        // A quota may have been reset meanwhile, a balance only moved on.
+        bridges = resets ? [] : Self.bridges(points)
     }
     /// The last reading of each slice of time, plus both ends of every segment.
     private static func thinned(_ points: [Point], domain: ClosedRange<Date>) -> [Point] {

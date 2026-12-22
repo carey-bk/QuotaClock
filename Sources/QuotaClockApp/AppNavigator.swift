@@ -19,7 +19,9 @@ enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surface
     }
     static let shared = AppNavigator()
     static let mainWindow = "main"
-    @Published var destination = Destination.overview
+    @Published var destination = Destination.overview {
+        didSet { if editingSource, destination != oldValue { editingSource = false } }
+    }
     @Published var settingsPage = SettingsPage.general {
         didSet {
             if case .settings = destination, destination != .settings(settingsPage) {
@@ -29,6 +31,8 @@ enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surface
     }
     /// The dialog for adding a service, shown on the main window.
     @Published var addingService = false
+    /// The settings of the source on show, as a dialog over its page.
+    @Published var editingSource = false
     /// Off in automated checks, which must not take the keyboard from whoever is using the Mac.
     var comesForward = true
     private var openWindow: OpenWindowAction?
