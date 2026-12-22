@@ -9,6 +9,24 @@ once per day by default. Users can disable automatic checks or request a check
 from About or the app menu. Available updates appear on General and add a red dot to the menu panel’s Settings button. An explicit opt-out is preserved; background checks stay silent. Downloads require confirmation. Profile submission
 and automatic downloads are disabled. Archives are Ed25519-verified before extraction.
 
+## Small updates
+
+`Scripts/package-update.py` compares the new version with the archives of the
+latest three releases under `build.noindex/release-VERSION/` and writes one
+`.delta` file for each, signed with the same key and listed under
+`sparkle:deltas` in `appcast.xml`. Sparkle downloads the one made for the build
+it finds installed. When there is none, or the installed app was changed, it
+downloads the whole archive instead, without asking again. A file that would save
+less than a third is left out. From 1.3.1 to 1.3.2 the small update is 0.7 MB
+instead of 60 MB.
+
+Each file is applied to the earlier version as a trial before it is listed.
+`python3 Scripts/check-delta-update.py` lets real Sparkle update two throwaway
+apps from a feed on this Mac, once with a small update and once with the fallback.
+
+Apps from 1.0 on understand these files, so the first release published with
+them already updates 1.3.x this way.
+
 ## Signing key
 
 The release signing key is stored only in the macOS login Keychain under Sparkle's
@@ -37,10 +55,12 @@ Sparkle archive signing and from Apple notarization.
    Never put credentials in scripts or source control.
 5. Package the DMG using `Scripts/package-dmg.py`, and the updater archive with
    `python3 Scripts/package-update.py --output build.noindex/release-VERSION`.
+   The archives of earlier releases must be in their `release-VERSION` folders;
+   download them from GitHub if they are missing.
    Sign the final DMG with Developer ID and a secure timestamp, submit it for
    notarization, and staple/validate after Accepted. Generate checksums last.
-6. Publish a GitHub Release containing the DMG, app-only ZIP, `appcast.xml`, and
-   checksums. Every new latest release MUST include `appcast.xml` and its referenced
+6. Publish a GitHub Release containing the DMG, app-only ZIP, every `.delta` file,
+   `appcast.xml`, and checksums. Every new latest release MUST include `appcast.xml` and its referenced
    ZIP; omitting them breaks the stable update URL. Never mark a prerelease latest.
 7. Check the public latest appcast URL, verify the archive signature and checksum,
    and exercise Check for Updates in the installed app.

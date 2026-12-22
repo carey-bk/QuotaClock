@@ -36,16 +36,19 @@ struct OverviewView: View {
                 if SnapshotController.showsMainWindow { model.readTokenLogs(olderThan: 600) }
             }
             // Turns are put together when there are new figures and someone can see them, and now and then while nothing arrives.
-            // The first time does not wait for that, so a page opened behind another window is not empty when it comes into view.
-            .task(id: SnapshotController.showsMainWindow || turns == nil ? Reading(revision: model.snapshot?.revision, sources: sources.map(\.id), time: Int(now.timeIntervalSinceReferenceDate / 600)) : nil) {
-                guard SnapshotController.showsMainWindow || turns == nil, model.coordinator != nil else { return }
+            // Until there are some it does not wait for that, so a page opened behind another window is not empty when it comes into view.
+            .task(id: SnapshotController.showsMainWindow || !hasTurns ? Reading(revision: model.snapshot?.revision, sources: sources.map(\.id), time: Int(now.timeIntervalSinceReferenceDate / 600)) : nil) {
+                guard SnapshotController.showsMainWindow || !hasTurns, model.coordinator != nil else { return }
                 let next = await model.turns(of: sources, now: now)
+                // While the app starts, its sources have no figures yet. That is not the same as having no turns.
+                if turns == nil, next.values.allSatisfy(\.isEmpty), !sources.contains(where: { $0.updatedAt != nil }) { return }
                 if !Task.isCancelled, next != turns { turns = next }
             }
         }
     }
 
     private var services: [(id: String, title: String)] { SourceGroup.grouping(sources).map { ($0.id, $0.title) } }
+    private var hasTurns: Bool { turns?.values.contains { !$0.isEmpty } == true }
     private var hasTokens: Bool { model.activity.firstDay(of: services.map(\.id)) != nil }
 
     private var facts: UsageFacts {

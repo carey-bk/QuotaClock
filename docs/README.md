@@ -8,7 +8,7 @@
 - [CodexBar provider engine](integrations/CODEXBAR_ENGINE.md)
 - [Codex plugin bandwidth fix](Plugin_Bandwidth_Fix.md)
 - [Stale quota handling](STALE_QUOTA_FIX.md)
-- [Reset notifications](RESET_NOTIFICATIONS.md)
+- [Quota alerts](RESET_NOTIFICATIONS.md)
 
 ## Development and distribution
 

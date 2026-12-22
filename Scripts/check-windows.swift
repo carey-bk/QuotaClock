@@ -117,8 +117,8 @@ import SwiftUI
         }
     }
     /// Presses a point of the front window, counted from its top left corner.
-    private static func click(_ x: Double, _ y: Double) async {
-        guard let window = front else { return }
+    private static func click(_ x: Double, _ y: Double, in other: NSWindow? = nil) async {
+        guard let window = other ?? front else { return }
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
@@ -255,6 +255,51 @@ import SwiftUI
         }
     }
 
+    /// One gesture of two fingers at a place in the window, with the way it goes on by itself afterwards.
+    private static func swipe(_ x: Double, _ y: Double, dx: Int32, dy: Int32, steps: Int) async {
+        guard let window = front, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return }
+        // An event made by hand names its window and its place in there by itself, as this one may lie behind others.
+        let put = unsafeBitCast(symbol, to: (@convention(c) (CGEvent, CGPoint) -> Void).self)
+        func send(_ phase: Int64, _ momentum: Int64, _ dx: Int32, _ dy: Int32) async {
+            guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1); event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            event.setIntegerValueField(CGEventField(rawValue: 51)!, value: Int64(window.windowNumber)); put(event, CGPoint(x: x, y: y))
+            if let event = NSEvent(cgEvent: event) { NSApp.postEvent(event, atStart: false) }
+            await settle(8)
+        }
+        await send(1, 0, dx, dy)
+        for _ in 0..<steps { await send(2, 0, dx, dy) }
+        await send(4, 0, 0, 0); await send(0, 1, dx / 2, dy / 2)
+        for _ in 0..<steps / 2 { await send(0, 2, dx / 3, dy / 3) }
+        await send(0, 3, 0, 0); await settle(200)
+    }
+    /// The chart takes gestures that go sideways and leaves the others to the page.
+    static func checkSwipes(_ rounds: Int) async {
+        AppNavigator.shared.destination = .overview; await settle(1_500)
+        guard let window = front, let scroll = scrollView(in: window.contentView) else { expect(false, "the overview scrolls"); return }
+        func top() -> CGFloat { scroll.contentView.bounds.minY }
+        let x = 700.0, y = 480.0, start = top()
+        await swipe(x, y, dx: 6, dy: 1, steps: 12); let back = CycleSlide.shown
+        expect(back > 20, "a swipe to the right shows earlier days: \(Int(back)) points"); expect(top() == start, "the page stays where it is")
+        await swipe(x, y, dx: 1, dy: -6, steps: 12)
+        expect(CycleSlide.shown == back, "an upright gesture leaves the chart alone"); expect(top() > start + 20, "and scrolls the page: \(Int(top() - start)) points")
+        await swipe(x, y, dx: 0, dy: 8, steps: 24)
+        await swipe(x, 60, dx: 8, dy: 0, steps: 6); expect(CycleSlide.shown == back, "a swipe outside the chart leaves it alone")
+        await swipe(x, y, dx: 60, dy: 0, steps: 30); let end = CycleSlide.shown; await swipe(x, y, dx: 60, dy: 0, steps: 4)
+        expect(CycleSlide.shown == end, "it ends at the first day there is: \(Int(end)) points")
+        await swipe(x, y, dx: -60, dy: 0, steps: 40); expect(CycleSlide.shown < 0, "and shows the days ahead: \(Int(CycleSlide.shown)) points")
+        let watch = Stretches(); _ = watch.take(); var frames: [Double] = []
+        for round in 0..<rounds { await swipe(x, y, dx: round % 2 == 0 ? 5 : -5, dy: 0, steps: 60); frames += watch.take() }
+        watch.stop(); let long = frames.filter { $0 > 1_000 / 60 }.sorted(by: >)
+        print(String(format: "swipes: busy %.1f ms a step, longest %.1f ms, over a frame %d times in %d steps", frames.reduce(0, +) / Double(rounds * 90), frames.max() ?? 0, long.count, rounds * 90))
+    }
+    private static func scrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let scroll = view as? NSScrollView, scroll.frame.width > 400, scroll.documentView.map({ $0.frame.height > scroll.frame.height }) == true { return scroll }
+        return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+
     private static func expect(_ condition: Bool, _ message: String) { print(condition ? "ok   \(message)" : "FAIL \(message)"); if !condition { failures += 1 } }
     private static var failures = 0
 
@@ -289,13 +334,18 @@ import SwiftUI
             front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720))
         }
         if let rounds = option("--sidebar").flatMap(Int.init) { await settle(800); await checkSidebar(rounds); exit(failures == 0 ? 0 : 1) }
+        if let rounds = option("--swipes").flatMap(Int.init) { await settle(800); await checkSwipes(rounds); exit(failures == 0 ? 0 : 1) }
         // "--click" operates the overview when only that is photographed.
         if option("--only")?.hasPrefix("1-") == true {
             await settle()
             for point in (option("--click") ?? "").split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1]) }
             // "--rest 5,-30" shows the card for row 5 thirty hours ago, "--rest 5,ring" and "--rest 5,ticket" those of the marks beside the name,
-            // and "--rest usage,3;activity,10" the days so long ago in the other two charts.
-            for rest in option("--rest")?.split(separator: ";") ?? [] { NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init)) }
+            // and "--rest usage,3;activity,10" the days so long ago in the other two charts. "--rest slide,-96" moves the chart four days back,
+            // and "--rest late,9;late,2;late,0" lets the cycles arrive one after the other, those of the first sources last.
+            for rest in option("--rest")?.split(separator: ";") ?? [] {
+                NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init))
+                if rest.hasPrefix("late") { await settle(700) }
+            }
         }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {
@@ -328,6 +378,13 @@ import SwiftUI
         for page in SettingsPage.allCases {
             navigator.showSettings(page)
             expect(await until { front.map(isMain) == true && navigator.destination == .settings(page) }, "settings open on \(page.rawValue)")
+            if option("--only") == "4-settings-\(page.rawValue)", let points = option("--click") {
+                await settle()
+                for point in points.split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1]) }
+                if let typed = option("--type"), let sheet = front?.attachedSheet { (sheet.firstResponder as? NSTextView)?.insertText(typed, replacementRange: NSRange(location: 0, length: 0)); await settle(4_000) }
+                // "--then 510,20;470,200" goes on inside the dialog that is open now.
+                for point in (option("--then") ?? "").split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1], in: front?.attachedSheet); await settle(1_500) }
+            }
             await capture("4-settings-\(page.rawValue)")
         }
         if args.contains("--saver") { await checkSaver() }

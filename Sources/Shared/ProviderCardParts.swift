@@ -42,6 +42,7 @@ extension ProviderCard {
         VStack(alignment: .leading, spacing: s(-3)) {
             if let metric, size == .compact, primary != nil || isClaude {
                 Text(metric).font(.system(size: s(compactCodex ? 48 : 52), weight: .regular, design: .serif))
+                    .foregroundStyle(tint(primary?.remainingPercentage, else: ink))
                     .opacity(valueOpacity)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(height: s(compactCodex ? 48 : 52), alignment: .leading)
@@ -52,6 +53,7 @@ extension ProviderCard {
                     .frame(height: s(compactCodex ? 16 : 18), alignment: .leading)
             } else if let metric {
                 Text(metric).font(ProviderCardTokens.metric(size, scale: layoutScale, oneWindow: composition == .full ? !showsFullProgress : secondary == nil, language: language)).lineLimit(1)
+                    .foregroundStyle(tint(primary?.remainingPercentage, else: ink))
                     .opacity(valueOpacity)
                     .minimumScaleFactor(metric.count > 8 ? 0.25 : 0.48)
                     .contentTransition(.numericText())
@@ -71,8 +73,8 @@ extension ProviderCard {
         }
     }
     func metadata(_ label: String, _ value: String, small: Bool = false,
-                          labelSize: CGFloat? = nil, valueSize: CGFloat? = nil) -> some View {
-        VStack(alignment: .leading, spacing: s(density == .compact && showsSecondaryProgress && !compactCodex ? 4 : 2)) {
+                          labelSize: CGFloat? = nil, valueSize: CGFloat? = nil, gap: CGFloat? = nil) -> some View {
+        VStack(alignment: .leading, spacing: s(gap ?? (density == .compact && showsSecondaryProgress && !compactCodex ? 4 : 2))) {
             Text(AppText.value(label, language)).font(sans(labelSize ?? (small ? 9 : 12), weight: .semibold)).tracking(s(0.6))
                 .foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.72)
             Text(AppText.value(value, language)).font(editorial(valueSize ?? (small ? 15 : 20), text: AppText.value(value, language)))
@@ -92,7 +94,7 @@ extension ProviderCard {
         GeometryReader { bounds in
             Capsule().fill(track)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(accent.opacity(valueOpacity))
+                    Capsule().fill(tint(value, else: accent).opacity(valueOpacity))
                         .frame(width: max(0, bounds.size.width * min(100, max(0, value)) / 100))
                 }
         }.frame(height: s(height))
@@ -101,7 +103,7 @@ extension ProviderCard {
         VStack(alignment: .leading, spacing: s(compact ? 4 : 6)) {
             if let limit = progressLimit {
                 HStack(alignment: .firstTextBaseline, spacing: s(3)) {
-                    Text(AppText.value(isClaude ? "WEEKLY ALL" : limit.displayName.uppercased() + (compact ? "" : " LIMIT"), language)
+                    Text(AppText.value(isClaude ? "WEEKLY ALL" : (limit.windowDuration == 18_000 ? "5-HOUR" : limit.displayName.uppercased()) + (compact ? "" : " LIMIT"), language)
                          + (isClaude && !compact && limit.resetAt != nil ? "  ·  " + AppText.value("RESET", language) + " " + claudeDate(limit.resetAt) : ""))
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: s(3))

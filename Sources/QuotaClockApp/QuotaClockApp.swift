@@ -483,16 +483,13 @@ import Network
             } catch { self.error = error.localizedDescription }
         }
     }
-    func copyDiagnostics() {
-        let lines = ["QuotaClock diagnostics", "version: \(AppVersion.display())", "build: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")", "revision: \(snapshot?.revision.uuidString ?? "none")"] +
-            (snapshot?.providers.flatMap { provider in
-                provider.activeProducts.map { product in
-                    "\(product.id): state=\(product.health?.state.rawValue ?? "unknown") meters=\(product.meters.count) reliability=\(product.meters.first?.reliability.rawValue ?? "unknown") lastSuccess=\(product.health?.lastSuccess?.ISO8601Format() ?? "none")"
-                }
-            } ?? [])
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
-        status = "Sanitized diagnostics copied."
+    /// How every source is doing, for an error report. Without quota figures.
+    var sourceStates: [String] {
+        (snapshot?.providers ?? []).flatMap { provider in
+            provider.activeProducts.map { product in
+                "\(product.id): \(product.health?.state.rawValue ?? "unknown")\(product.health?.reason.map { " (\($0))" } ?? ""), \(product.meters.count) meters, \(product.meters.first?.reliability.rawValue ?? "unknown"), last read \(product.health?.lastSuccess?.ISO8601Format() ?? "never")"
+            }
+        }
     }
     func inspectWidgets() {
         guard !onboardingPreview else { return }

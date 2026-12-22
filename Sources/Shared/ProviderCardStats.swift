@@ -49,58 +49,53 @@ extension ProviderCard {
             claudeStatsGrid
         }
     }
+    /// Two figures above each other, the first level with the chart's heading and the second with its dates.
+    private func statColumn<First: View, Second: View>(_ height: CGFloat, @ViewBuilder first: () -> First, @ViewBuilder second: () -> Second) -> some View {
+        VStack(alignment: .leading, spacing: 0) { first(); Spacer(minLength: s(6)); second() }.frame(maxWidth: .infinity, alignment: .leading).frame(height: s(height))
+    }
+    private func stat(_ label: String, _ value: String) -> some View { metadata(label, value, labelSize: 10, valueSize: 16, gap: 5) }
     var claudeStatsGrid: some View {
         HStack(alignment: .top, spacing: s(12)) {
-            VStack(alignment: .leading, spacing: s(12)) {
-                if let resets = unusedResets {
-                    metadata("LIMIT RESETS", String(resets.count), labelSize: 10, valueSize: 16)
-                } else {
-                    metadata("7D TOTAL", claudeWeekTotal, labelSize: 10, valueSize: 16)
-                }
+            statColumn(96) {
+                if let resets = unusedResets { stat("LIMIT RESETS", String(resets.count)) } else { stat("7D TOTAL", claudeWeekTotal) }
+            } second: {
                 if isClaudeMax {
                     if let fable = claudeFable {
                         VStack(alignment: .leading, spacing: s(4)) {
-                            metadata("FABLE WEEKLY", QuotaFormat.percentage(fable.remainingPercentage), labelSize: 10, valueSize: 16)
+                            stat("FABLE WEEKLY", QuotaFormat.percentage(fable.remainingPercentage))
                             progressBar(fable.remainingPercentage, height: 6)
                         }
                     }
                 } else {
-                    metadata("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ??
-                        provider?.usage?.dailyHistory?.map(\.tokens).max().map(compactCount) ?? "—", labelSize: 10, valueSize: 16)
+                    stat("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ??
+                        provider?.usage?.dailyHistory?.map(\.tokens).max().map(compactCount) ?? "—")
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Rectangle().fill(rule).frame(width: s(1), height: s(92))
-            VStack(alignment: .leading, spacing: s(12)) {
-                metadata("LOCAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "—", labelSize: 10, valueSize: 16)
-                metadata("LAST DAY", claudeLastDay, labelSize: 10, valueSize: 16)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            sevenDayChart(provider?.usage?.dailyHistory ?? [])
+            }
+            Rectangle().fill(rule).frame(width: s(1), height: s(96))
+            statColumn(96) { stat("LOCAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "—") } second: { stat("LAST DAY", claudeLastDay) }
+            sevenDayChart(provider?.usage?.dailyHistory ?? [], height: 96)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
     @ViewBuilder var fullStats: some View {
-        let days = provider?.usage?.dailyHistory ?? []
+        let days = provider?.usage?.dailyHistory ?? [], height: CGFloat = showsFullProgress ? 96 : 112
         if primary != nil && (unusedResets != nil || provider?.usage != nil) {
             HStack(alignment: .top, spacing: s(12)) {
-                VStack(alignment: .leading, spacing: s(!showsFullProgress ? 17 : 12)) {
-                    VStack(alignment: .leading, spacing: s(2)) {
-                        if let resets = unusedResets { metadata("BANK RESET", String(resets.count), labelSize: 10, valueSize: 16); resetExpiryLine }
-                        else { metadata("7D TOTAL", claudeWeekTotal, labelSize: 10, valueSize: 16) }
+                statColumn(height) {
+                    VStack(alignment: .leading, spacing: s(3)) {
+                        if let resets = unusedResets { stat("BANK RESET", String(resets.count)); resetExpiryLine }
+                        else { stat("7D TOTAL", claudeWeekTotal) }
                     }.fixedSize(horizontal: false, vertical: true)
-                    metadata("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ??
-                        days.map(\.tokens).max().map(compactCount) ?? "--", labelSize: 10, valueSize: 16)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(rule).frame(width: s(1), height: s(!showsFullProgress ? 108 : 92))
-                VStack(alignment: .leading, spacing: s(!showsFullProgress ? 17 : 12)) {
-                    VStack(alignment: .leading, spacing: s(2)) {
-                        metadata("TOTAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "--", labelSize: 10, valueSize: 16)
-                        // Keeps both columns' second figures level.
-                        resetExpiryLine.hidden()
-                    }.fixedSize(horizontal: false, vertical: true)
-                    metadata("LAST DAY", provider?.usage?.lastDailyTokens.map(compactCount) ??
-                        days.last.map { compactCount($0.tokens) } ?? "--", labelSize: 10, valueSize: 16)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                sevenDayChart(days)
+                } second: {
+                    stat("PEAK DAY", provider?.usage?.peakDailyTokens.map(compactCount) ?? days.map(\.tokens).max().map(compactCount) ?? "--")
+                }
+                Rectangle().fill(rule).frame(width: s(1), height: s(height))
+                statColumn(height) {
+                    stat("TOTAL TOKENS", provider?.usage?.totalTokens.map(compactCount) ?? "--")
+                } second: {
+                    stat("LAST DAY", provider?.usage?.lastDailyTokens.map(compactCount) ?? days.last.map { compactCount($0.tokens) } ?? "--")
+                }
+                sevenDayChart(days, height: height)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -120,7 +115,7 @@ extension ProviderCard {
         formatter.dateFormat = "MM/dd"
         return formatter.string(from: date)
     }
-    func sevenDayChart(_ days: [UsageDay]) -> some View {
+    func sevenDayChart(_ days: [UsageDay], height: CGFloat) -> some View {
         let visibleDays = Array(days.sorted { $0.date < $1.date }.suffix(7))
         let observedMaximum = visibleDays.map(\.tokens).max() ?? 0
         let maximum = max(1, observedMaximum)
@@ -132,7 +127,7 @@ extension ProviderCard {
             if days.isEmpty {
                 Text(AppText.value(isClaude ? (provider?.usage?.localStatus == .incomplete ? "Logs unavailable" : "No Code logs") : "No history", language))
                     .font(sans(10)).foregroundStyle(muted)
-                    .frame(height: s(62), alignment: .center)
+                    .frame(maxHeight: .infinity, alignment: .center)
             } else {
                 GeometryReader { graph in
                     ZStack(alignment: .bottom) {
@@ -155,13 +150,13 @@ extension ProviderCard {
                             }
                         }
                     }
-                }.frame(height: s(secondary == nil ? 62 : 48))
+                }
                 HStack {
                     if visibleDays.count > 1 { Text(dayLabel(visibleDays.first!.date)) }
                     Spacer(minLength: 0)
                     Text(dayLabel(visibleDays.last!.date))
                 }.font(sans(8)).foregroundStyle(muted)
             }
-        }
+        }.frame(height: s(height), alignment: .topLeading)
     }
 }

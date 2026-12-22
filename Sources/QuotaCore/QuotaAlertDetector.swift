@@ -1,18 +1,20 @@
 import Foundation
 
-/// What the user asked to hear about. Everything is off until switched on.
+/// What the user hears about: that a quota filled up again, and whatever else is switched on.
 public struct QuotaAlertSettings: Codable, Equatable, Sendable {
+    /// Of every service.
+    public var reset = true
     public var low = false
     public var lowThreshold = 20.0
     public var runsOutEarly = false
-    /// Codex resets keep their own switch; this covers every other source.
-    public var reset = false
     public var lowBalance = false
     /// In the balance's own currency.
     public var balanceThreshold = 5.0
     public var mutedSources: Set<String> = []
     public init() {}
     public var anyEnabled: Bool { low || runsOutEarly || reset || lowBalance }
+    /// "reset" was off by default and left out Codex. What it was set to then does not count for this one.
+    private enum CodingKeys: String, CodingKey { case reset = "resets", low, lowThreshold, runsOutEarly, lowBalance, balanceThreshold, mutedSources }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self), d = Self()
         low = try c.decodeIfPresent(Bool.self, forKey: .low) ?? d.low
@@ -103,7 +105,7 @@ public struct QuotaAlertDetector: Codable, Sendable {
             // that only surfaces because the app was closed.
             let grace = max(3_600, (QuotaPace.window(for: limit) ?? 0) * 0.2)
             let withinGrace = earlyReset || updated.timeIntervalSince(old?.resetAt ?? updated) <= grace
-            if let old, old.value < 100, withinGrace, provider.baseProviderID != "codex" { events.append(event(.reset, limit.resetAt)) }
+            if let old, old.value < 100, withinGrace { events.append(event(.reset, limit.resetAt)) }
         } else if value >= settings.lowThreshold + Self.rearmMargin { raised.remove(.low) }
 
         if value < settings.lowThreshold, raised.insert(.low).inserted { events.append(event(.low, limit.resetAt)) }

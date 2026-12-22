@@ -38,7 +38,7 @@ struct AmbientDisplay: View {
                                    alignment: .topTrailing)
                             .offset(x: layout.clock.x, y: layout.clock.y)
                     }
-                    card(hero, size: layout.preview ? .small : .large)
+                    card(hero, layout.preview ? .compact : .full)
                         .frame(width: layout.hero.width, height: layout.hero.height)
                         .offset(x: layout.hero.x, y: layout.hero.y)
                         .id(hero?.id ?? "empty")
@@ -104,12 +104,13 @@ struct AmbientDisplay: View {
     }
 
     /// Text is laid out at its final size: scaling a small rendered card blurs it in the saver host.
-    private func card(_ provider: ProviderQuota?, size: SourceCard.Size) -> some View {
+    /// The cards of the menu bar panel, at the size of the display.
+    private func card(_ provider: ProviderQuota?, _ density: ProviderCardDensity) -> some View {
         GeometryReader { area in
-            let base = SourceCard.base(size), scale = max(0.45, min(area.size.width / base.width, area.size.height / base.height))
-            SourceCard(provider: provider, tokens: shown?.tokens, size: size, language: preferences.effectiveSaverLanguage, now: now, scale: scale)
+            let base = CGSize(width: density == .compact ? 170 : 360, height: density == .full ? 360 : 170)
+            ProviderCard(provider: provider, density: density, saverPanel: true, language: preferences.effectiveSaverLanguage,
+                         layoutScale: max(0.45, min(area.size.width / base.width, area.size.height / base.height)), usesSystemTint: true)
                 .frame(width: area.size.width, height: area.size.height)
-                .background { GlassCardBackground(radius: ProviderCardTokens.radius * scale, saverPanel: true) }
         }
     }
     private func list(_ providers: [ProviderQuota], rail: AmbientRect) -> some View {
@@ -123,7 +124,7 @@ struct AmbientDisplay: View {
         let height = min(square ? rail.width : rail.width / 360 * 170, (rail.height - CGFloat(max(0, visible.count - 1)) * 12) / CGFloat(max(1, visible.count)))
         return VStack(spacing: 12) {
             Spacer(minLength: 0)
-            ForEach(visible) { card($0, size: square ? .large : .medium).frame(height: max(70, height)) }
+            ForEach(visible) { card($0, square ? .full : .medium).frame(height: max(70, height)) }
         }.animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: page)
     }
 }

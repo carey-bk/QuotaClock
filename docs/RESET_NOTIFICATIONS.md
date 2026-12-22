@@ -1,17 +1,26 @@
-# Codex reset notifications (1.1.0)
+# Quota alerts
 
-General and the final onboarding page share an opt-in notification control.
-Enabling it requests macOS alert/sound permission. Denied permission links to
-System Settings. Existing and fresh installations default to off.
+Settings > Sources and alerts holds one card, "Quota alerts", for every service:
 
-Only successful, fresh Codex observations are compared. A known 5-hour or weekly
-window must cross its previous reset time and report a new future reset boundary.
-Countdown expiry, stale/error data, account removal, first samples, and duplicate
-refreshes do not notify. Delayed server rollover retains the previous baseline.
-Detector state is persisted per account/window to prevent repeats across relaunch.
-Disabling clears baselines; re-enabling does not generate historical alerts.
-The app must be running and successfully refresh to detect a reset. This is local
-notification delivery; no remote push server or extra polling is introduced.
+- **Service quota resets**, on by default. Every 5-hour and weekly quota that was
+  used and fills up again, early resets included.
+- **Quota is low**, **Will run out before it resets** and **Balance is low**, off by default.
+
+The table above the card chooses which sources may alert at all.
+
+macOS is asked for permission when an alert is switched on, or when the first
+event of a new installation happens. Without permission the page leads to System Settings.
+
+Only fresh figures that were read successfully are compared (`QuotaAlertDetector`).
+Resets are told once a cycle, separately for every account and quota. First
+readings, accounts that were removed and readings that repeat do not alert. What was already told
+is kept over a restart. QuotaClock has to be running; nothing is asked for more often because of alerts,
+and there is no push server.
+
+Until build 176 there were two switches, one for Codex and one for all other
+services. Both are gone, and their stored values are no longer read.
+
+## Release record of 1.1.0, when only Codex was covered
 
 Validation: 169 Core tests passed, including reset/deduplication/persistence,
 stale data, delayed rollover and account changes. Release build succeeded.

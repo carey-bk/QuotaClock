@@ -89,6 +89,10 @@ final class ClaudeSubscriptionTests: XCTestCase {
             XCTAssertNil(try parse("{\"five_hour\":{\"utilization\":0},\"cedar_ember\":\(block)}").bankResetCount)
         }
         XCTAssertNil(try parse(#"{"five_hour":{"utilization":0}}"#).bankResetCount)
+        func withheld(_ block: String) -> String? { ClaudeQuotaParser.resetsWithheld(Data("{\"cedar_ember\":\(block)}".utf8)) }
+        XCTAssertEqual(withheld(#"{"eligible":false,"grants":[],"ineligible_reason":"surface"}"#), "surface")
+        XCTAssertEqual(withheld(#"{"eligible":false,"ineligible_reason":"a b@c"}"#), "not eligible", "only a plain word may reach the log")
+        XCTAssertNil(withheld(#"{"eligible":true,"grants":[]}"#)); XCTAssertNil(withheld("null"))
         XCTAssertEqual(try parse(#"{"five_hour":{"utilization":0},"cedar_ember":{"eligible":true,"grants":[]}}"#).bankResetCount, 0)
     }
     func testResetInventoryCountsOnlyCurrentUnpausedGrants() throws {

@@ -301,7 +301,12 @@ extension WindowText {
 /// Paths and labels laid out the way a Canvas would draw them, shown as plain shapes.
 /// A Canvas renders into its own pool of full-size textures, which grows to about 200 MB as soon as one is on screen.
 final class Sketch {
-    struct Mark { let path: Path, color: Color }
+    struct Mark: Identifiable {
+        struct ID: Hashable { let index: Int, color: Color }
+        let index: Int, path: Path, color: Color
+        /// Shapes are told apart by their colour too. One that is used again for another colour may go on showing the old one.
+        var id: ID { ID(index: index, color: color) }
+    }
     struct Label { let text: Text, at: CGPoint, anchor: UnitPoint, opacity: Double }
     fileprivate(set) var marks: [Mark] = []
     fileprivate(set) var labels: [Label] = []
@@ -331,7 +336,7 @@ final class Sketch {
     }
     fileprivate func add(_ path: Path, _ color: Color) {
         guard !path.isEmpty else { return }
-        marks.append(Mark(path: path, color: color))
+        marks.append(Mark(index: marks.count, path: path, color: color))
     }
     static func size(of string: String, _ font: NSFont) -> CGSize { (string as NSString).size(withAttributes: [.font: font]) }
     static func serif(_ size: CGFloat) -> NSFont {
@@ -345,7 +350,7 @@ struct SketchView: View {
     private struct Outline: Shape { let path: Path; func path(in rect: CGRect) -> Path { path } }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(sketch.marks.indices, id: \.self) { index in Outline(path: sketch.marks[index].path).fill(sketch.marks[index].color) }
+            ForEach(sketch.marks) { Outline(path: $0.path).fill($0.color) }
             ForEach(sketch.labels.indices, id: \.self) { index in
                 let label = sketch.labels[index]
                 label.text.fixedSize().opacity(label.opacity)

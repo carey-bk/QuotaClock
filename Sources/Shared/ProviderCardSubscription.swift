@@ -52,6 +52,7 @@ extension ProviderCard {
                 VStack(alignment: .leading, spacing: s(-2)) {
                     Text(metric ?? "—")
                         .font(.system(size: s(full ? 70 : compact ? 43 : 48), design: .serif))
+                        .foregroundStyle(tint(primary?.remainingPercentage, else: ink))
                         .opacity(valueOpacity)
                         .lineLimit(1).minimumScaleFactor(0.55)
                     Text(AppText.value("Remaining", language))
@@ -126,6 +127,7 @@ extension ProviderCard {
             HStack(alignment: .firstTextBaseline, spacing: s(4)) {
                 Text(limit.map { QuotaFormat.percentage($0.remainingPercentage) } ?? "—")
                     .font(editorial(size, text: "0")).monospacedDigit()
+                    .foregroundStyle(tint(limit?.remainingPercentage, else: ink))
                     .lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
                 if showsReset, let limit, limit.remainingPercentage < 100 || limit.resetAt != nil {
@@ -183,6 +185,7 @@ extension ProviderCard {
                 VStack(alignment: .leading, spacing: s(-2)) {
                     Text(metric ?? "—")
                         .font(.system(size: s(full ? 64 : compact ? 40 : 62), design: .serif))
+                        .foregroundStyle(tint(primary?.remainingPercentage, else: ink))
                         .opacity(valueOpacity).lineLimit(1).minimumScaleFactor(0.55)
                         .contentTransition(.numericText())
                     Text(heroLabel).font(editorial(full ? 19 : compact ? 12 : 14, text: heroLabel))

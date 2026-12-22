@@ -86,13 +86,31 @@ final class QuotaAlertTests: XCTestCase {
         let c = start.addingTimeInterval(240)
         XCTAssertTrue(detector.consume(snapshot(99, at: c, reset: c.addingTimeInterval(17_990)), settings: all, now: c).isEmpty)
     }
-    func testUnusedWindowsAndCodexStayQuietOnReset() {
-        for (id, value) in [("claude-code", 100.0), ("codex", 40.0)] {
-            var detector = QuotaAlertDetector(); let reset = start.addingTimeInterval(60)
-            _ = detector.consume(snapshot(value, at: start, reset: reset, id: id), settings: all, now: start)
-            let later = start.addingTimeInterval(120)
-            XCTAssertTrue(detector.consume(snapshot(100, at: later, reset: reset.addingTimeInterval(18_000), id: id), settings: all, now: later).isEmpty, id)
+    func testEveryServiceTellsItsResetsUnaskedButNotOfUnusedWindows() {
+        for id in ["claude-code", "codex", "codex.account.a", "gemini"] {
+            for (value, told) in [(100.0, 0), (40.0, 1)] {
+                var detector = QuotaAlertDetector(); let reset = start.addingTimeInterval(60)
+                _ = detector.consume(snapshot(value, at: start, reset: reset, id: id), settings: QuotaAlertSettings(), now: start)
+                let later = start.addingTimeInterval(120), next = snapshot(100, at: later, reset: reset.addingTimeInterval(18_000), id: id)
+                XCTAssertEqual(detector.consume(next, settings: QuotaAlertSettings(), now: later).map(\.kind), Array(repeating: .reset, count: told), id)
+                XCTAssertTrue(detector.consume(next, settings: QuotaAlertSettings(), now: later).isEmpty, "told once")
+            }
         }
+    }
+    func testAccountsAndWindowsAreToldApart() {
+        func reading(_ five: Double, _ week: Double, _ minute: Double, id: String, passed: Bool) -> QuotaSnapshot {
+            let now = start.addingTimeInterval(minute * 60)
+            var provider = ProviderQuota(id: id, displayName: "Codex", planName: nil, limits: [
+                LimitWindow(id: "5h", displayName: "5-hour", remainingPercentage: five, resetAt: start.addingTimeInterval(passed ? 18_060 : 60), windowDuration: 18_000),
+                LimitWindow(id: "week", displayName: "Weekly", remainingPercentage: week, resetAt: start.addingTimeInterval(400_000), windowDuration: 604_800)], lastUpdated: now)
+            provider.health = ProviderHealth(state: .healthy, lastSuccess: now)
+            return QuotaSnapshot(generatedAt: now, providers: [provider])
+        }
+        var detector = QuotaAlertDetector(); let settings = QuotaAlertSettings()
+        _ = detector.consume(reading(40, 60, 0, id: "codex.account.a", passed: false), settings: settings, now: start)
+        XCTAssertTrue(detector.consume(reading(100, 90, 2, id: "codex.account.b", passed: true), settings: settings, now: start.addingTimeInterval(120)).isEmpty, "another account is no reset")
+        let events = detector.consume(reading(100, 59, 3, id: "codex.account.a", passed: true), settings: settings, now: start.addingTimeInterval(180))
+        XCTAssertEqual(events.map(\.meterID), ["5h"])
     }
     func testLongPastResetIsNotReplayedAfterALaunch() {
         var detector = QuotaAlertDetector(); let reset = start.addingTimeInterval(60), later = start.addingTimeInterval(50_000)
@@ -137,6 +155,10 @@ final class QuotaAlertTests: XCTestCase {
         let b = start.addingTimeInterval(120)
         XCTAssertTrue(restored.consume(snapshot(9, at: b, reset: reset), settings: all, now: b).isEmpty)
         let partial = try JSONDecoder().decode(QuotaAlertSettings.self, from: Data(#"{"low":true,"lowThreshold":500}"#.utf8))
-        XCTAssertTrue(partial.low); XCTAssertEqual(partial.lowThreshold, 90); XCTAssertFalse(partial.reset)
+        XCTAssertTrue(partial.low); XCTAssertEqual(partial.lowThreshold, 90); XCTAssertTrue(partial.reset)
+        // Up to build 176 resets were off by default and did not cover Codex: that choice does not carry over.
+        XCTAssertTrue(try JSONDecoder().decode(QuotaAlertSettings.self, from: Data(#"{"reset":false}"#.utf8)).reset)
+        var off = QuotaAlertSettings(); off.reset = false; off.mutedSources = ["codex"]
+        XCTAssertEqual(try JSONDecoder().decode(QuotaAlertSettings.self, from: JSONEncoder().encode(off)), off)
     }
 }

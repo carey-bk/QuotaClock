@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign an app-only Sparkle ZIP and emit the GitHub Release appcast. Does not publish."""
+"""Sign an app-only Sparkle ZIP, small updates from the latest releases, and emit the GitHub Release appcast. Does not publish."""
 import argparse
 from email.utils import formatdate
 from pathlib import Path
@@ -7,12 +7,16 @@ import plistlib
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+import update_deltas
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--app', type=Path, default=ROOT/'build.noindex/Build/Products/Release/QuotaClock.app')
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--description', default='QuotaClock update. Screen saver updates are available from About.')
+parser.add_argument('--previous', type=Path, default=ROOT/'build.noindex', help='folder that holds the release-VERSION folders of earlier versions')
+parser.add_argument('--deltas', type=int, default=3, help='from how many earlier versions to offer a small update')
 args = parser.parse_args()
 info = plistlib.loads((args.app/'Contents/Info.plist').read_bytes())
 version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
@@ -29,16 +33,11 @@ archive = args.output/f'QuotaClock-{version}-{build}.zip'
 if archive.exists():
     raise SystemExit(f'Refusing to overwrite {archive}')
 subprocess.run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(args.app), str(archive)], check=True)
-signer = ROOT/'build.noindex/sparkle-tools/bin/sign_update'
-signature = subprocess.check_output([str(signer), '--account', 'com.quotaclock.app', str(archive)], text=True).strip()
-# Parse only the documented XML attributes from Sparkle's output.
-enclosure = ET.fromstring('<enclosure xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" '+signature+'/>')
-namespace = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
+signer = update_deltas.TOOLS/'sign_update'
+sign = [signer, '--account', 'com.quotaclock.app']
+enclosure = update_deltas.signature(archive, sign)
+namespace = update_deltas.NAMESPACE
 ed_signature = enclosure.get('{'+namespace+'}edSignature')
-if not ed_signature:
-    raise SystemExit('Missing Sparkle signature')
-if int(enclosure.get('length') or -1) != archive.stat().st_size:
-    raise SystemExit('Archive byte length does not match Sparkle signature output')
 public_key = subprocess.check_output([str(signer.parent/'generate_keys'), '--account', 'com.quotaclock.app', '-p'], text=True).strip()
 if public_key != info['SUPublicEDKey']:
     raise SystemExit('Signing key does not match the shipped app')
@@ -53,10 +52,18 @@ ET.SubElement(item, 'pubDate').text = formatdate(usegmt=True)
 for key, value in [('version', str(build)), ('shortVersionString', version), ('minimumSystemVersion', '14.0')]:
     ET.SubElement(item, '{'+namespace+'}'+key).text = value
 ET.SubElement(item, 'description').text = args.description
-enclosure.set('url', f'https://github.com/carey-bk/QuotaClock/releases/download/v{version}/{archive.name}')
-enclosure.set('type', 'application/octet-stream')
+address = lambda name: f'https://github.com/carey-bk/QuotaClock/releases/download/v{version}/{name}'
+enclosure.set('url', address(archive.name))
 item.append(enclosure)
+# Sparkle takes the small update for the version it finds installed, and the whole archive when there is none or it does not fit.
+previous = update_deltas.earlier(args.previous, build, args.deltas)
+with ThreadPoolExecutor(3) as pool:
+    deltas = [delta for delta in pool.map(lambda old: update_deltas.create(args.app, archive, old, args.output, sign, address), previous) if delta is not None]
+if deltas:
+    ET.SubElement(item, '{'+namespace+'}deltas').extend(deltas)
 ET.indent(rss)
 ET.ElementTree(rss).write(args.output/'appcast.xml', encoding='utf-8', xml_declaration=True)
 print(archive)
 print(args.output/'appcast.xml')
+for delta in deltas:
+    print(args.output/delta.get('url').rsplit('/', 1)[1], f"{int(delta.get('length')) / 1e6:.1f} MB instead of {archive.stat().st_size / 1e6:.1f} MB")

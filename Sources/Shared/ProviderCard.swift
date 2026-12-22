@@ -14,10 +14,13 @@ struct ProviderCard: View {
     var language: AppLanguage = .english
     var layoutScale: CGFloat = 1
     var usesSystemTint = false
+    @Environment(\.colorScheme) var scheme
     var ink: Color { usesSystemTint ? .primary : ProviderCardTokens.ink }
     var muted: Color { usesSystemTint ? .primary.opacity(0.72) : ProviderCardTokens.muted }
     var rule: Color { usesSystemTint ? .primary.opacity(0.22) : ProviderCardTokens.rule }
     var accent: Color { usesSystemTint ? .primary : ProviderCardTokens.accent }
+    /// Grey like everything else, until a quota runs low.
+    func tint(_ remaining: Double?, else plain: Color) -> Color { (freshness == nil ? QuotaTone(remaining: remaining).color(scheme) : nil) ?? plain }
     var track: Color { usesSystemTint ? .primary.opacity(0.18) : .white.opacity(0.13) }
 
     var composition: CardComposition {

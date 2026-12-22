@@ -35,7 +35,6 @@ Hiding the menu bar does not stop refresh, widgets or the screen saver.|メニ�
 Move up|上へ|위로|Monter
 Move down|下へ|아래로|Descendre
 Pinned provider is hidden. Using a visible provider.|固定したサービスが非表示です。表示中のサービスを使用します。|고정된 서비스가 숨겨져 있어 표시 중인 서비스를 사용합니다.|Le fournisseur épinglé est masqué. Un fournisseur visible est utilisé.
-Source Reliability|ソースの信頼性|소스 신뢰도|Fiabilité de la source
 Credits Remaining|残りクレジット|남은 크레딧|Crédits restants
 Tokens Used|使用済みトークン|사용한 토큰|Tokens utilisés
 Usage|使用量|사용량|Utilisation
@@ -66,16 +65,10 @@ Uses your local Codex session.|ローカルの Codex セッションを使用し
 Uses your local Claude Code session.|ローカルの Claude Code セッションを使用します。|로컬 Claude Code 세션을 사용합니다.|Utilise votre session Claude Code locale.
 Reads account balance with your Keychain API key.|キーチェーンの API キーで残高を取得します。|키체인의 API 키로 계정 잔액을 조회합니다.|Consulte le solde avec votre clé API du trousseau.
 General|一般|일반|Général
-Diagnostics|診断|진단|Diagnostic
 About|このアプリについて|정보|À propos
 Your AI limits, at a glance.|AI の利用枠をひと目で。|AI 사용 한도를 한눈에.|Vos quotas IA en un coup d’œil.
 Language also applies to widgets, the menu bar and the screen saver.|言語設定はウィジェット、メニューバー、スクリーンセーバにも適用されます。|언어 설정은 위젯, 메뉴 막대 및 화면 보호기에도 적용됩니다.|La langue s’applique aussi aux widgets, à la barre des menus et à l’économiseur d’écran.
-Revision|リビジョン|리비전|Révision
 Version|バージョン|버전|Version
-Status|状態|상태|État
-Last attempt|前回の試行|최근 시도|Dernière tentative
-Last success|前回の成功|최근 성공|Dernière réussite
-Waiting|待機中|대기 중|En attente
 Disabled|無効|비활성화됨|Désactivé
 Windows|利用枠の期間|한도 기간|Périodes de quota
 Balance|残高|잔액|Solde
@@ -108,9 +101,7 @@ Background|背景|배경|Arrière-plan
 Black|黒|검정|Noir
 Burn-in Protection|焼き付き防止|번인 방지|Protection contre le marquage
 Preview|プレビュー|미리보기|Aperçu
-Repair Display Export|表示データを修復|표시 데이터 복구|Réparer les données d’affichage
 Check Widgets|ウィジェットを確認|위젯 확인|Vérifier les widgets
-Copy Sanitized Diagnostics|機密情報を除いた診断をコピー|민감 정보를 제거한 진단 복사|Copier le diagnostic anonymisé
 Settings|設定|설정|Réglages
 Updated|更新|업데이트|Mis à jour
 Last updated|最終更新|최근 업데이트|Dernière mise à jour
@@ -156,7 +147,6 @@ Refresh finished.|更新が完了しました。|새로고침이 완료되었습
 Display replica repaired.|表示データを修復しました。|표시 데이터를 복구했습니다.|Données d’affichage réparées.
 DeepSeek API key saved in Keychain.|DeepSeek API キーをキーチェーンに保存しました。|DeepSeek API 키를 키체인에 저장했습니다.|Clé API DeepSeek enregistrée dans le trousseau.
 DeepSeek API key removed.|DeepSeek API キーを削除しました。|DeepSeek API 키를 제거했습니다.|Clé API DeepSeek supprimée.
-Sanitized diagnostics copied.|機密情報を除いた診断をコピーしました。|민감 정보를 제거한 진단을 복사했습니다.|Diagnostic anonymisé copié.
 STALE · LAST KNOWN VALUE|期限切れ · 前回の値|오래된 데이터 · 마지막 값|PÉRIMÉ · DERNIÈRE VALEUR
 API key required in Settings|設定で API キーを入力してください|설정에 API 키를 입력하세요|Saisissez une clé API dans les réglages
 Provider is disabled|サービスは無効です|서비스가 비활성화되어 있습니다|Fournisseur désactivé
@@ -221,13 +211,7 @@ Provider-supported undocumented API|提供元対応の非公開 API|제공자 �
 Community-verified source|コミュニティ検証済みソース|커뮤니티 검증 소스|Source vérifiée par la communauté
 Source not verified|未検証のソース|미검증 소스|Source non vérifiée
 Widgets|ウィジェット|위젯|Widgets
-Widget extension registered|ウィジェット拡張の登録|위젯 확장 등록|Extension de widget enregistrée
-Installed widget instances|追加済みウィジェット数|추가된 위젯 수|Nombre de widgets ajoutés
-Not checked|未確認|확인 전|Non vérifié
-Zero instances means no widgets have been added; it does not mean the extension is missing.|0 はウィジェットが未追加であることを示し、拡張の欠落を意味しません。|0은 위젯이 아직 추가되지 않았다는 뜻이며 확장이 없다는 뜻은 아닙니다.|Zéro signifie qu’aucun widget n’a été ajouté, pas que l’extension est absente.
 Local aggregation status; validate separately to check API connectivity.|ローカル集計の状態です。API 接続は検証ボタンで確認してください。|로컬 집계 상태입니다. API 연결은 검증 버튼으로 따로 확인하세요.|État de l’agrégation locale. Vérifiez séparément la connexion API.
-Advanced|詳細|고급|Avancé
-Build|ビルド|빌드|Build
 Licenses|ライセンス|라이선스|Licences
 Provider names and logos belong to their respective owners.|提供元の名称とロゴは各権利者に帰属します。|제공자 이름과 로고는 각 소유자의 자산입니다.|Les noms et logos des fournisseurs appartiennent à leurs propriétaires.
 Estimated Cost · Observed Today|推定費用 · 本日の観測使用量|예상 비용 · 오늘 관측 사용량|Coût estimé · Usage observé aujourd’hui
@@ -426,8 +410,6 @@ Notifications are disabled in System Settings.|システム設定で通知が無
 Open Notification Settings|通知設定を開く|알림 설정 열기|Ouvrir les réglages de notifications
 Allow Notifications…|通知を許可…|알림 허용…|Autoriser les notifications…
 Notification request failed. Please try again.|通知の要求に失敗しました。再試行してください。|알림 요청에 실패했습니다. 다시 시도하세요.|Échec de la demande de notification. Réessayez.
-Codex weekly limit reset|Codex の週間上限がリセットされました|Codex 주간 한도가 초기화되었습니다|Limite hebdomadaire Codex réinitialisée
-Codex 5-hour limit reset|Codex の5時間上限がリセットされました|Codex 5시간 한도가 초기화되었습니다|Limite Codex de 5 heures réinitialisée
 %@ · A new quota window has started.|%@ · 新しい利用枠の期間が始まりました。|%@ · 새로운 한도 기간이 시작되었습니다.|%@ · Une nouvelle période de quota a commencé.
 All models|すべてのモデル|모든 모델|Tous les modèles
 Reset time unavailable|リセット時刻不明|초기화 시간 알 수 없음|Réinitialisation inconnue
@@ -535,7 +517,6 @@ Claude and Antigravity are read no more often than every 5 minutes. Each source'
 Clear|消去|지우기|Effacer
 Codex app or a browser sign-in|Codex アプリまたはブラウザログイン|Codex 앱 또는 브라우저 로그인|App Codex ou connexion navigateur
 Codex on this Mac|この Mac の Codex|이 Mac의 Codex|Codex sur ce Mac
-Codex quotas|Codex の利用枠|Codex 한도|Quotas Codex
 Command-line sign-in|コマンドラインログイン|명령줄 로그인|Connexion en ligne de commande
 Connect|接続|연결|Connecter
 Connected|接続済み|연결됨|Connecté
@@ -570,7 +551,6 @@ Not selected in macOS|macOS で選択されていません|macOS에서 선택되
 Nothing found. A service with a Responses-compatible API can be added as a custom API.|見つかりませんでした。Responses 互換 API のサービスはカスタム API として追加できます。|찾을 수 없습니다. Responses 호환 API를 제공하는 서비스는 사용자 지정 API로 추가할 수 있습니다.|Aucun résultat. Un service compatible avec l’API Responses peut être ajouté comme API personnalisée.
 OK|OK|확인|OK
 Open Again…|もう一度開く…|다시 열기…|Rouvrir…
-Open…|開く…|열기…|Ouvrir…
 Optional|任意|선택 사항|Facultatif
 Other|その他|기타|Autres
 Overview|概要|개요|Vue d’ensemble
@@ -586,7 +566,6 @@ Provider unavailable|サービスを利用できません|서비스를 사용할
 Quota|利用枠|한도|Quota
 Quota is low|残りの利用枠が少ない|한도 부족|Quota bas
 QuotaClock may not send notifications yet.|QuotaClock の通知はまだ許可されていません。|QuotaClock의 알림이 아직 허용되지 않았습니다.|QuotaClock n’est pas encore autorisé à envoyer des notifications.
-Quotas of other services|その他のサービスの利用枠|다른 서비스의 한도|Quotas des autres services
 Read this service's sign-in from your browser|ブラウザにあるこのサービスのログイン情報を読み取る|브라우저에서 이 서비스의 로그인 정보 읽기|Lire la connexion à ce service dans votre navigateur
 Read this source|このソースを読み取る|이 소스 읽기|Lire cette source
 Read through|読み取り方法|읽기 방식|Mode de lecture
@@ -627,16 +606,12 @@ Style|スタイル|스타일|Style
 The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.|メインカードはパネル、ウィジェット、スクリーンセーバの先頭に表示されます。サービスを選ぶとログイン中のアカウントに追従し、アカウントを選ぶと固定されます。|메인 카드는 패널, 위젯, 화면 보호기에서 맨 앞에 표시됩니다. 서비스를 선택하면 로그인된 계정을 따르고, 계정을 선택하면 그 계정으로 고정됩니다.|La carte principale vient en premier dans le panneau, les widgets et l’économiseur. Choisissez un service pour suivre son compte connecté, ou un compte pour le garder en place.
 The nickname tells your accounts apart, for example Work or Personal.|ニックネームはアカウントの区別に使います（例：Work、Personal）。|닉네임은 계정을 구분하는 데 쓰입니다. 예: Work, Personal.|Le surnom distingue vos comptes, par exemple Work ou Personal.
 The saved settings of this service cannot be read. They are left as they are.|このサービスの保存済み設定を読み取れないため、変更せずに残しています。|이 서비스의 저장된 설정을 읽을 수 없어 그대로 둡니다.|Les réglages enregistrés de ce service sont illisibles. Ils sont laissés tels quels.
-The state of every source and of the widgets, without account names, keys or quota figures. Useful when reporting a problem.|各ソースとウィジェットの状態です。アカウント名、キー、利用枠の数値は含みません。問題の報告に役立ちます。|각 소스와 위젯의 상태입니다. 계정 이름, 키, 한도 수치는 포함하지 않습니다. 문제를 알릴 때 유용합니다.|L’état de chaque source et des widgets, sans nom de compte, clé ni chiffre de quota. Utile pour signaler un problème.
 Theme|テーマ|테마|Thème
 This removes its saved login and its quota history. Codex remains signed in.|保存されたログイン情報と利用枠の履歴を削除します。Codex はログインしたままです。|저장된 로그인 정보와 한도 기록이 삭제됩니다. Codex 로그인은 유지됩니다.|Supprime la connexion enregistrée et l’historique du quota. Codex reste connecté.
 Topped up|チャージ|충전|Rechargé
 Trend|推移|추이|Évolution
 Version %@ is available|バージョン %@ が利用できます|버전 %@ 사용 가능|La version %@ est disponible
 View Update…|アップデートを表示…|업데이트 보기…|Voir la mise à jour…
-Welcome guide|ようこそガイド|시작 가이드|Guide de bienvenue
-When a quota resets|利用枠がリセットされたとき|한도가 초기화될 때|À la réinitialisation
-When something runs out|残りが少なくなったとき|곧 소진될 때|Avant épuisement
 Widgets and Screen Saver|ウィジェットとスクリーンセーバ|위젯 및 화면 보호기|Widgets et économiseur
 Will run out before it resets|リセット前に尽きる見込み|초기화 전에 소진될 때|Sera épuisé avant la réinitialisation
 Workspace, project or deployment ID|ワークスペース、プロジェクト、またはデプロイメント ID|작업공간, 프로젝트 또는 배포 ID|ID d’espace de travail, de projet ou de déploiement
@@ -758,8 +733,40 @@ No login found on this Mac. Add a service with a sign-in or an API key.|この M
 Notify when a quota resets|枠がリセットされたら通知|한도가 초기화되면 알림|Notifier quand un quota se réinitialise
 %1$d of %2$d shown|%2$d件中%1$d件を表示|%2$d개 중 %1$d개 표시|%1$d sur %2$d affichées
 Choose in macOS…|macOSで選択…|macOS에서 선택…|Choisir…
-Help|ヘルプ|도움말|Aide
 Install or Update…|インストール・更新…|설치 또는 업데이트…|Installer…
 Sources and Alerts|ソースと通知|소스 및 알림|Sources et alertes
 Startup and refresh|起動と更新|시작 및 새로 고침|Démarrage et actualisation
 Where each source is shown|各ソースの表示先|소스별 표시 위치|Où afficher chaque source
+Attach an error report|エラーレポートを添付|오류 보고서 첨부|Joindre un rapport d’erreur
+Continue on GitHub|GitHub で続ける|GitHub에서 계속|Continuer sur GitHub
+Copy Report|レポートをコピー|보고서 복사|Copier le rapport
+Do you like QuotaClock?|QuotaClock は役に立っていますか？|QuotaClock이 마음에 드시나요?|QuotaClock vous plaît ?
+Drop %@ here.|%@ をここにドロップしてください。|%@을(를) 여기에 놓아 주세요.|Déposez %@ ici.
+Every 5-hour and weekly quota that was used and fills up again, early resets included.|使用した5時間・週間の利用枠が元に戻ったときに通知します。早めのリセットも含みます。|사용한 5시간 및 주간 한도가 다시 채워지면 알립니다. 조기 초기화도 포함됩니다.|Chaque quota de 5 heures ou hebdomadaire entamé qui se recharge, réinitialisations anticipées comprises.
+Feedback|フィードバック|의견 보내기|Commentaires
+Feedback and help|フィードバックとヘルプ|의견 및 도움말|Commentaires et aide
+Figures stand still?|数値が更新されない場合|수치가 갱신되지 않나요?|Les chiffres ne bougent plus ?
+Give a Star on GitHub|GitHub で Star を付ける|GitHub에서 Star 주기|Donner une étoile sur GitHub
+Hide|隠す|숨기기|Masquer
+It is free and open source. A Star on GitHub costs nothing and is the best encouragement for its author.|無料のオープンソースです。GitHub の Star は無料で、作者にとって何よりの励みになります。|무료 오픈 소스입니다. GitHub의 Star는 무료이며 제작자에게 가장 큰 힘이 됩니다.|Gratuit et open source. Une étoile sur GitHub ne coûte rien et c’est le meilleur des encouragements pour son auteur.
+New here?|はじめての方へ|처음이신가요?|Vous débutez ?
+Open the Guide|ガイドを開く|가이드 열기|Ouvrir le guide
+Opens a filled-in page on GitHub in your browser. You can still change it there before you send it. It needs a GitHub account, and everyone can read it.|入力済みの GitHub ページをブラウザで開きます。送信前に編集できます。GitHub アカウントが必要で、内容は誰でも読めます。|내용이 채워진 GitHub 페이지를 브라우저에서 엽니다. 보내기 전에 수정할 수 있습니다. GitHub 계정이 필요하며 누구나 볼 수 있습니다.|Ouvre dans votre navigateur une page GitHub déjà remplie, encore modifiable avant l’envoi. Un compte GitHub est nécessaire et tout le monde peut la lire.
+Quota alerts|利用枠の通知|한도 알림|Alertes de quota
+Repair|修復|복구|Réparer
+See what is in it|内容を見る|내용 보기|Voir le contenu
+Service quota resets|サービスの利用枠のリセット|서비스 한도 초기화|Réinitialisation des quotas
+Show in Finder|Finder に表示|Finder에서 보기|Afficher dans le Finder
+Something wrong or missing?|問題やご要望はありますか？|문제나 제안이 있으신가요?|Un problème ou une idée ?
+Tell the author. An error report can go along with it, and you see beforehand what is in it.|作者に伝えられます。エラーレポートを添付でき、内容は事前に確認できます。|제작자에게 알려 주세요. 오류 보고서를 첨부할 수 있으며 내용을 미리 볼 수 있습니다.|Dites-le à l’auteur. Vous pouvez joindre un rapport d’erreur et en voir le contenu au préalable.
+The page is open in your browser. Drag the archive selected in the Finder into its text field, then send it there.|ブラウザでページを開きました。Finder で選択されているアーカイブを入力欄にドラッグし、そこから送信してください。|브라우저에서 페이지를 열었습니다. Finder에서 선택된 압축 파일을 입력란으로 드래그한 뒤 그곳에서 보내세요.|La page est ouverte dans votre navigateur. Faites glisser l’archive sélectionnée dans le Finder vers le champ de texte, puis envoyez-la.
+The page is open in your browser. Look it over and send it there.|ブラウザでページを開きました。確認してから送信してください。|브라우저에서 페이지를 열었습니다. 확인한 뒤 그곳에서 보내세요.|La page est ouverte dans votre navigateur. Relisez-la, puis envoyez-la.
+The report could not be packed. Please try again.|レポートを圧縮できませんでした。もう一度お試しください。|보고서를 압축하지 못했습니다. 다시 시도해 주세요.|Le rapport n’a pas pu être archivé. Réessayez.
+The welcome guide connects your AI accounts and sets up the menu bar and alerts, in three steps.|ようこそガイドでは、AI アカウントの接続からメニューバーと通知の設定までを3ステップで行えます。|시작 가이드에서 AI 계정 연결부터 메뉴 막대와 알림 설정까지 세 단계로 마칠 수 있습니다.|Le guide de bienvenue connecte vos comptes d’IA et règle la barre des menus et les alertes, en trois étapes.
+Versions, the state of every source, the app's log of the last day and its crash reports. Names, email addresses, keys and quota figures are left out.|バージョン、各ソースの状態、直近1日のログ、クラッシュレポートが含まれます。名前、メールアドレス、キー、利用枠の数値は含まれません。|버전, 각 소스의 상태, 최근 하루의 로그와 충돌 보고서가 포함됩니다. 이름, 이메일 주소, 키, 한도 수치는 제외됩니다.|Versions, état de chaque source, journal de la dernière journée et rapports de plantage. Noms, adresses e-mail, clés et chiffres de quota sont retirés.
+What went wrong, or what is missing? What did you do just before?|何が起きましたか、または何が足りませんか？直前に何をしましたか？|무엇이 잘못되었거나 부족한가요? 직전에 무엇을 하셨나요?|Qu’est-ce qui n’a pas marché, ou que manque-t-il ? Que faisiez-vous juste avant ?
+Write…|書く…|작성…|Écrire…
+Writes the figures for the widgets and the screen saver anew.|ウィジェットとスクリーンセーバの数値を書き直します。|위젯과 화면 보호기에 쓰이는 수치를 다시 기록합니다.|Réécrit les chiffres des widgets et de l’économiseur d’écran.
+Website|ウェブサイト|웹사이트|Site web
+Back to now|現在に戻る|지금으로 돌아가기|Revenir à maintenant
+Swipe sideways or drag the bars to see earlier weeks.|左右にスワイプするかバーをドラッグすると、過去の週を表示できます。|좌우로 쓸어 넘기거나 막대를 드래그하면 이전 주를 볼 수 있습니다.|Balayez latéralement ou faites glisser les barres pour voir les semaines précédentes.

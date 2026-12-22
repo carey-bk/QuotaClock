@@ -117,6 +117,26 @@ private struct NoteRow: View {
     let text: String
     var body: some View { CardRow { Text(text).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
 }
+/// One thing to do, set apart from the settings by a tint of the app's own colour.
+private struct InviteCard: View {
+    let symbol: String, title: String, detail: String, button: String
+    let run: () -> Void
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(QuotaClockColors.accent).frame(width: 38, height: 38).background(QuotaClockColors.accent.opacity(0.16), in: Circle()).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(button, action: run).buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 13)
+        .background(QuotaClockColors.accentSelectedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(QuotaClockColors.accent.opacity(0.35), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+    }
+}
 /// How many sources a surface shows. They are chosen for all surfaces at once.
 private struct SourceCountRow: View {
     @ObservedObject var model: SnapshotController
@@ -147,6 +167,9 @@ private struct GeneralSettings: View {
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var surfaces: SurfaceLanguageSelection? { separate ? nil : model.preferences.displayedSurfaceLanguageSelection }
     var body: some View {
+        InviteCard(symbol: "book.fill", title: t("New here?"), detail: t("The welcome guide connects your AI accounts and sets up the menu bar and alerts, in three steps."), button: t("Open the Guide")) {
+            OnboardingController.shared.reopen(); AppNavigator.shared.showMain()
+        }
         SettingsCard(title: t("Appearance")) {
             CardRow {
                 let theme = PictureRow(title: t("Theme")) { AppearanceSelection(model: model, size: .medium) }
@@ -328,6 +351,9 @@ private struct SurfaceSettings: View {
                             .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true).frame(width: 260, alignment: .leading).padding(14)
                     }
                 }
+                LabeledContent { Button(t("Repair")) { model.repairExport() } } label: {
+                    InfoLabel(title: t("Figures stand still?"), info: t("Writes the figures for the widgets and the screen saver anew."))
+                }
                 SourceCountRow(model: model, place: \.availableInWidgets)
             }
         }
@@ -392,24 +418,18 @@ private struct SourceSettings: View {
     var body: some View {
         table
         if notifications.anyEnabled, !notifications.authorized { permission }
-        SettingsColumns(narrow: narrow) {
-            SettingsCard(title: t("When something runs out")) {
-                Toggle(t("Quota is low"), isOn: alert(\.low))
-                if notifications.alerts.low { threshold(QuotaFormat.percentage(notifications.alerts.lowThreshold), alert(\.lowThreshold), in: 5...90, step: 5) }
-                Toggle(isOn: alert(\.runsOutEarly)) {
-                    InfoLabel(title: t("Will run out before it resets"), info: t("Based on the average pace since the last reset. You are told once, with the time it would run out."))
-                }
-                Toggle(t("Balance is low"), isOn: alert(\.lowBalance))
-                if notifications.alerts.lowBalance {
-                    threshold(notifications.alerts.balanceThreshold.formatted(.number.precision(.fractionLength(0))), alert(\.balanceThreshold), in: 1...500, step: 1)
-                }
+        SettingsCard(title: t("Quota alerts"), info: t("Each quota alerts once per cycle and kind, while QuotaClock is running.")) {
+            Toggle(isOn: alert(\.reset)) { InfoLabel(title: t("Service quota resets"), info: t("Every 5-hour and weekly quota that was used and fills up again, early resets included.")) }
+            Toggle(t("Quota is low"), isOn: alert(\.low))
+            if notifications.alerts.low { threshold(QuotaFormat.percentage(notifications.alerts.lowThreshold), alert(\.lowThreshold), in: 5...90, step: 5) }
+            Toggle(isOn: alert(\.runsOutEarly)) {
+                InfoLabel(title: t("Will run out before it resets"), info: t("Based on the average pace since the last reset. You are told once, with the time it would run out."))
             }
-        } right: {
-            SettingsCard(title: t("When a quota resets")) {
-                Toggle(t("Codex quotas"), isOn: Binding(get: { notifications.enabled }, set: notifications.setEnabled)).disabled(notifications.requesting)
-                Toggle(t("Quotas of other services"), isOn: alert(\.reset))
-                if notifications.failed { NoteRow(text: t("Notification request failed. Please try again.")) }
+            Toggle(t("Balance is low"), isOn: alert(\.lowBalance))
+            if notifications.alerts.lowBalance {
+                threshold(notifications.alerts.balanceThreshold.formatted(.number.precision(.fractionLength(0))), alert(\.balanceThreshold), in: 1...500, step: 1)
             }
+            if notifications.failed { NoteRow(text: t("Notification request failed. Please try again.")) }
         }
         .task { await notifications.refreshPermission() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await notifications.refreshPermission() } }
@@ -441,7 +461,7 @@ private struct SourceSettings: View {
     @ViewBuilder private var table: some View {
         let shown = model.displaySources, cell: CGFloat = narrow ? 64 : 96
         if !shown.isEmpty {
-            SettingsCard(title: t("Where each source is shown"), info: t("The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.", AmbientLayoutEngine.maximumRows) + "\n\n" + t("Each quota alerts once per cycle and kind, while QuotaClock is running.")) {
+            SettingsCard(title: t("Where each source is shown"), info: t("The featured card is shown large. Up to %d more sources stand beside it, below it on portrait screens.", AmbientLayoutEngine.maximumRows)) {
                 HStack(alignment: .bottom, spacing: 0) {
                     Spacer(minLength: 0)
                     ForEach(columns) { column in
@@ -472,7 +492,7 @@ private struct AboutSettings: View {
     @ObservedObject var model: SnapshotController
     let narrow: Bool
     @ObservedObject private var updater = AppUpdater.shared
-    @State private var showingDiagnostics = false
+    @State private var showingFeedback = false
     @State private var showingLicenses = false
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
@@ -482,10 +502,14 @@ private struct AboutSettings: View {
                 VStack(alignment: .leading, spacing: 4) {
                     BrandWordmark(size: 22)
                     Text(t("Your AI limits, at a glance.")).font(.system(size: 12)).foregroundStyle(.secondary)
+                    HStack(spacing: 8) { link("Website", "globe", ProjectLinks.website); link("GitHub", "chevron.left.forwardslash.chevron.right", ProjectLinks.repository) }.padding(.top, 5)
                 }
                 Spacer(minLength: 12)
                 Text(t("Version") + " " + AppVersion.display()).font(.system(size: 12)).foregroundStyle(.secondary).textSelection(.enabled)
             }
+        }
+        InviteCard(symbol: "star.fill", title: t("Do you like QuotaClock?"), detail: t("It is free and open source. A Star on GitHub costs nothing and is the best encouragement for its author."), button: t("Give a Star on GitHub")) {
+            NSWorkspace.shared.open(ProjectLinks.repository)
         }
         SettingsColumns(narrow: narrow) {
             SettingsCard(title: t("Software Updates")) {
@@ -497,16 +521,18 @@ private struct AboutSettings: View {
                 }
             }
         } right: {
-            SettingsCard(title: t("Help")) {
-                LabeledContent(t("Welcome guide")) { Button(t("Open Again…")) { OnboardingController.shared.reopen(); AppNavigator.shared.showMain() } }
-                LabeledContent { Button(t("Open…")) { showingDiagnostics = true } } label: {
-                    InfoLabel(title: t("Diagnostics"), info: t("The state of every source and of the widgets, without account names, keys or quota figures. Useful when reporting a problem."))
+            SettingsCard(title: t("Feedback and help")) {
+                LabeledContent { Button(t("Write…")) { showingFeedback = true } } label: {
+                    InfoLabel(title: t("Something wrong or missing?"), info: t("Tell the author. An error report can go along with it, and you see beforehand what is in it."))
                 }
                 LabeledContent(t("Licenses")) { Button(t("Show")) { showingLicenses = true } }
             }
         }
-        .sheet(isPresented: $showingDiagnostics) { DiagnosticsView(model: model) }
+        .sheet(isPresented: $showingFeedback) { FeedbackView(model: model) }
         .sheet(isPresented: $showingLicenses) { LicensesView(text: t) }
+    }
+    private func link(_ title: String, _ symbol: String, _ url: URL) -> some View {
+        Link(destination: url) { Label(t(title), systemImage: symbol).font(.system(size: 11.5)) }.buttonStyle(.bordered).controlSize(.small).help(url.absoluteString)
     }
     private var checked: String {
         switch updater.outcome {
@@ -528,39 +554,6 @@ private struct SheetForm<Content: View, Actions: View>: View {
             Form { content }.formStyle(.grouped)
             HStack { actions; Spacer(); Button(done) { dismiss() }.keyboardShortcut(.defaultAction) }.padding(.horizontal, 20).padding(.vertical, 14)
         }.frame(width: 520, height: 500)
-    }
-}
-private struct DiagnosticsView: View {
-    @ObservedObject var model: SnapshotController
-    private var t: WindowText { WindowText(language: model.preferences.language) }
-    var body: some View {
-        SheetForm(title: t("Diagnostics"), done: t("Done")) {
-            Section(t("Widgets")) {
-                LabeledContent(t("Widget extension registered"), value: model.widgetRegistered.map { t($0 ? "Yes" : "No") } ?? t("Not checked"))
-                LabeledContent { Text(model.widgetInstances.map(String.init) ?? "—") } label: {
-                    InfoLabel(title: t("Installed widget instances"), info: t("Zero instances means no widgets have been added; it does not mean the extension is missing."))
-                }
-            }
-            ForEach(model.snapshot?.providers ?? []) { provider in
-                Section(provider.displayName) {
-                    ForEach(provider.activeProducts) { product in
-                        LabeledContent(product.displayName, value: t(product.health?.state.displayName ?? "Waiting"))
-                        let reliability = product.meters.first?.reliability ?? model.productDefinitions.first { $0.id == product.id }?.reliability ?? .unsupported
-                        LabeledContent(t("Source Reliability"), value: t(reliability.displayName))
-                        LabeledContent(t("Last attempt"), value: product.health?.lastAttempt.map(t.clock) ?? "—")
-                        LabeledContent(t("Last success"), value: product.health?.lastSuccess.map(t.clock) ?? "—")
-                    }
-                }
-            }
-            Section(t("Advanced")) {
-                LabeledContent(t("Build"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
-                if let snapshot = model.snapshot { LabeledContent(t("Revision")) { Text(snapshot.revision.uuidString).font(.system(size: 10, design: .monospaced)).textSelection(.enabled) } }
-                LabeledContent(t("Status"), value: t(model.status))
-            }
-        } actions: {
-            Button(t("Copy Sanitized Diagnostics"), action: model.copyDiagnostics)
-            Button(t("Repair Display Export"), action: model.repairExport)
-        }
     }
 }
 private struct LicensesView: View {

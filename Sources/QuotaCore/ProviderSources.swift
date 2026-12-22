@@ -1,6 +1,6 @@
 import Foundation
 import CoreFoundation
-
+import os
 import Security
 
 public enum ProviderFetchError: Error, LocalizedError, Sendable {
@@ -225,6 +225,14 @@ public enum ClaudeQuotaParser {
         }
         return quota
     }
+    /// Claude answers "surface" to every app but its own: the account may well have resets, they are only not told.
+    static func resetsWithheld(_ data: Data) -> String? {
+        let root = JSONField.object(try? JSONSerialization.jsonObject(with: data)), buckets = JSONField.object(root?["rate_limits"]) ?? root
+        guard let status = JSONField.object(buckets?["cedar_ember"] ?? root?["cedar_ember"]), (status["eligible"] as? Bool) == false else { return nil }
+        // Written by a server, so only a plain word may reach the log.
+        guard let reason = status["ineligible_reason"] as? String, reason.count <= 40, reason.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "_") }) else { return "not eligible" }
+        return reason
+    }
     // Optional inventory must never make otherwise valid usage unavailable or invent a zero.
     private static func resets(_ value: Any?, at date: Date) -> (count: Int, cards: [ResetCard]?)? {
         guard let status = JSONField.object(value),
@@ -302,6 +310,12 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
             return try await read(renewed, at: date)
         }
     }
+    /// Why Claude keeps its resets to itself, once in the log instead of with every refresh.
+    private static func note(_ reason: String?) {
+        guard lastReason.withLock({ last in defer { last = reason }; return last != reason }), let reason else { return }
+        refreshLog.notice("claude tells no resets: \(reason, privacy: .public)")
+    }
+    private static let lastReason = OSAllocatedUnfairLock<String?>(initialState: nil)
     private func read(_ account: (token: String, plan: String?), at date: Date) async throws -> ProviderQuota {
         let loginSource = UserDefaults.standard.string(forKey: "claude.loginSource") ?? "code"
         let token = account.token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -325,6 +339,7 @@ public struct ClaudeProviderAdapter: ProviderAdapter {
             switch http.statusCode {
             case 200:
                 var quota = try ClaudeQuotaParser.parse(data, at: date)
+                Self.note(ClaudeQuotaParser.resetsWithheld(data))
                 quota.planName = account.plan
                 quota.accountKey = LoginKey.make("claude", AccountLabel.claudeAccountID(desktop: loginSource == "desktop"))
                 if localUsageEnabled {
