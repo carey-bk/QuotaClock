@@ -123,13 +123,4 @@ public struct QuotaCycle: Equatable, Identifiable, Sendable {
         return others.contains { $0.contains { $0.start < end.addingTimeInterval(-Self.sameMoment) && $0.end > end.addingTimeInterval(Self.sameMoment) } } ? .alone : nil
     }
     static let sameMoment: TimeInterval = 1_800
-
-    /// Percentage points that went since `date`, over every turn that reaches into that time.
-    public static func used(_ cycles: [QuotaCycle], since date: Date) -> Double {
-        cycles.filter { $0.end > date }.reduce(0) { sum, cycle in
-            let first = cycle.points.first?.remaining ?? 100
-            let before = cycle.start >= date ? (cycle.beginsFull ? 100 : first) : cycle.remaining(at: date) ?? first
-            return sum + max(0, before - cycle.remaining)
-        }
-    }
 }

@@ -90,8 +90,9 @@ struct UsageFacts {
     var days: [ServiceTokens.Day] = []
     /// The services that were used in the range, largest first.
     var services: [ServiceTokens] = []
-    /// What went of each weekly quota since midnight, in percentage points.
-    var quotas: [(source: SourcePresentation, used: Double)] = []
+    /// The days of this month so far, and the model used most since midnight. Told beside today only.
+    var month: [ServiceTokens.Day] = []
+    var model: ModelTokens?
     var cacheShare: Double?
     /// The first day of any record.
     var first: Date?
@@ -290,48 +291,25 @@ struct UsageCard: View {
 
     // MARK: One line below
 
-    @ViewBuilder private var footer: some View {
-        let cached = facts.cacheShare.map { (text("Read from cache"), QuotaFormat.percentage($0)) }
-        if facts.range == .today, !facts.quotas.isEmpty {
-            HStack(spacing: 20) { quotas; if let cached { fact(cached.0, cached.1) } }
-        } else {
-            let mean = UsageRange.mean(Array(facts.range == .today ? facts.days[...] : facts.current), since: facts.first).map { (text("Daily average"), said($0)) }
-            let top = facts.range == .today ? nil : facts.current.filter { $0.value(unit) > 0 }.max { $0.value(unit) < $1.value(unit) }
-            let busiest = top.map { (text("Busiest day"), text.date($0.date, "MM/dd") + " · " + text.figures($0.tokens, $0.cost, unit, compact: true).main) }
-            let all = [mean, busiest, cached].compactMap { $0 }
-            // The last ones give way where the line is short. It must never widen the page.
-            ViewThatFits(in: .horizontal) {
-                ForEach((0...all.count).reversed(), id: \.self) { count in HStack(spacing: 20) { ForEach(all.prefix(count), id: \.0) { fact($0.0, $0.1) } } }
-            }
+    private var footer: some View {
+        let today = facts.range == .today
+        let cached = facts.cacheShare.map { (text("Read from cache"), QuotaFormat.percentage($0), "") }
+        let mean = UsageRange.mean(Array(today ? facts.days[...] : facts.current), since: facts.first).map { (text("Daily average"), said($0), "") }
+        let month = ServiceTokens.sum(facts.month).map { (text("This month"), said($0), rowNote(facts.month)) }
+        let model = facts.model.map { (text("Most used today"), $0.name + "  " + text.figures($0.tokens, $0.cost, unit, compact: true).main, costNote($0.cost, text: text)) }
+        let top = today ? nil : facts.current.filter { $0.value(unit) > 0 }.max { $0.value(unit) < $1.value(unit) }
+        let busiest = top.map { (text("Busiest day"), text.date($0.date, "MM/dd") + " · " + text.figures($0.tokens, $0.cost, unit, compact: true).main, "") }
+        // The month tells nothing new on its first day.
+        let all = (today ? [month ?? mean, model, cached] : [mean, busiest, cached]).compactMap { $0 }
+        // The last ones give way where the line is short. It must never widen the page.
+        return ViewThatFits(in: .horizontal) {
+            ForEach((0...all.count).reversed(), id: \.self) { count in HStack(spacing: 20) { ForEach(all.prefix(count), id: \.0) { fact($0.0, $0.1).help($0.2) } } }
         }
     }
     private func said(_ day: ServiceTokens.Day) -> String {
         let figures = text.figures(day.tokens, day.cost, unit, compact: true)
         return [figures.main, figures.other].compactMap { $0 }.joined(separator: " · ")
     }
-    /// As many as fit on the line. The others are named on hover.
-    private var quotas: some View {
-        let all = facts.quotas, mixed = Set(all.map(\.source.familyID)).count > 1
-        return ViewThatFits(in: .horizontal) {
-            ForEach((1...max(1, all.count)).reversed(), id: \.self) { count in
-                HStack(spacing: 13) {
-                    Text(text("Weekly quota used")).foregroundStyle(.secondary)
-                    ForEach(all.prefix(count), id: \.source.id) { item in
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            RoundedRectangle(cornerRadius: 2).fill(mixed ? ServiceInk.color(item.source.familyID, among: connected, scheme) : ServiceInk.alone).frame(width: 7, height: 7)
-                            Text(name(item.source))
-                            Text(QuotaFormat.percentage(item.used)).font(.system(size: 12, design: .serif)).monospacedDigit()
-                        }.accessibilityElement(children: .combine)
-                    }
-                    if count < all.count {
-                        Text("+\(all.count - count)").foregroundStyle(.secondary)
-                            .help(all.dropFirst(count).map { name($0.source) + " " + QuotaFormat.percentage($0.used) }.joined(separator: "\n"))
-                    }
-                }.fixedSize()
-            }
-        }
-    }
-    private func name(_ source: SourcePresentation) -> String { facts.quotas.filter { $0.source.familyID == source.familyID }.count == 1 ? source.title : source.nickname ?? source.title }
     private func fact(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title).foregroundStyle(.secondary)

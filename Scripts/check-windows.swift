@@ -188,12 +188,19 @@ import SwiftUI
         if args.contains("--guide") {
             for step in OnboardingStep.allCases {
                 await capture("0-guide-\(step.position + 1)")
+                if step == .connection {
+                    // The guide opens the same dialog as the main window, at the step of the chosen service.
+                    navigator.addService(.codex); expect(await until { front?.attachedSheet != nil }, "the guide opens the dialog"); await capture("0-guide-add")
+                    navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+                }
                 if step != OnboardingStep.allCases.last {
                     flow.move(1, reducedMotion: true)
                     expect(await until { !flow.transitioning && flow.progress.step.position == step.position + 1 }, "guide goes on to step \(step.position + 2)")
                 }
             }
-            flow.finish(); await settle(900)
+            navigator.destination = .settings(.general); flow.finish(); await settle(900)
+            expect(navigator.destination == .overview, "the guide leads to the overview")
+            if option("--only")?.hasPrefix("0-") == true { print(failures == 0 ? "PASS" : "FAIL"); exit(failures == 0 ? 0 : 1) }
         }
         let wide = option("--width").flatMap(Double.init)
         if let front, tall != nil || wide != nil, let screen = NSScreen.screens.max(by: { $0.visibleFrame.height < $1.visibleFrame.height }) {

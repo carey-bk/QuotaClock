@@ -141,6 +141,14 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(UsageRange.mean(weeks, since: weeks[7].date)?.cost?.usd ?? 0, 1, accuracy: 0.001, "days before the first record do not count")
         XCTAssertNil(UsageRange.mean([], since: nil))
     }
+    func testTheMonthBeginsOnItsFirstDay() {
+        var activity = TokenActivity()
+        activity.recordLogs("a", ["2026-11-30": ["m": 1_000], "2026-12-01": ["m": 5], "2026-12-02": ["m": 7]])
+        let month = activity.month(of: ["a"], now: local(12, 2), calendar: calendar)
+        XCTAssertEqual(month.map(\.tokens), [5, 7])
+        XCTAssertEqual(activity.month(of: ["a"], now: local(12, 1), calendar: calendar), [], "on the first it is today alone")
+        XCTAssertEqual(activity.month(of: ["a"], now: local(12, 31), calendar: calendar).count, 31)
+    }
     func testFiguresRankByTheChosenUnit() {
         func service(_ id: String, _ tokens: Int64, _ usd: Double?) -> ServiceTokens {
             ServiceTokens(id: id, title: id, days: [.init(date: local(12, 18), tokens: tokens, cost: usd.map { CostEstimate(usd: $0) }), .init(date: local(12, 19), tokens: 0)])

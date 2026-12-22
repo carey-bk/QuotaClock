@@ -1,8 +1,16 @@
 import Foundation
 
 public enum OnboardingStep: Int, CaseIterable, Codable, Sendable {
-    // Keep persisted v1 identifiers stable when inserting the appearance page.
-    case welcome = 0, appearance = 4, connection = 1, display = 2, ready = 3
+    case welcome = 0, connection = 1, display = 2
+    /// Earlier versions had a last page of its own (3) and one for the appearance (4). Progress saved there must stay readable,
+    /// or the guide would come up again for everyone who has long finished it.
+    public init(from decoder: Decoder) throws {
+        switch try decoder.singleValueContainer().decode(Int.self) {
+        case 1: self = .connection
+        case 2, 3: self = .display
+        default: self = .welcome
+        }
+    }
     public var position: Int { Self.allCases.firstIndex(of: self)! }
     public func offset(by amount: Int) -> Self? {
         let index = position + amount

@@ -53,12 +53,8 @@ struct OverviewView: View {
         facts.first = model.activity.firstDay(of: ids)
         facts.cacheShare = model.activity.cacheShare(of: ids, last: range.rawValue, now: now)
         guard range == .today else { return facts }
-        let midnight = Calendar.current.startOfDay(for: now)
-        facts.quotas = sources.compactMap { source in
-            guard model.enabled(source.id), let window = source.pools.first?.weekly, let cycles = turns?[source.id]?[window.id] else { return nil }
-            let used = QuotaCycle.used(cycles, since: midnight)
-            return used >= 0.5 ? (source, used) : nil
-        }.sorted { $0.used > $1.used }
+        facts.month = model.activity.month(of: ids, now: now)
+        facts.model = model.activity.models(last: 1, of: ids, now: now).ranked(by: unit) { $0.value($1) }.first
         return facts
     }
     private func habits(_ width: CGFloat) -> some View {

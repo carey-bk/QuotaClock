@@ -182,23 +182,18 @@ struct QuotaAlertCopy {
     }
 }
 
-/// The alert switches of the welcome guide. Thresholds and single sources are set in Settings.
+/// The two alerts most people want, for the welcome guide. All kinds, thresholds and single sources are in Settings.
 struct QuotaNotificationSettings: View {
     let language: AppLanguage
     @ObservedObject private var notifications = QuotaNotifications.shared
     @Environment(\.scenePhase) private var scenePhase
     private func t(_ key: String) -> String { AppText.value(key, language) }
-    private func alert(_ path: WritableKeyPath<QuotaAlertSettings, Bool>) -> Binding<Bool> {
-        Binding(get: { notifications.alerts[keyPath: path] }, set: { value in notifications.updateAlerts { $0[keyPath: path] = value } })
-    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(t("Notify when a quota runs low"), isOn: alert(\.low))
-            Toggle(t("Notify when a quota will run out before it resets"), isOn: alert(\.runsOutEarly))
-            Toggle(t("Notify when a balance runs low"), isOn: alert(\.lowBalance))
-            Toggle(t("Notify when Codex limits reset"), isOn: Binding(get: { notifications.enabled }, set: notifications.setEnabled))
-                .disabled(notifications.requesting)
-            Toggle(t("Notify when other services reset"), isOn: alert(\.reset))
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(t("Notify when a quota runs low"), isOn: Binding(get: { notifications.alerts.low }, set: { value in notifications.updateAlerts { $0.low = value } }))
+            Toggle(t("Notify when a quota resets"), isOn: Binding(get: { notifications.enabled || notifications.alerts.reset }, set: { value in
+                notifications.setEnabled(value); notifications.updateAlerts { $0.reset = value }
+            })).disabled(notifications.requesting)
             if notifications.anyEnabled && !notifications.authorized { permission }
             if notifications.failed { Text(t("Notification request failed. Please try again.")).font(.system(size: 11)).foregroundStyle(.secondary) }
         }

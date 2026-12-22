@@ -335,6 +335,11 @@ public struct TokenActivity: Codable, Equatable, Sendable {
                   localTokens: Self.sum(services.map { localTokens($0, on: day.key) }))
         }
     }
+    /// The days of this month with today as the last one. Empty on the first of a month, when they are today alone.
+    public func month(of services: [String], now: Date, calendar: Calendar = .current) -> [ServiceTokens.Day] {
+        let day = calendar.component(.day, from: now)
+        return day > 1 ? totals(last: day, of: services, now: now, calendar: calendar) : []
+    }
     /// Models by tokens on this Mac, largest first. One model counts once, whichever app or effort level used it.
     public func models(last count: Int, of services: [String], now: Date, calendar: Calendar = .current) -> [ModelTokens] {
         var found: [String: Int64] = [:]

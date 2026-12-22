@@ -28,7 +28,8 @@ import QuotaCore
         if progress.completedAt != nil { progress.move(to: .welcome) }
         isPresented = true
     }
-    func finish() { progress.finish(); persist(); isPresented = false }
+    /// Leads to the overview, whatever the dialog of the guide or an earlier page had chosen.
+    func finish() { progress.finish(); persist(); AppNavigator.shared.destination = .overview; isPresented = false }
     func deferSetup() { progress.deferSetup(); persist(); isPresented = false }
     private func persist() { if persists { try? progress.save() } }
 }
@@ -37,6 +38,7 @@ import QuotaCore
 struct QuotaClockRootView: View {
     @ObservedObject var model: SnapshotController
     @StateObject private var onboarding: OnboardingController
+    @ObservedObject private var navigator = AppNavigator.shared
     init(model: SnapshotController, flow: OnboardingController? = nil) {
         self.model = model
         _onboarding = StateObject(wrappedValue: flow ?? (model.onboardingPreview ? OnboardingController(persists: false) : .shared))
@@ -45,11 +47,13 @@ struct QuotaClockRootView: View {
         Group {
             if onboarding.isPresented { OnboardingView(model: model, flow: onboarding) }
             else { MainWindowView(model: model) }
-        }.background(OnboardingWindowChrome(immersive: onboarding.isPresented))
+        }
+        .background(OnboardingWindowChrome(immersive: onboarding.isPresented))
+        .sheet(isPresented: $navigator.addingService) { AddServiceView(model: model, step: navigator.firstStep) }
     }
 }
 
-/// The guide fills a fixed window without a title bar; leaving it restores an ordinary window.
+/// The guide fills a fixed window without a title bar; leaving it restores an ordinary window, as large and in the place it had before.
 struct OnboardingWindowChrome: NSViewRepresentable {
     let immersive: Bool
     func makeNSView(context: Context) -> ChromeView { ChromeView() }
@@ -57,11 +61,16 @@ struct OnboardingWindowChrome: NSViewRepresentable {
     final class ChromeView: NSView {
         var immersive = false
         private var applied: Bool?
+        /// The main window as the guide found it. A first launch opens with the guide and has none.
+        private var before: NSRect?
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); configure() }
         func configure() {
+            guard let window, applied != immersive else { return }
             // Nothing to undo in a window that never showed the guide.
-            guard let window, applied != immersive, immersive || applied != nil else { return }
+            let untouched = applied == nil && !immersive
+            if immersive, applied == false { before = window.frame }
             applied = immersive
+            if untouched { return }
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window else { return }
                 let immersive = self.immersive, available = window.screen?.visibleFrame.size ?? NSSize(width: 1100, height: 750)
@@ -73,6 +82,7 @@ struct OnboardingWindowChrome: NSViewRepresentable {
                 window.isMovableByWindowBackground = immersive
                 window.contentMinSize = NSSize(width: 820, height: immersive ? 600 : 560)
                 window.contentMaxSize = immersive ? NSSize(width: 1600, height: 1200) : NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+                if !immersive, let before = self.before { window.setFrame(window.constrainFrameRect(before, to: window.screen), display: true); return }
                 window.setContentSize(NSSize(width: min(immersive ? 820 : 980, available.width - 40), height: min(immersive ? 600 : 700, available.height - 60)))
                 window.center()
             }

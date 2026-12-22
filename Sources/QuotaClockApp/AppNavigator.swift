@@ -29,8 +29,10 @@ enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surface
             }
         }
     }
-    /// The dialog for adding a service, shown on the main window.
+    /// The dialog for adding a service, shown on the main window or over the welcome guide.
     @Published var addingService = false
+    /// Where that dialog begins, when a service was already chosen.
+    private(set) var firstStep: AddServiceView.Step?
     /// The settings of the source on show, as a dialog over its page.
     @Published var editingSource = false
     /// Off in automated checks, which must not take the keyboard from whoever is using the Mac.
@@ -55,8 +57,9 @@ enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surface
         settingsPage = target
         showMain(.settings(target))
     }
-    func addService() {
+    func addService(_ step: AddServiceView.Step? = nil) {
         showMain(.overview)
+        firstStep = step
         addingService = true
     }
     /// SwiftUI shows a window without always ordering it above other apps' windows.

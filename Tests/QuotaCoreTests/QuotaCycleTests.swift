@@ -95,15 +95,6 @@ final class QuotaCycleTests: XCTestCase {
         // Read within the first hour, the beginning is as good as known.
         XCTAssertEqual(turns([(-9.5, 90, 158), (0, 80, 158)])[0].remaining(at: at(-9.75)) ?? 0, 95, accuracy: 0.001)
     }
-    func testUsedSinceMidnightAddsUpEveryTurn() {
-        let found = turns([(-60, 70, 100), (-14, 50, 100), (-10, 46, 100), (-6, 30, 100), (-5, 100, 163), (-4, 100, 164), (-3, 95, 165), (0, 90, 165)])
-        XCTAssertEqual(QuotaCycle.used(found, since: at(-12)), 48 - 30 + 10, accuracy: 0.001)
-        XCTAssertEqual(QuotaCycle.used(found, since: at(1)), 0)
-        XCTAssertEqual(QuotaCycle.used([], since: at(-12)), 0)
-        // Joined under way: what was gone before is not of today.
-        let joined = turns([(-30, 10, 20), (-5, 60, 21), (0, 55, 21)])
-        XCTAssertEqual(QuotaCycle.used(joined, since: at(-12)), 5, accuracy: 0.001)
-    }
 
     // MARK: The course of one turn
 

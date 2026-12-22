@@ -35,34 +35,15 @@ struct AddServiceView: View {
 
     // MARK: Browsing
 
-    private static let local = ["codex", "claude-code", "antigravity"], common = ["gemini", "deepseek", "kimi", "glm", "bailian"]
+    private static let local = LocalLogins.order, common = ["gemini", "deepseek", "kimi", "glm", "bailian"]
     /// Other names people look for.
     private static let aliases: [String: String] = [
         "codex": "openai chatgpt", "claude-code": "anthropic", "antigravity": "google gemini", "gemini": "google bard app", "glm": "智谱 智譜 bigmodel z.ai", "kimi": "月之暗面 moonshot", "bailian": "百炼 百煉 通义 通義 qwen 阿里云 alibaba dashscope",
         "engine-doubao": "豆包 字节 volcengine", "engine-moonshot": "月之暗面", "engine-mimo": "小米", "engine-stepfun": "阶跃星辰", "engine-alibaba": "阿里云 百炼 通义", "engine-qwencloud": "通义 阿里云", "engine-zai": "智谱", "engine-grok": "xai"
     ]
-    private struct Entry: Identifiable { let id: String, name: String, detail: String }
-    private func entry(_ id: String) -> Entry {
-        if let engine = ProviderEngineCatalog.all.first(where: { $0.providerID == id }) {
-            let methods = engine.sources.filter { $0 != "auto" }.map { ConnectionFields.method($0, t) }
-            return Entry(id: id, name: engine.name, detail: methods.joined(separator: " · "))
-        }
-        let detail: String
-        switch id {
-        case "codex":
-            let count = model.accounts.filter { $0.providerID == "codex" }.count
-            detail = count == 0 ? t("Codex app or a browser sign-in") : t("%d accounts connected", count)
-        case "claude-code": detail = "Claude Code · Claude Desktop"
-        case "antigravity": detail = t("Antigravity on this Mac")
-        case "gemini": detail = t("Gemini app · Google sign-in in QuotaClock")
-        case "glm": detail = t("API key of the coding plan")
-        case "bailian": detail = t("Command-line sign-in")
-        default: detail = t("API Key")
-        }
-        return Entry(id: id, name: t(ProviderCatalog.name(id)), detail: detail)
-    }
-    private var engines: [Entry] { ProviderEngineCatalog.all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { entry($0.providerID) } }
-    private var results: [Entry] {
+    private func entry(_ id: String) -> ServiceEntry { ServiceEntry(id, model: model) }
+    private var engines: [ServiceEntry] { ProviderEngineCatalog.all.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { entry($0.providerID) } }
+    private var results: [ServiceEntry] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return ((Self.local + Self.common).map(entry) + engines).filter { item in
             let text = item.name + " " + item.id + " " + (Self.aliases[item.id] ?? "")
@@ -101,31 +82,74 @@ struct AddServiceView: View {
         .onAppear { searching = true }
         .task { signedIn = model.onboardingPreview ? Set(Self.local) : await Task.detached { LocalLogins.found() }.value }
     }
-    private func row(_ item: Entry) -> some View {
-        let connected = isConnected(item.id)
-        return Button { choose(item.id) } label: {
-            HStack(spacing: 10) {
-                ServiceLogo(id: item.id, name: item.name)
-                VStack(alignment: .leading, spacing: 1) { Text(item.name).font(.system(size: 14, design: .serif)); Text(item.detail).font(.system(size: 10)).foregroundStyle(.secondary) }.lineLimit(1)
-                Spacer()
-                if connected, item.id != "claude-code" { Label(t("Connected"), systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary) }
-                else if item.id == "codex" && model.accounts.contains(where: { $0.providerID == "codex" }) || item.id == "claude-code" && connected { Text(t("Add another")).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.primary.opacity(0.08), in: Capsule()) }
-                else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary) }
-            }.contentShape(Rectangle())
+    private func row(_ item: ServiceEntry) -> some View {
+        Button { choose(item.id) } label: {
+            ServiceRow(entry: item) {
+                if !item.connected { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary) }
+                else if Self.first(for: item.id, model) != nil { ServiceRow<EmptyView>.capsule(t("Add another")) }
+                else { ServiceRow<EmptyView>.connected(t("Connected")) }
+            }
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
-    /// Nothing is left to connect here, so choosing it shows the source instead.
-    private func isConnected(_ id: String) -> Bool {
-        id != "codex" && model.productDefinitions.filter { $0.providerID == id && $0.supported }.allSatisfy { model.platform.enabledProducts.contains($0.id) }
+    /// The step that connects a service, or another account of it. Nil when nothing is left to connect.
+    static func first(for id: String, _ model: SnapshotController) -> Step? {
+        if id == "codex" { return .codex }
+        let connected = ServiceEntry.isConnected(id, model)
+        return connected ? (id == "claude-code" ? .claudeAccount : nil) : .service(id)
     }
     private func choose(_ id: String) {
-        if id == "claude-code", isConnected(id) { model.accountFeedback = nil; step = .claudeAccount }
-        else if isConnected(id) { close(id) } else if id == "codex" { model.accountFeedback = nil; step = .codex } else { step = .service(id) }
+        guard let next = Self.first(for: id, model) else { return close(id) } // Shows the source instead.
+        model.accountFeedback = nil; step = next
     }
+}
+
+/// A service as the lists of the dialog and the welcome guide show it.
+@MainActor struct ServiceEntry: Identifiable {
+    let id: String, name: String, detail: String, connected: Bool
+    init(_ id: String, model: SnapshotController) {
+        let t = WindowText(language: model.preferences.language)
+        self.id = id; connected = Self.isConnected(id, model)
+        if let engine = ProviderEngineCatalog.all.first(where: { $0.providerID == id }) {
+            name = engine.name; detail = engine.sources.filter { $0 != "auto" }.map { ConnectionFields.method($0, t) }.joined(separator: " · ")
+            return
+        }
+        if let api = model.customAPIs.first(where: { $0.providerID == id }) { name = api.name; detail = t("Custom API"); return }
+        name = t(ProviderCatalog.name(id))
+        switch id {
+        case "codex":
+            let count = model.accounts.filter { $0.providerID == "codex" }.count
+            detail = count == 0 ? t("Codex app or a browser sign-in") : t("%d accounts connected", count)
+        case "claude-code": detail = "Claude Code · Claude Desktop"
+        case "antigravity": detail = t("Antigravity on this Mac")
+        case "gemini": detail = t("Gemini app · Google sign-in in QuotaClock")
+        case "glm": detail = t("API key of the coding plan")
+        case "bailian": detail = t("Command-line sign-in")
+        default: detail = t("API Key")
+        }
+    }
+    static func isConnected(_ id: String, _ model: SnapshotController) -> Bool {
+        id == "codex" ? model.accounts.contains { $0.providerID == "codex" }
+            : model.productDefinitions.filter { $0.providerID == id && $0.supported }.allSatisfy { model.platform.enabledProducts.contains($0.id) }
+    }
+}
+struct ServiceRow<Trailing: View>: View {
+    let entry: ServiceEntry
+    @ViewBuilder let trailing: () -> Trailing
+    var body: some View {
+        HStack(spacing: 10) {
+            ServiceLogo(id: entry.id, name: entry.name)
+            VStack(alignment: .leading, spacing: 1) { Text(entry.name).font(.system(size: 14, design: .serif)); Text(entry.detail).font(.system(size: 10)).foregroundStyle(.secondary) }.lineLimit(1)
+            Spacer()
+            trailing()
+        }.contentShape(Rectangle())
+    }
+    static func capsule(_ title: String) -> some View { Text(title).font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.primary.opacity(0.08), in: Capsule()) }
+    static func connected(_ title: String) -> some View { Label(title, systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary) }
 }
 
 /// Which of the services that read a local login have one. Only looks at which account files exist, never at credentials.
 enum LocalLogins {
+    static let order = ["codex", "claude-code", "antigravity"]
     static func found(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Set<String> {
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(path).path) }
         var result: Set<String> = []

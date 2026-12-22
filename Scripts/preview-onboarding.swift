@@ -23,7 +23,7 @@ import QuotaCore
         if args.contains("--check-flow") {
             let lock = OnboardingController(persists: false)
             lock.move(1, reducedMotion: false); lock.move(1, reducedMotion: false)
-            precondition(lock.progress.step == .appearance && lock.transitioning)
+            precondition(lock.progress.step == .connection && lock.transitioning)
             let skipped = OnboardingController(persists: false, startingStep: .display)
             skipped.deferSetup()
             precondition(!skipped.isPresented && skipped.progress.disposition == .deferred)
@@ -44,7 +44,6 @@ import QuotaCore
         window.isReleasedWhenClosed = false
         window.title = "QuotaClock — Isolated Onboarding Preview"
         window.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
-        if args.contains("--failure") { model.accountFeedback = "No Codex login found. Open Codex, sign in, then retry." }
         if args.contains("--saved") {
             let account = ProviderAccount(signature: "Preview", identityKey: "synthetic-preview-only", connection: .currentSession)
             model.accounts = [account]

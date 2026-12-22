@@ -52,31 +52,3 @@ import QuotaCore
         }
     }
 }
-
-struct ScreenSaverSetupView: View {
-    let language: AppLanguage
-    @StateObject private var system: ScreenSaverSystemController
-    init(language: AppLanguage, preview: Bool = false) {
-        self.language = language
-        _system = StateObject(wrappedValue: ScreenSaverSystemController(preview: preview))
-    }
-    private func t(_ key: String) -> String { AppText.value(key, language) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: system.selected == true ? "checkmark.circle.fill" : "display")
-                    .foregroundStyle(system.selected == true ? Color.green : Color.secondary)
-                Text(t(system.selected == true ? "QuotaClock is selected in macOS" : system.installed ? "Select QuotaClock in macOS" : "Install QuotaClock.saver first"))
-                    .font(.system(size: 12, weight: .medium))
-            }
-            Text(t(system.installed
-                ? "Open Screen Saver in System Settings, choose Custom, then QuotaClock. Installation alone does not select it."
-                : "Double-click QuotaClock.saver in the installer, then select QuotaClock in macOS Screen Saver settings."))
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(t("Open Screen Saver Settings"), action: system.openSettings).controlSize(.small)
-            if let error = system.error { Text(t(error)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-        }
-        .onAppear { system.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh() }
-    }
-}

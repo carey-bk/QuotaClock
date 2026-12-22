@@ -86,6 +86,7 @@
 		AEE72A01679B09840064D238 /* SourceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75517CCCCC6DB941F40AFE7A /* SourceCard.swift */; };
 		AF39D48B1C59F83ED647205C /* CodexDesktopSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996AB6523227D97461F078EB /* CodexDesktopSwitch.swift */; };
 		B0EA6C404F3DFB24AD26E89E /* thumbnail.png in Resources */ = {isa = PBXBuildFile; fileRef = C395FCB91715607C00321711 /* thumbnail.png */; };
+		B21E33B6C3AC784511F3C999 /* ScreenSaverSystemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E6CE1E72387B89A1ADE4CAC /* ScreenSaverSystemController.swift */; };
 		B233E434056A69A2651C6D0B /* ProviderCardStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5D96DA72B8C39EEFBF28C9 /* ProviderCardStats.swift */; };
 		B494B5DF36D88618E7B0E844 /* MenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3336B1F4CF94DA65C03B0BB /* MenuPanelView.swift */; };
 		B6ED9C4DB0DF108A6C954701 /* SourceHanSans-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E5C5E07CCE15D3752786C4C6 /* SourceHanSans-LICENSE.txt */; };
@@ -100,7 +101,6 @@
 		D4F1C184003E5F68FB6A4880 /* SleepObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60868742E6DB7EE6B7095FC3 /* SleepObserver.swift */; };
 		D6233A06AD7D17561D84F831 /* AppLogoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD4F9D24ACB9989CE9BAA58 /* AppLogoView.swift */; };
 		D79094E47B07CD0EF84A7D3C /* AppAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D284F7B18B29EC09758312C /* AppAppearance.swift */; };
-		D8658B5714B59C44E152A7D0 /* ScreenSaverSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8F9A5D54C315A5FF24F122 /* ScreenSaverSetupView.swift */; };
 		DB5388D6FBBBEE6D10E8A041 /* AmbientDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583D8A46280A502813CF2B24 /* AmbientDisplay.swift */; };
 		DE9DD23692BC8648326F1438 /* OverviewDashboardCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8C62013A7BBD58FBBB4B18 /* OverviewDashboardCards.swift */; };
 		DF639AF326814962AE61425E /* AccountsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13143DC5DFD40302CBF6849A /* AccountsController.swift */; };
@@ -161,6 +161,7 @@
 /* Begin PBXFileReference section */
 		0B9DB8754A348AECCA10E26E /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
 		0C3D9C6D000A3BE77BA175B7 /* QuotaNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaNotifications.swift; sourceTree = "<group>"; };
+		0E6CE1E72387B89A1ADE4CAC /* ScreenSaverSystemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverSystemController.swift; sourceTree = "<group>"; };
 		127E57F9251FA97DBB919C0A /* LobeIcons-LICENSE */ = {isa = PBXFileReference; path = "LobeIcons-LICENSE"; sourceTree = "<group>"; };
 		12F8B20823BE9F3D611E6C71 /* ProviderEngine-LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ProviderEngine-LICENSES.txt"; sourceTree = "<group>"; };
 		13143DC5DFD40302CBF6849A /* AccountsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsController.swift; sourceTree = "<group>"; };
@@ -222,7 +223,6 @@
 		D901F222E95436AF7BD5807A /* AppNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNavigator.swift; sourceTree = "<group>"; };
 		DAA0F65A985BBDE775C3DB36 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		DC6C30AA03CB0B84CFDEB9F9 /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
-		DF8F9A5D54C315A5FF24F122 /* ScreenSaverSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverSetupView.swift; sourceTree = "<group>"; };
 		E28D9BF3163C82B71D63752C /* App */ = {isa = PBXFileReference; lastKnownFileType = folder; name = App; path = .; sourceTree = SOURCE_ROOT; };
 		E5C5E07CCE15D3752786C4C6 /* SourceHanSans-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SourceHanSans-LICENSE.txt"; sourceTree = "<group>"; };
 		EA5D96DA72B8C39EEFBF28C9 /* ProviderCardStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCardStats.swift; sourceTree = "<group>"; };
@@ -310,7 +310,7 @@
 				AB5FCAC45804CD62C59C31CB /* QuotaClockApp.swift */,
 				0C3D9C6D000A3BE77BA175B7 /* QuotaNotifications.swift */,
 				A9E992771E3359F3D6E09E5B /* ReleaseVersionComparison.swift */,
-				DF8F9A5D54C315A5FF24F122 /* ScreenSaverSetupView.swift */,
+				0E6CE1E72387B89A1ADE4CAC /* ScreenSaverSystemController.swift */,
 				48F6C98BD93E61E7D8D9894A /* SettingsDesign.swift */,
 				DC6C30AA03CB0B84CFDEB9F9 /* SettingsPages.swift */,
 				62E4646E91500D552D0669EF /* SettingsSwitchStyle.swift */,
@@ -719,7 +719,7 @@
 				A5A1CC67A0B0ACA81BDFD4D0 /* QuotaClockApp.swift in Sources */,
 				685BB5FFAD3C4631C8879F67 /* QuotaNotifications.swift in Sources */,
 				2069B587D5F751D3B6740A5A /* ReleaseVersionComparison.swift in Sources */,
-				D8658B5714B59C44E152A7D0 /* ScreenSaverSetupView.swift in Sources */,
+				B21E33B6C3AC784511F3C999 /* ScreenSaverSystemController.swift in Sources */,
 				9E39A9EB72847C4973B1B71E /* SettingsDesign.swift in Sources */,
 				6EE242A34BCB1338998F3325 /* SettingsPages.swift in Sources */,
 				E848BE4934C0B0BAC506D295 /* SettingsSwitchStyle.swift in Sources */,
@@ -807,7 +807,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 170;
+				CURRENT_PROJECT_VERSION = 172;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -895,7 +895,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 170;
+				CURRENT_PROJECT_VERSION = 172;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 666N9BJMD7;
 				ENABLE_HARDENED_RUNTIME = YES;
