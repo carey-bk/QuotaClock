@@ -99,7 +99,14 @@ public actor ProviderRefreshCoordinator {
         if let remembered = LoginKey.split(productID) { return history?.history(remembered.product, scope: remembered.key) ?? QuotaHistory() }
         // A saved account shown with the readings of the same login read otherwise has that login's history.
         if let plain = mergedPlain(of: productID) { return history?.history(plain.id, scope: scope(of: plain.id)) ?? QuotaHistory() }
-        return history?.history(productID, scope: scope(of: productID)) ?? QuotaHistory()
+        let own = history?.history(productID, scope: scope(of: productID)) ?? QuotaHistory()
+        guard let saved = products[productID], saved.account != nil, saved.meters.allSatisfy({ own.points($0.id).isEmpty }),
+              let key = saved.accountKey ?? (adapters[productID] as? any AccountProductAdapter)?.loginKey else { return own }
+        // After a launch the figures kept from last time may be those of the other reading, which has yet to arrive.
+        for other in adapters.values.map(\.descriptor) where other.providerID == saved.providerID && other.id != productID {
+            if let theirs = history?.history(other.id, scope: key), saved.meters.contains(where: { !theirs.points($0.id).isEmpty }) { return theirs }
+        }
+        return own
     }
     private func mergedPlain(of id: String) -> ProductQuota? {
         guard let saved = products[id], saved.account != nil, let key = saved.accountKey else { return nil }

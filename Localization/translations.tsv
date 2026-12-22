@@ -735,17 +735,14 @@ No expiry date|有効期限なし|만료일 없음|Sans date d’expiration
 %d%% of the 7-day average|7 日平均の %d%%|7일 평균의 %d%%|%d %% de la moyenne sur 7 jours
 Nothing used yet today|今日はまだ使用なし|오늘은 아직 사용 없음|Rien d’utilisé aujourd’hui
 Weekly quota used|使った週間枠|쓴 주간 한도|Quota hebdo utilisé
-Most used|最多使用|최다 사용|Le plus utilisé
 Read from cache|キャッシュ読み取り|캐시 읽기|Lu depuis le cache
-This month|今月|이번 달|Ce mois-ci
 Half a year|半年|6개월|6 mois
 1 year|1 年|1년|1 an
 Days used|使用した日|사용한 날|Jours actifs
 %d of %d|%d / %d 日|%d / %d일|%d sur %d
 Longest streak|最長連続|최장 연속|Plus longue série
-Busiest day|最多の日|가장 많이 쓴 날|Jour le plus chargé
+Busiest day|最多の日|가장 많이 쓴 날|Jour record
 Total|合計|합계|Total
-Recorded since|記録開始|기록 시작|Enregistré depuis
 Show tokens or cost|トークン数または金額を表示|토큰 또는 금액 표시|Afficher les jetons ou le coût
 Cost|金額|금액|Coût
 This cycle|今回|이번 주기|Cycle en cours
@@ -791,3 +788,6 @@ Claude Code in Terminal signs in anew in your browser. Choose this account there
 Claude Code account|Claude Code アカウント|Claude Code 계정|Compte Claude Code
 Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.|Claude Code がブラウザでこのアカウントにサインインし、QuotaClock 専用のフォルダに保管します。ターミナルと Claude Desktop のログインはそのままです。|Claude Code가 브라우저에서 이 계정에 로그인하고 QuotaClock 전용 폴더에 보관합니다. 터미널과 Claude Desktop의 로그인은 그대로입니다.|Claude Code connecte ce compte dans votre navigateur et le garde dans un dossier propre à QuotaClock. Vos connexions du Terminal et de Claude Desktop restent inchangées.
 Signed in with this account: %@|このアカウントでサインイン中：%@|이 계정으로 로그인됨: %@|Connecté avec ce compte : %@
+Previous %1$d days %2$@|その前の %1$d 日間 %2$@|이전 %1$d일 %2$@|%1$d jours précédents %2$@
+%1$d%% of the previous %2$d days|その前の %2$d 日間の %1$d%%|이전 %2$d일의 %1$d%%|%1$d %% des %2$d jours précédents
+Daily average|1 日平均|일평균|Moyenne par jour

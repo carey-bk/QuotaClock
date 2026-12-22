@@ -152,6 +152,7 @@ public actor ClaudeCodeAccountStore {
 /// Reads one saved Claude Code account through Claude Code's own `/usage`, in that account's folder.
 /// Claude Code reads and renews its login there itself, so no Keychain item of Claude's is opened.
 public struct ClaudeCodeAccountAdapter: ProductAdapter, AccountProductAdapter {
+    public var loginKey: String? { account.identityKey }
     public let descriptor: ProductDescriptor
     public let presentation: AccountPresentation
     public let accountLabel: String?
@@ -179,7 +180,10 @@ public struct ClaudeCodeAccountAdapter: ProductAdapter, AccountProductAdapter {
 public protocol AccountProductAdapter {
     var presentation: AccountPresentation { get }
     var accountLabel: String? { get }
+    /// Tells its login apart from others, where another source of the service may read the same one.
+    var loginKey: String? { get }
 }
+public extension AccountProductAdapter { var loginKey: String? { nil } }
 extension CodexAccountAdapter: AccountProductAdapter {}
 
 public protocol ClaudeUsageTransport: Sendable {

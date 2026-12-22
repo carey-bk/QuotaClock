@@ -205,8 +205,9 @@ import SwiftUI
         if option("--only")?.hasPrefix("1-") == true {
             await settle()
             for point in (option("--click") ?? "").split(separator: ";").map({ $0.split(separator: ",").compactMap { Double($0) } }) where point.count == 2 { await click(point[0], point[1]) }
-            // "--rest 5,-30" shows the card for row 5 thirty hours ago, "--rest 5,ring" and "--rest 5,ticket" those of the marks beside the name.
-            if let rest = option("--rest") { NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init)) }
+            // "--rest 5,-30" shows the card for row 5 thirty hours ago, "--rest 5,ring" and "--rest 5,ticket" those of the marks beside the name,
+            // and "--rest usage,3;activity,10" the days so long ago in the other two charts.
+            for rest in option("--rest")?.split(separator: ";") ?? [] { NotificationCenter.default.post(name: CyclesCard.rest, object: rest.split(separator: ",").map(String.init)) }
         }
         await capture("1-overview")
         for (index, id) in model.connectedSources.enumerated() {

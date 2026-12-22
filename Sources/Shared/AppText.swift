@@ -761,9 +761,7 @@ enum AppText {
         "%d%% of the 7-day average": "近 7 天日均的 %d%%",
         "Nothing used yet today": "今天还没有用量",
         "Weekly quota used": "用掉的周额度",
-        "Most used": "用得最多",
         "Read from cache": "缓存读取占",
-        "This month": "本月",
         "Half a year": "半年",
         "1 year": "1 年",
         "Days used": "用过",
@@ -771,7 +769,6 @@ enum AppText {
         "Longest streak": "最长连续",
         "Busiest day": "最多的一天",
         "Total": "合计",
-        "Recorded since": "开始记录",
         "Show tokens or cost": "显示 Token 或金额",
         "Cost": "金额",
         "This cycle": "本轮",
@@ -816,7 +813,10 @@ enum AppText {
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "终端里的 Claude Code 会在浏览器里重新登录，请在那里选这个账号。Claude Desktop 的登录不受影响。",
         "Claude Code account": "Claude Code 账号",
         "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。",
-        "Signed in with this account: %@": "登录了这个账号的：%@"
+        "Signed in with this account: %@": "登录了这个账号的：%@",
+        "Previous %1$d days %2$@": "前 %1$d 天 %2$@",
+        "%1$d%% of the previous %2$d days": "前 %2$d 天的 %1$d%%",
+        "Daily average": "日均"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1556,9 +1556,7 @@ enum AppText {
         "%d%% of the 7-day average": "近 7 天日均的 %d%%",
         "Nothing used yet today": "今天還沒有用量",
         "Weekly quota used": "用掉的週額度",
-        "Most used": "用得最多",
         "Read from cache": "快取讀取占",
-        "This month": "本月",
         "Half a year": "半年",
         "1 year": "1 年",
         "Days used": "用過",
@@ -1566,7 +1564,6 @@ enum AppText {
         "Longest streak": "最長連續",
         "Busiest day": "最多的一天",
         "Total": "合計",
-        "Recorded since": "開始記錄",
         "Show tokens or cost": "顯示 Token 或金額",
         "Cost": "金額",
         "This cycle": "本輪",
@@ -1611,7 +1608,10 @@ enum AppText {
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "終端機裡的 Claude Code 會在瀏覽器裡重新登入，請在那裡選這個帳號。Claude Desktop 的登入不受影響。",
         "Claude Code account": "Claude Code 帳號",
         "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 會在瀏覽器裡登入這個帳號，並把它存在 QuotaClock 自己的資料夾裡。終端機和 Claude Desktop 的登入都不受影響。",
-        "Signed in with this account: %@": "登入了這個帳號的：%@"
+        "Signed in with this account: %@": "登入了這個帳號的：%@",
+        "Previous %1$d days %2$@": "前 %1$d 天 %2$@",
+        "%1$d%% of the previous %2$d days": "前 %2$d 天的 %1$d%%",
+        "Daily average": "日均"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2351,9 +2351,7 @@ enum AppText {
         "%d%% of the 7-day average": "7 日平均の %d%%",
         "Nothing used yet today": "今日はまだ使用なし",
         "Weekly quota used": "使った週間枠",
-        "Most used": "最多使用",
         "Read from cache": "キャッシュ読み取り",
-        "This month": "今月",
         "Half a year": "半年",
         "1 year": "1 年",
         "Days used": "使用した日",
@@ -2361,7 +2359,6 @@ enum AppText {
         "Longest streak": "最長連続",
         "Busiest day": "最多の日",
         "Total": "合計",
-        "Recorded since": "記録開始",
         "Show tokens or cost": "トークン数または金額を表示",
         "Cost": "金額",
         "This cycle": "今回",
@@ -2406,7 +2403,10 @@ enum AppText {
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "ターミナルの Claude Code がブラウザでサインインし直します。そこでこのアカウントを選んでください。Claude Desktop のログインはそのままです。",
         "Claude Code account": "Claude Code アカウント",
         "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code がブラウザでこのアカウントにサインインし、QuotaClock 専用のフォルダに保管します。ターミナルと Claude Desktop のログインはそのままです。",
-        "Signed in with this account: %@": "このアカウントでサインイン中：%@"
+        "Signed in with this account: %@": "このアカウントでサインイン中：%@",
+        "Previous %1$d days %2$@": "その前の %1$d 日間 %2$@",
+        "%1$d%% of the previous %2$d days": "その前の %2$d 日間の %1$d%%",
+        "Daily average": "1 日平均"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3146,9 +3146,7 @@ enum AppText {
         "%d%% of the 7-day average": "7일 평균의 %d%%",
         "Nothing used yet today": "오늘은 아직 사용 없음",
         "Weekly quota used": "쓴 주간 한도",
-        "Most used": "최다 사용",
         "Read from cache": "캐시 읽기",
-        "This month": "이번 달",
         "Half a year": "6개월",
         "1 year": "1년",
         "Days used": "사용한 날",
@@ -3156,7 +3154,6 @@ enum AppText {
         "Longest streak": "최장 연속",
         "Busiest day": "가장 많이 쓴 날",
         "Total": "합계",
-        "Recorded since": "기록 시작",
         "Show tokens or cost": "토큰 또는 금액 표시",
         "Cost": "금액",
         "This cycle": "이번 주기",
@@ -3201,7 +3198,10 @@ enum AppText {
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "터미널의 Claude Code가 브라우저에서 다시 로그인합니다. 거기서 이 계정을 선택하세요. Claude Desktop의 로그인은 그대로입니다.",
         "Claude Code account": "Claude Code 계정",
         "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code가 브라우저에서 이 계정에 로그인하고 QuotaClock 전용 폴더에 보관합니다. 터미널과 Claude Desktop의 로그인은 그대로입니다.",
-        "Signed in with this account: %@": "이 계정으로 로그인됨: %@"
+        "Signed in with this account: %@": "이 계정으로 로그인됨: %@",
+        "Previous %1$d days %2$@": "이전 %1$d일 %2$@",
+        "%1$d%% of the previous %2$d days": "이전 %2$d일의 %1$d%%",
+        "Daily average": "일평균"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3941,17 +3941,14 @@ enum AppText {
         "%d%% of the 7-day average": "%d %% de la moyenne sur 7 jours",
         "Nothing used yet today": "Rien d’utilisé aujourd’hui",
         "Weekly quota used": "Quota hebdo utilisé",
-        "Most used": "Le plus utilisé",
         "Read from cache": "Lu depuis le cache",
-        "This month": "Ce mois-ci",
         "Half a year": "6 mois",
         "1 year": "1 an",
         "Days used": "Jours actifs",
         "%d of %d": "%d sur %d",
         "Longest streak": "Plus longue série",
-        "Busiest day": "Jour le plus chargé",
+        "Busiest day": "Jour record",
         "Total": "Total",
-        "Recorded since": "Enregistré depuis",
         "Show tokens or cost": "Afficher les jetons ou le coût",
         "Cost": "Coût",
         "This cycle": "Cycle en cours",
@@ -3996,6 +3993,9 @@ enum AppText {
         "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "Claude Code dans le Terminal se reconnecte dans votre navigateur. Choisissez-y ce compte. Claude Desktop garde sa propre connexion.",
         "Claude Code account": "Compte Claude Code",
         "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code connecte ce compte dans votre navigateur et le garde dans un dossier propre à QuotaClock. Vos connexions du Terminal et de Claude Desktop restent inchangées.",
-        "Signed in with this account: %@": "Connecté avec ce compte : %@"
+        "Signed in with this account: %@": "Connecté avec ce compte : %@",
+        "Previous %1$d days %2$@": "%1$d jours précédents %2$@",
+        "%1$d%% of the previous %2$d days": "%1$d %% des %2$d jours précédents",
+        "Daily average": "Moyenne par jour"
     ]
 }

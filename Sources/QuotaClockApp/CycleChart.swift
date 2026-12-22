@@ -10,7 +10,7 @@ struct CycleGeometry: Equatable {
         let group: SourceGroup
         var isGrouped: Bool { group.sources.count > 1 }
     }
-    static let row: CGFloat = 42, extra: CGFloat = 34, heading: CGFloat = 24, gap: CGFloat = 12, bar: CGFloat = 26
+    static let row: CGFloat = 38, extra: CGFloat = 32, heading: CGFloat = 23, gap: CGFloat = 10, bar: CGFloat = 25
     static let reach: TimeInterval = 7 * 86_400
 
     let rows: [Row]
@@ -374,7 +374,8 @@ private struct CycleRow: View {
         else if lane.source.isRememberedLogin { Text(text("Not signed in")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
         else if let account = switchable(lane), hovered { quiet(text("Switch")) { begin(account, lane) } }
         else if let logins = lane.source.logins {
-            Text(logins).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            // One below the other, as the column is narrow.
+            Text(logins.replacingOccurrences(of: " · ", with: "\n")).font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.7)
                 .help(text("Signed in with this account: %@", logins))
         }
     }

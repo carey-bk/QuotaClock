@@ -286,11 +286,13 @@ public struct TokenActivity: Codable, Equatable, Sendable {
     }
     /// Whether there is any price to show at all.
     public var knowsCosts: Bool { costs?.values.contains { $0.values.contains { $0.values.contains { $0.usd > 0 } } } ?? false }
-    /// How much of one day's tokens on this Mac came from a cache, in percent. Services that do not tell are left out.
-    public func cacheShare(of services: [String], on date: Date, calendar: Calendar = .current) -> Double? {
-        let day = Self.key(date, calendar), told = services.filter { cacheReads?[day]?[$0] != nil }
-        let all = Double(Self.sum(told.map { localTokens($0, on: day) }))
-        return all > 0 ? min(100, Double(Self.sum(told.compactMap { cacheReads?[day]?[$0] })) / all * 100) : nil
+    /// How much of the tokens on this Mac came from a cache over the last days, in percent. Services and days that do not tell are left out.
+    public func cacheShare(of services: [String], last count: Int = 1, now: Date, calendar: Calendar = .current) -> Double? {
+        var all = 0.0, read = 0.0
+        for day in Self.days(count, now: now, calendar: calendar).map(\.key) {
+            for service in services { if let cached = cacheReads?[day]?[service] { all += Double(localTokens(service, on: day)); read += Double(cached) } }
+        }
+        return all > 0 ? min(100, read / all * 100) : nil
     }
     /// The first day with a record of any of these services. Nothing is known of the days before it, which is not the same as no use.
     public func firstDay(of services: [String], calendar: Calendar = .current) -> Date? {
@@ -553,13 +555,34 @@ public struct ModelTokens: Identifiable, Equatable, Sendable {
 
 /// How far back the squares of the overview go.
 public enum ActivityRange: Int, CaseIterable, Sendable {
-    case month = 30, half = 182, year = 365
-    /// Whole weeks, the current one included. A month is too short for that and stands in rows of its own.
-    var weeks: Int? { switch self { case .month: nil; case .half: 26; case .year: 53 } }
-    /// Enough days to fill it, whatever day of the week it is.
-    public var days: Int { weeks.map { $0 * 7 } ?? rawValue }
+    case sixty = 60, half = 182, year = 365
+    public var days: Int { rawValue }
 }
-/// Daily use as squares: seven rows of weekdays with one column a week, or the last thirty days in rows one after the other.
+/// Squares that fill one area however many days they stand for. Another range changes their size and nothing else.
+public struct ActivityFit: Equatable, Sendable {
+    public static let gap = 0.16
+    public let rows: Int, columns: Int
+    /// From one square to the next.
+    public let stepX: Double, stepY: Double
+    /// How far the squares are from being square, 0 when they are.
+    var skew: Double { abs(log(stepX / stepY)) }
+
+    /// As many rows as make the shapes squarest.
+    public init(_ days: Int, width: Double, height: Double) {
+        func fit(_ rows: Int) -> (rows: Int, columns: Int, x: Double, y: Double) {
+            let columns = Int((Double(max(1, days)) / Double(rows)).rounded(.up))
+            return (rows, columns, max(1, width) / (Double(columns) - Self.gap), max(1, height) / (Double(rows) - Self.gap))
+        }
+        let best = (1...24).map(fit).min { abs(log($0.x / $0.y)) < abs(log($1.x / $1.y)) }!
+        rows = best.rows; columns = best.columns; stepX = best.x; stepY = best.y
+    }
+    /// The one height, for a width, at which every range comes out in good squares.
+    public static func height(width: Double, within heights: ClosedRange<Double>) -> Double {
+        stride(from: heights.lowerBound, through: heights.upperBound, by: 1).min { a, b in worst(width, a) < worst(width, b) } ?? heights.lowerBound
+    }
+    private static func worst(_ width: Double, _ height: Double) -> Double { ActivityRange.allCases.map { ActivityFit($0.days, width: width, height: height).skew }.max() ?? 0 }
+}
+/// Daily use as squares: from top to bottom, then from left to right, so that the last one is today.
 public struct ActivityGrid: Equatable, Sendable {
     public struct Cell: Equatable, Sendable {
         public let day: ServiceTokens.Day
@@ -570,39 +593,36 @@ public struct ActivityGrid: Equatable, Sendable {
         public var date: Date { day.date }
     }
     public struct Month: Equatable, Sendable { public let column: Int, date: Date }
-    /// From left to right, each from top to bottom. Nil stands for a day still to come.
+    /// Nil where the first column starts later than the others.
     public let columns: [[Cell?]]
-    /// Where a month's name fits without touching the next one. Empty for a month, whose squares tell their dates.
+    /// Where a month's name fits without touching the next one.
     public let months: [Month]
     public var rows: Int { columns.first?.count ?? 0 }
     public var cells: [Cell] { columns.flatMap { $0.compactMap { $0 } } }
 
-    /// `days` end with today and have no gaps. `first` is the first day of any record.
-    public init(_ days: [ServiceTokens.Day], range: ActivityRange, unit: UsageUnit = .tokens, since first: Date? = nil, rows count: Int = 2, calendar: Calendar = .current) {
-        guard let today = days.last else { columns = []; months = []; return }
-        let place = (calendar.component(.weekday, from: today.date) - calendar.firstWeekday + 7) % 7
-        let size = range.weeks.map { ($0 - 1) * 7 + place + 1 } ?? range.rawValue
-        let shown = Array(days.suffix(size)), used = shown.map { $0.value(unit) }.filter { $0 > 0 }.sorted()
+    /// `days` end with today and have no gaps. `first` is the first day of any record. A month's name takes `label` columns.
+    public init(_ days: [ServiceTokens.Day], rows: Int, unit: UsageUnit = .tokens, since first: Date? = nil, label: Int = 3, calendar: Calendar = .current) {
+        guard !days.isEmpty, rows > 0 else { columns = []; months = []; return }
+        let used = days.map { $0.value(unit) }.filter { $0 > 0 }.sorted()
         // A few extraordinary days must not make all others look idle.
         let busy = used.isEmpty ? 1 : used[Int(0.95 * Double(used.count - 1))]
-        let cells: [Cell?] = Array(repeating: nil, count: size - shown.count) + shown.map { day in
+        let cells: [Cell?] = Array(repeating: nil, count: (rows - days.count % rows) % rows) + days.map { day in
             let value = day.value(unit)
             return Cell(day: day, level: value > 0 ? 1 + [0.12, 0.35, 0.68].filter { value / busy >= $0 }.count : 0, isRecorded: first.map { day.date >= $0 } ?? true)
         }
-        guard range.weeks != nil else {
-            let length = Int((Double(size) / Double(max(1, count))).rounded(.up))
-            columns = (0..<length).map { column in (0..<max(1, count)).map { row in cells.indices.contains(row * length + column) ? cells[row * length + column] : nil } }
-            months = []; return
+        columns = stride(from: 0, to: cells.count, by: rows).map { Array(cells[$0..<$0 + rows]) }
+        // The rest of a month at the very left is named only when the first whole one leaves room for it.
+        var starts = columns.enumerated().compactMap { index, column in
+            column.compactMap { $0 }.first { calendar.component(.day, from: $0.date) == 1 }.map { Month(column: index, date: $0.date) }
         }
-        let padded = cells + Array(repeating: nil, count: 6 - place)
-        columns = stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<$0 + 7]) }
-        var starts: [Month] = []
-        for (index, week) in columns.enumerated() {
-            guard let first = week.compactMap({ $0 }).first(where: { calendar.component(.day, from: $0.date) == 1 }) ?? (index == 0 ? week.compactMap { $0 }.first : nil) else { continue }
-            if let last = starts.last, index - last.column < 3 { starts.removeLast() }
-            if index <= columns.count - 2 || starts.isEmpty { starts.append(Month(column: index, date: first.date)) }
-        }
-        months = starts
+        if let start = days.first?.date, starts.first.map({ $0.column >= label }) ?? true { starts.insert(Month(column: 0, date: start), at: 0) }
+        while let last = starts.last, starts.count > 1, columns.count - last.column < label - 1 { starts.removeLast() }
+        // Where names would touch, every second one goes, or two of three: the rest stay evenly apart.
+        let steps = (1...12).first { step in
+            let kept = starts.indices.filter { (starts.count - 1 - $0) % step == 0 }
+            return zip(kept, kept.dropFirst()).allSatisfy { starts[$1].column - starts[$0].column >= label }
+        } ?? 12
+        months = starts.indices.filter { (starts.count - 1 - $0) % steps == 0 }.map { starts[$0] }
     }
 
     /// Days with any use, the most of them in a row, and the busiest one.

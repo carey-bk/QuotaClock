@@ -63,6 +63,30 @@ public extension Sequence {
     }
 }
 
+/// How far back the first card of the overview goes.
+public enum UsageRange: Int, CaseIterable, Sendable {
+    case today = 1, week = 7, month = 30
+    /// The days to read: the range itself and what it is compared with. Today stands at the end of two weeks.
+    public var reach: Int { self == .today ? 14 : 2 * rawValue }
+
+    /// `days` end with today. Today against the mean of the seven days before it, a longer range against as many days before it.
+    /// Nil when the records do not go back that far.
+    public func share(_ days: [ServiceTokens.Day], _ unit: UsageUnit, since first: Date?) -> Double? {
+        let before = days.dropLast(rawValue).suffix(self == .today ? 7 : rawValue)
+        guard let start = before.first?.date, before.count == (self == .today ? 7 : rawValue), self == .today || first.map({ $0 <= start }) ?? false else { return nil }
+        let base = before.reduce(0) { $0 + $1.value(unit) } / (self == .today ? 7 : 1)
+        return base > 0 ? days.suffix(rawValue).reduce(0) { $0 + $1.value(unit) } / base : nil
+    }
+    /// What an average day came to, from the first record on.
+    public static func mean(_ days: [ServiceTokens.Day], since first: Date?) -> ServiceTokens.Day? {
+        let known = days.filter { day in first.map { day.date >= $0 } ?? true }
+        guard let sum = ServiceTokens.sum(known) else { return nil }
+        let count = Double(known.count)
+        return .init(date: sum.date, tokens: Int64((Double(sum.tokens) / count).rounded()),
+                     cost: sum.cost.map { CostEstimate(usd: $0.usd / count, unpricedTokens: Int64((Double($0.unpricedTokens) / count).rounded())) })
+    }
+}
+
 /// One line of the overview's chart: a quota of a source with the turns it took.
 public struct CycleLane: Identifiable, Equatable, Sendable {
     public let source: SourcePresentation

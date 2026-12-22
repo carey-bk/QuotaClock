@@ -204,13 +204,13 @@ final class QuotaCycleTests: XCTestCase {
         activity.trim(now: now, calendar: TokenActivity.utc)
         XCTAssertEqual(activity.codexWindows?.map(\.secondaryResetAt), [reset(-24 * 90)])
         let services = ["codex", "claude-code"]
-        XCTAssertEqual(activity.cacheShare(of: services, on: at(-24), calendar: TokenActivity.utc) ?? 0, 75, accuracy: 0.001, "a service that does not tell is left out")
-        XCTAssertNil(activity.cacheShare(of: services, on: at(-72), calendar: TokenActivity.utc))
+        XCTAssertEqual(activity.cacheShare(of: services, now: at(-24), calendar: TokenActivity.utc) ?? 0, 75, accuracy: 0.001, "a service that does not tell is left out")
+        XCTAssertNil(activity.cacheShare(of: services, now: at(-72), calendar: TokenActivity.utc))
         XCTAssertEqual(activity.firstDay(of: services, calendar: TokenActivity.utc), ISO8601DateFormatter().date(from: "2026-04-11T00:00:00Z"))
         activity.recordReport("codex", source: "a", [UsageDay(date: ISO8601DateFormatter().date(from: "2026-03-02T00:00:00Z")!, tokens: 1)])
         XCTAssertEqual(activity.firstDay(of: services, calendar: TokenActivity.utc), ISO8601DateFormatter().date(from: "2026-03-02T00:00:00Z"))
         XCTAssertNil(activity.firstDay(of: ["kimi"]))
         activity.remove(source: "a", service: "codex", isLast: true)
-        XCTAssertNil(activity.cacheShare(of: services, on: at(-24), calendar: TokenActivity.utc))
+        XCTAssertNil(activity.cacheShare(of: services, now: at(-24), calendar: TokenActivity.utc))
     }
 }

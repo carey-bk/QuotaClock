@@ -86,39 +86,60 @@ final class TokenActivityTests: XCTestCase {
         XCTAssertEqual(ModelTokens.name("gpt-6.1-codex-max"), "gpt-6.1-codex-max", "part of the name, not an effort level")
         XCTAssertEqual(["gpt-6.3-astra", "claude-opus-5-5", "gemini-4-neon", "llama-5"].map { ModelTokens(name: $0, tokens: 1).makerID }, ["codex", "claude-code", "gemini", nil])
     }
-    func testActivityGridKeepsWeekdaysInRowsAndAMonthInTwo() throws {
-        var calendar = calendar; calendar.firstWeekday = 2
-        let now = local(12, 19) // A Saturday.
+    func testActivityGridEndsWithTodayWhateverItsRows() throws {
+        let now = local(12, 19)
         var activity = TokenActivity()
         activity.recordLogs("a", ["2026-12-19": ["m": 400], "2026-12-18": ["m": 300], "2026-12-17": ["m": 200], "2026-12-16": ["m": 70], "2026-12-15": ["m": 10], "2026-11-02": ["m": 5], "2026-11-01": ["m": 5]])
         let first = try XCTUnwrap(activity.firstDay(of: ["a"], calendar: calendar))
-        func grid(_ range: ActivityRange, rows: Int = 2) -> ActivityGrid {
-            ActivityGrid(activity.totals(last: range.days, of: ["a"], now: now, calendar: calendar), range: range, since: first, rows: rows, calendar: calendar)
+        func grid(_ range: ActivityRange, rows: Int, label: Int = 3) -> ActivityGrid {
+            ActivityGrid(activity.totals(last: range.days, of: ["a"], now: now, calendar: calendar), rows: rows, since: first, label: label, calendar: calendar)
         }
-        for (range, weeks) in [(ActivityRange.half, 26), (.year, 53)] {
-            let grid = grid(range)
-            XCTAssertEqual(grid.columns.count, weeks); XCTAssertTrue(grid.columns.allSatisfy { $0.count == 7 })
-            XCTAssertGreaterThanOrEqual(grid.cells.count, range.rawValue - 6)
-            XCTAssertEqual(grid.columns.last?.map { $0?.level }, [0, 1, 2, 3, 4, 4, nil], "by amount; Sunday is still to come")
-            XCTAssertEqual(grid.columns.last?[5]?.day.tokens, 400)
-            XCTAssertEqual(calendar.component(.weekday, from: grid.columns[0][0]!.date), 2)
+        for (range, rows, columns) in [(ActivityRange.sixty, 5, 12), (.half, 9, 21), (.year, 12, 31)] {
+            let grid = grid(range, rows: rows)
+            XCTAssertEqual(grid.columns.count, columns); XCTAssertTrue(grid.columns.allSatisfy { $0.count == rows })
+            XCTAssertEqual(grid.cells.count, range.rawValue, "every range shows exactly its days")
+            XCTAssertEqual(grid.cells.map(\.date), grid.cells.map(\.date).sorted(), "downwards, then to the right")
+            XCTAssertEqual(grid.columns.last?.last??.date, calendar.startOfDay(for: now)); XCTAssertEqual(grid.columns.last?.last??.level, 4)
+            XCTAssertEqual(Array(grid.cells.map(\.level).suffix(6)), [0, 1, 2, 3, 4, 4], "by amount")
             XCTAssertEqual(grid.cells.filter(\.isRecorded).count, 49, "from the first of November on")
             for pair in zip(grid.months, grid.months.dropFirst()) { XCTAssertGreaterThanOrEqual(pair.1.column - pair.0.column, 3) }
+            XCTAssertTrue(grid.months.dropFirst().allSatisfy { calendar.component(.day, from: $0.date) == 1 })
         }
-        XCTAssertGreaterThanOrEqual(grid(.year).cells.count, 365)
-        let month = grid(.month)
-        XCTAssertEqual(month.columns.count, 15); XCTAssertEqual(month.rows, 2); XCTAssertEqual(month.cells.count, 30)
-        XCTAssertEqual(month.columns[14][1]?.date, calendar.startOfDay(for: now)); XCTAssertEqual(month.columns[0][0]?.date, calendar.startOfDay(for: local(11, 20)))
-        XCTAssertEqual(month.columns[14][0].map { calendar.date(byAdding: .day, value: 1, to: $0.date) }, month.columns[0][1]?.date, "the second row goes on where the first ends")
-        XCTAssertEqual(month.months, [])
-        XCTAssertEqual(grid(.month, rows: 1).columns.count, 30)
+        XCTAssertEqual(grid(.year, rows: 12).months.map { calendar.component(.month, from: $0.date) }, [2, 4, 6, 8, 10, 12], "where names do not fit, every second one goes")
+        XCTAssertEqual(grid(.year, rows: 7).months.count, 12)
 
-        let all = grid(.year).summary(.tokens)
+        let all = grid(.year, rows: 12).summary(.tokens)
         XCTAssertEqual(all.active, 7); XCTAssertEqual(all.streak, 5); XCTAssertEqual(all.busiest?.tokens, 400)
-        XCTAssertNil(grid(.year).summary(.cost).busiest, "no prices, no dearest day")
-        let young = ActivityGrid(activity.totals(last: 3, of: ["a"], now: now, calendar: calendar), range: .half, calendar: calendar)
-        XCTAssertEqual(young.columns.count, 26); XCTAssertEqual(young.cells.count, 3)
-        XCTAssertEqual(ActivityGrid([], range: .year, calendar: calendar).columns, [])
+        XCTAssertNil(grid(.year, rows: 12).summary(.cost).busiest, "no prices, no dearest day")
+        XCTAssertEqual(ActivityGrid([], rows: 7, calendar: calendar).columns, [])
+    }
+    func testActivitySquaresFillTheSameAreaForEveryRange() {
+        for width in stride(from: 220.0, through: 900, by: 20) {
+            let height = ActivityFit.height(width: width, within: 96...116)
+            XCTAssertTrue((96...116).contains(height))
+            for range in ActivityRange.allCases {
+                let fit = ActivityFit(range.days, width: width, height: height)
+                XCTAssertGreaterThanOrEqual(fit.rows * fit.columns, range.days); XCTAssertLessThan((fit.columns - 1) * fit.rows, range.days, "no empty column")
+                XCTAssertEqual(fit.stepX * (Double(fit.columns) - ActivityFit.gap), width, accuracy: 0.001)
+                XCTAssertEqual(fit.stepY * (Double(fit.rows) - ActivityFit.gap), height, accuracy: 0.001)
+                XCTAssertLessThan(fit.skew, log(1.3), "still squares at \(width)")
+            }
+        }
+    }
+    func testARangeIsComparedWithTheTimeBeforeIt() {
+        func days(_ tokens: [Int64]) -> [ServiceTokens.Day] {
+            tokens.enumerated().map { .init(date: calendar.date(byAdding: .day, value: $0.offset - tokens.count + 1, to: local(12, 19))!, tokens: $0.element, cost: CostEstimate(usd: Double($0.element) / 10)) }
+        }
+        let today = days(Array(repeating: 100, count: 6) + Array(repeating: 20, count: 7) + [30])
+        XCTAssertEqual(UsageRange.today.reach, today.count)
+        XCTAssertEqual(UsageRange.today.share(today, .tokens, since: nil) ?? 0, 1.5, accuracy: 0.001, "against the mean of the last seven days")
+        let weeks = days(Array(repeating: 40, count: 7) + Array(repeating: 10, count: 7))
+        XCTAssertEqual(UsageRange.week.share(weeks, .cost, since: weeks[0].date) ?? 0, 0.25, accuracy: 0.001)
+        XCTAssertNil(UsageRange.week.share(weeks, .tokens, since: weeks[1].date), "half a week of records is nothing to compare with")
+        XCTAssertNil(UsageRange.month.share(weeks, .tokens, since: weeks[0].date))
+        XCTAssertEqual(UsageRange.mean(weeks, since: nil)?.tokens, 25)
+        XCTAssertEqual(UsageRange.mean(weeks, since: weeks[7].date)?.cost?.usd ?? 0, 1, accuracy: 0.001, "days before the first record do not count")
+        XCTAssertNil(UsageRange.mean([], since: nil))
     }
     func testFiguresRankByTheChosenUnit() {
         func service(_ id: String, _ tokens: Int64, _ usd: Double?) -> ServiceTokens {

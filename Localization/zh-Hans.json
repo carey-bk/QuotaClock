@@ -736,9 +736,7 @@
   "%d%% of the 7-day average": "近 7 天日均的 %d%%",
   "Nothing used yet today": "今天还没有用量",
   "Weekly quota used": "用掉的周额度",
-  "Most used": "用得最多",
   "Read from cache": "缓存读取占",
-  "This month": "本月",
   "Half a year": "半年",
   "1 year": "1 年",
   "Days used": "用过",
@@ -746,7 +744,6 @@
   "Longest streak": "最长连续",
   "Busiest day": "最多的一天",
   "Total": "合计",
-  "Recorded since": "开始记录",
   "Show tokens or cost": "显示 Token 或金额",
   "Cost": "金额",
   "This cycle": "本轮",
@@ -791,5 +788,8 @@
   "Claude Code in Terminal signs in anew in your browser. Choose this account there. Claude Desktop keeps its own login.": "终端里的 Claude Code 会在浏览器里重新登录，请在那里选这个账号。Claude Desktop 的登录不受影响。",
   "Claude Code account": "Claude Code 账号",
   "Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.": "Claude Code 会在浏览器里登录这个账号，并把它存在 QuotaClock 自己的文件夹里。终端和 Claude Desktop 的登录都不受影响。",
-  "Signed in with this account: %@": "登录了这个账号的：%@"
+  "Signed in with this account: %@": "登录了这个账号的：%@",
+  "Previous %1$d days %2$@": "前 %1$d 天 %2$@",
+  "%1$d%% of the previous %2$d days": "前 %2$d 天的 %1$d%%",
+  "Daily average": "日均"
 }

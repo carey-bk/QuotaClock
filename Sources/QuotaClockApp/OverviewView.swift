@@ -1,14 +1,15 @@
 import SwiftUI
 import QuotaCore
 
-/// What was used and what is left, told without judging: today, every quota with its cycles, the week and its models,
-/// and the habits of up to a year.
+/// What was used and what is left, told without judging: today or the last days, every quota with its cycles,
+/// and the habits of up to a year beside the models.
 struct OverviewView: View {
     @ObservedObject var model: SnapshotController
     let sources: [SourcePresentation]
     let now: Date
     /// Tokens or cost, as chosen at the top of the window.
     let unit: UsageUnit
+    @AppStorage("overview.usageRange") private var range = UsageRange.today
     /// Source → window → its turns, from the recorded histories.
     @State private var turns: [String: [String: [QuotaCycle]]]?
     private static let gap: CGFloat = 12
@@ -22,10 +23,10 @@ struct OverviewView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Self.gap) {
                         if let error = model.error { failure(error) }
-                        if hasTokens { TodayCard(facts: facts, connected: services.map(\.id), unit: unit, width: width, text: t) }
+                        if hasTokens { UsageCard(facts: facts, range: $range, connected: services.map(\.id), unit: unit, width: width, text: t) }
                         // Its floating card reaches over the ones below.
                         CyclesCard(model: model, sources: sources, turns: turns, now: now, width: width, text: t).zIndex(1)
-                        if hasTokens { week(width); ActivityCard(activity: model.activity, services: services.map(\.id), unit: unit, width: width, now: now, text: t) }
+                        if hasTokens { habits(width) }
                     }.padding(.horizontal, 22).padding(.vertical, 16)
                 }
             }
@@ -45,13 +46,13 @@ struct OverviewView: View {
     private var services: [(id: String, title: String)] { SourceGroup.grouping(sources).map { ($0.id, $0.title) } }
     private var hasTokens: Bool { model.activity.firstDay(of: services.map(\.id)) != nil }
 
-    private var facts: TodayFacts {
-        let ids = services.map(\.id), midnight = Calendar.current.startOfDay(for: now), models = model.activity.models(last: 1, of: ids, now: now)
-        var facts = TodayFacts(days: model.activity.totals(last: 14, of: ids, now: now), services: model.activity.services(last: 1, of: services, now: now))
-        facts.services = ServiceTokens.folded(facts.services.ranked(by: unit) { $0.value($1) }, limit: 4, title: t("Other"))
-        facts.model = models.ranked(by: unit) { $0.value($1) }.first
-        facts.cacheShare = model.activity.cacheShare(of: ids, on: now)
-        facts.month = ServiceTokens.sum(model.activity.totals(last: Calendar.current.component(.day, from: now), of: ids, now: now))
+    private var facts: UsageFacts {
+        let ids = services.map(\.id), used = model.activity.services(last: range.rawValue, of: services, now: now).filter { $0.total > 0 }.ranked(by: unit) { $0.value($1) }
+        var facts = UsageFacts(range: range, days: model.activity.totals(last: range.reach, of: ids, now: now), services: ServiceTokens.folded(used, limit: 4, title: t("Other")))
+        facts.first = model.activity.firstDay(of: ids)
+        facts.cacheShare = model.activity.cacheShare(of: ids, last: range.rawValue, now: now)
+        guard range == .today else { return facts }
+        let midnight = Calendar.current.startOfDay(for: now)
         facts.quotas = sources.compactMap { source in
             guard model.enabled(source.id), let window = source.pools.first?.weekly, let cycles = turns?[source.id]?[window.id] else { return nil }
             let used = QuotaCycle.used(cycles, since: midnight)
@@ -59,11 +60,10 @@ struct OverviewView: View {
         }.sorted { $0.used > $1.used }
         return facts
     }
-    @ViewBuilder private func week(_ width: CGFloat) -> some View {
-        let ids = services.map(\.id), week = model.activity.services(last: 7, of: services, now: now).ranked(by: unit) { $0.value($1) }
-        let models = !model.activity.models(last: 30, of: ids, now: now).isEmpty
-        HStack(alignment: .top, spacing: Self.gap) {
-            if !week.isEmpty { WeekCard(services: ServiceTokens.folded(week, limit: 4, title: t("Other")), connected: ids, unit: unit, text: t) }
+    private func habits(_ width: CGFloat) -> some View {
+        let ids = services.map(\.id), models = !model.activity.models(last: 30, of: ids, now: now).isEmpty, half = models ? ((width - Self.gap) / 2).rounded(.down) : width
+        return HStack(alignment: .top, spacing: Self.gap) {
+            ActivityCard(activity: model.activity, services: ids, unit: unit, width: half, now: now, text: t).frame(width: half)
             if models { ModelsCard(activity: model.activity, services: ids, connected: ids, now: now, unit: unit, text: t) }
         }.fixedSize(horizontal: false, vertical: true)
     }
