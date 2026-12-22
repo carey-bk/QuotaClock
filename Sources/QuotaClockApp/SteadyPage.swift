@@ -10,7 +10,7 @@ struct SteadyPage<Page: View>: View {
         Color.clear
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ruler.measure($0) { width = $0 } }
             // The page keeps its own width, so the room around it can change without laying it out again.
-            .overlay(alignment: .topLeading) { if let width { page(width).frame(width: width) } }
+            .overlay(alignment: .topLeading) { if let width { page(width - ThinScrollers.taken).frame(width: width) } }
     }
 
     @MainActor private final class Ruler {

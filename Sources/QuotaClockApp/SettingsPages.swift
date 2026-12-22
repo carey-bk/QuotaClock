@@ -25,7 +25,7 @@ struct SettingsView: View {
             // The pages learn no more than this about the width, so that moving the sidebar does not build their controls anew.
             let width = min(Self.widest, max(320, room - 44)), narrow = width < 640
             VStack(spacing: 0) {
-                tabs.frame(width: width, alignment: .leading).padding(.vertical, 9)
+                tabs.frame(width: width, alignment: .leading).padding(.vertical, 9).padding(.trailing, ThinScrollers.taken)
                 Divider().opacity(0.6)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -37,7 +37,7 @@ struct SettingsView: View {
                         case .alerts: SourceSettings(model: model, narrow: narrow)
                         case .about: AboutSettings(model: model, narrow: narrow)
                         }
-                    }.frame(width: width).padding(.vertical, 16).frame(maxWidth: .infinity)
+                    }.frame(width: width).padding(.vertical, 16).frame(maxWidth: .infinity).background(ThinScrollers.Finest())
                 }.id(navigator.settingsPage)
             }
         }

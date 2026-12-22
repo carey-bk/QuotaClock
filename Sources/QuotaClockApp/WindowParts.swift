@@ -123,6 +123,24 @@ struct InfoLabel: View {
     let info: String
     var body: some View { HStack(spacing: 5) { Text(title); InfoButton(text: info) } }
 }
+/// Thin scroll bars that lie over the page and go away after scrolling, also with a mouse attached, where the system
+/// would otherwise show wide ones all the time. Whoever chose "always" in System Settings keeps those.
+enum ThinScrollers {
+    static func use() { UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"]) }
+    /// What a wide scroll bar takes from a page. A page that keeps this for itself pushes half the bar out of the window.
+    @MainActor static var taken: CGFloat { NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0 }
+    /// Goes behind what a scroll view holds and makes its bar thinner still.
+    struct Finest: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSView { Finder() }
+        func updateNSView(_ view: NSView, context: Context) { }
+        private final class Finder: NSView {
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                if window != nil { DispatchQueue.main.async { [weak self] in self?.enclosingScrollView?.verticalScroller?.controlSize = .small } }
+            }
+        }
+    }
+}
 /// A few choices side by side, the chosen one shaded.
 struct ChoicePills<Value: Hashable>: View {
     let choices: [(value: Value, title: String)]

@@ -3,6 +3,8 @@ import QuotaCore
 
 /// The overview, every connected source, and embedded settings in one unified window.
 struct MainWindowView: View {
+    /// Until the window is given another size: lower than the screen of a MacBook, with room around it.
+    static let defaultSize = CGSize(width: 980, height: 800)
     @ObservedObject var model: SnapshotController
     @ObservedObject private var navigator = AppNavigator.shared
     @State private var tick = 0
@@ -14,7 +16,7 @@ struct MainWindowView: View {
         let inSettings = navigator.destination.isSettings, knowsCosts = model.activity.knowsCosts, unit = knowsCosts ? choices.unit : .tokens
         NavigationSplitView {
             SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
-                .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320)
+                .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320).background(SidebarInsideWindow())
         } detail: {
             Group {
                 if inSettings {
@@ -51,6 +53,25 @@ struct MainWindowView: View {
         } label: {
             if busy { ProgressView().controlSize(.small) } else { Label(t("Refresh"), systemImage: "arrow.clockwise") }
         }.disabled(model.refreshing || model.switchingAccountID != nil).help(t(source == nil ? "Refresh All" : "Refresh"))
+    }
+}
+
+/// Keeps the window's width when the sidebar comes back. Without this the system makes the window wider by the sidebar
+/// whenever its button is clicked again before it is gone.
+private struct SidebarInsideWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Finder() }
+    func updateNSView(_ view: NSView, context: Context) { }
+    private final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // The columns are put together after what they hold.
+            if window != nil { DispatchQueue.main.async { [weak self] in self?.settle() } }
+        }
+        private func settle() {
+            var view: NSView? = self
+            while let next = view, !(next is NSSplitView) { view = next.superview }
+            for item in ((view as? NSSplitView)?.delegate as? NSSplitViewController)?.splitViewItems ?? [] { item.collapseBehavior = .useConstraints }
+        }
     }
 }
 

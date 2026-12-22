@@ -613,7 +613,7 @@ struct ModelsCard: View {
                         if model.id != models.first?.id { Spacer(minLength: 8).frame(maxHeight: 16) }
                         VStack(spacing: 4) {
                             HStack(spacing: 6) {
-                                mark(model).frame(width: 14)
+                                ServiceMark(familyID: model.makerID ?? "", size: 13).frame(width: 14)
                                 Text(model.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 4)
                                 let figures = text.figures(model.tokens, model.cost, unit, compact: true)
@@ -629,8 +629,5 @@ struct ModelsCard: View {
                 }
             }
         }
-    }
-    @ViewBuilder private func mark(_ model: ModelTokens) -> some View {
-        if model.makerID == "gemini" { Image(systemName: "sparkle").font(.system(size: 12)).accessibilityHidden(true) } else { ServiceMark(familyID: model.makerID ?? "", size: 13) }
     }
 }

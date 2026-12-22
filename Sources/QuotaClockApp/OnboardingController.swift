@@ -83,7 +83,7 @@ struct OnboardingWindowChrome: NSViewRepresentable {
                 window.contentMinSize = NSSize(width: 820, height: immersive ? 600 : 560)
                 window.contentMaxSize = immersive ? NSSize(width: 1600, height: 1200) : NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
                 if !immersive, let before = self.before { window.setFrame(window.constrainFrameRect(before, to: window.screen), display: true); return }
-                window.setContentSize(NSSize(width: min(immersive ? 820 : 980, available.width - 40), height: min(immersive ? 600 : 700, available.height - 60)))
+                window.setContentSize(NSSize(width: min(immersive ? 820 : MainWindowView.defaultSize.width, available.width - 40), height: min(immersive ? 600 : MainWindowView.defaultSize.height, available.height - 60)))
                 window.center()
             }
         }

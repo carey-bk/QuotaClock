@@ -69,7 +69,8 @@ final class ProviderEngineTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let script = root.appendingPathComponent("fixture")
-        func execute(_ body: String, timeout: TimeInterval = 1) throws -> Data {
+        // Ample, as macOS looks at a new script before it first runs, which takes a second beside other tests. Only the last case is about time.
+        func execute(_ body: String, timeout: TimeInterval = 10) throws -> Data {
             try ("#!/bin/sh\n" + body).write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
             return try BundledProviderEngine.run(provider: "gemini", config: root.appendingPathComponent("config.json"),

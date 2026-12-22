@@ -42,7 +42,7 @@ struct SourceDetailView: View {
                     }.zIndex(1) // The list of its resets reaches over what follows.
                     if enabled { cycles(width); consumption(width) }
                     footer
-                }.frame(width: width).padding(.horizontal, 22).padding(.vertical, 16)
+                }.frame(width: width).padding(.horizontal, 22).padding(.vertical, 16).background(ThinScrollers.Finest())
             }
         }
         .task(id: model.snapshot?.revision) {

@@ -28,7 +28,7 @@ struct OverviewView: View {
                         // Its floating card reaches over the ones below.
                         CyclesCard(model: model, sources: sources, turns: turns, now: now, width: width, text: t).zIndex(1)
                         if hasTokens { habits(width) }
-                    }.padding(.horizontal, 22).padding(.vertical, 16)
+                    }.padding(.horizontal, 22).padding(.vertical, 16).background(ThinScrollers.Finest())
                 }
             }
             // Counts the logs again while the page can be seen. The model skips what was read a moment ago.

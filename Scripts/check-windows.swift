@@ -7,10 +7,11 @@ import SwiftUI
     @StateObject private var model = Check.model
     var body: some Scene {
         Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model, flow: Check.flow) }
-            .defaultSize(width: 1020, height: 720).windowResizability(.contentMinSize)
+            .defaultSize(MainWindowView.defaultSize).windowResizability(.contentMinSize)
             .commands { AppCommands(model: model) }
     }
     init() {
+        ThinScrollers.use()
         // Stays in the background unless asked, so it never catches keys meant for another app.
         NSApplication.shared.setActivationPolicy(Check.args.contains("--activate") ? .regular : .accessory)
         NSApplication.shared.appearance = NSAppearance(named: Check.args.contains("--dark") ? .darkAqua : .aqua)
@@ -239,10 +240,12 @@ import SwiftUI
             }
             // Two clicks in a row turn the sidebar around on its way. The page must end up with the room there is.
             if name != "settings", let window = front {
+                let width = window.frame.width
                 for (clicks, pause) in [(2, 120), (3, 60), (1, 0)] {
                     for _ in 0..<clicks { _ = pressSidebarButton(); await settle(pause) }
                     await settle(1_000); let room = room(in: window)
                     expect(abs((SteadyPages.last ?? 0) - room) < 1, "\(name) fits after \(clicks) quick click(s): \(Int(SteadyPages.last ?? 0)) of \(Int(room))")
+                    expect(window.frame.width == width, "the window keeps its width: \(Int(window.frame.width))")
                 }
                 if room(in: window) < window.frame.width { await drag(window) }
             }

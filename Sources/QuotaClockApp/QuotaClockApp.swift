@@ -560,9 +560,10 @@ final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
 @main struct QuotaClockApp: App {
     @NSApplicationDelegateAdaptor(QuotaClockAppDelegate.self) private var appDelegate
     @StateObject private var model = SnapshotController()
+    init() { ThinScrollers.use() }
     var body: some Scene {
         Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model) }
-            .defaultSize(width: 1020, height: 720)
+            .defaultSize(MainWindowView.defaultSize)
             .windowResizability(.contentMinSize)
             .commands { AppCommands(model: model) }
     }
