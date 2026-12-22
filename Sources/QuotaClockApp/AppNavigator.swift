@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import QuotaCore
 
-enum SettingsPage: String, CaseIterable { case general, menuBar, alerts, surfaces, about }
+enum SettingsPage: String, CaseIterable { case general, menuBar, surfaces, alerts, about }
 
 /// The one way to open the main window and switch between overview, sources, and settings.
 /// The panel, menus, notifications and account flow all come through here, so the window

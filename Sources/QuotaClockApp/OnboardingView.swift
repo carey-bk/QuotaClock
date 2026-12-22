@@ -108,7 +108,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if step == .welcome {
                 LanguageSelectionRows(model: model)
-                AppearanceSelection(model: model, compact: true)
+                AppearanceSelection(model: model, size: .small)
             } else if step == .display {
                 Text(t("Add a QuotaClock widget from your desktop. Choose QuotaClock in macOS Screen Saver settings."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

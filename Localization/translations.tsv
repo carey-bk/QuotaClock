@@ -419,7 +419,6 @@ Software Updates|ソフトウェアアップデート|소프트웨어 업데이�
 Check for Updates…|アップデートを確認…|업데이트 확인…|Rechercher des mises à jour…
 Automatically check for updates|アップデートを自動確認|자동으로 업데이트 확인|Rechercher automatiquement les mises à jour
 Checks once a day. Downloads begin only after you confirm.|1日1回確認します。ダウンロードは確認後に開始します。|하루에 한 번 확인하며 승인 후에만 다운로드합니다.|Vérification quotidienne. Le téléchargement nécessite votre confirmation.
-Install or Update Screen Saver…|スクリーンセーバーをインストール・更新…|화면 보호기 설치 또는 업데이트…|Installer ou mettre à jour l’économiseur d’écran…
 App updates include the widget. Update the screen saver separately using this button.|ウィジェットはアプリと共に更新されます。スクリーンセーバーはこのボタンで別途更新してください。|위젯은 앱과 함께 업데이트됩니다. 화면 보호기는 이 버튼으로 별도 업데이트하세요.|Le widget est mis à jour avec l’application. Utilisez ce bouton pour mettre à jour l’économiseur séparément.
 Notifications|通知|알림|Notifications
 Alerts for 5-hour and weekly resets detected while QuotaClock is running.|QuotaClock の実行中に検出した5時間・週間上限のリセットを通知します。|QuotaClock 실행 중 감지된 5시간 및 주간 한도 초기화를 알립니다.|Alerte après détection des réinitialisations de 5 heures et hebdomadaires pendant l’exécution de QuotaClock.
@@ -623,9 +622,6 @@ Show in|表示先|표시 위치|Afficher dans
 Signed in|ログイン中|로그인됨|Connecté
 Signed in on this Mac|この Mac でログイン済み|이 Mac에서 로그인됨|Connectés sur ce Mac
 Sources|ソース|소스|Sources
-Sources in the panel|パネルに表示するソース|패널에 표시할 소스|Sources du panneau
-Sources on the screen saver|スクリーンセーバに表示するソース|화면 보호기에 표시할 소스|Sources de l’économiseur
-Sources that may alert|通知するソース|알림을 보낼 소스|Sources qui peuvent alerter
 Stop reading %@?|%@ の読み取りをやめますか？|%@ 읽기를 중단할까요?|Arrêter de lire %@ ?
 Style|スタイル|스타일|Style
 The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.|メインカードはパネル、ウィジェット、スクリーンセーバの先頭に表示されます。サービスを選ぶとログイン中のアカウントに追従し、アカウントを選ぶと固定されます。|메인 카드는 패널, 위젯, 화면 보호기에서 맨 앞에 표시됩니다. 서비스를 선택하면 로그인된 계정을 따르고, 계정을 선택하면 그 계정으로 고정됩니다.|La carte principale vient en premier dans le panneau, les widgets et l’économiseur. Choisissez un service pour suivre son compte connecté, ou un compte pour le garder en place.
@@ -760,3 +756,10 @@ Connect your services.|サービスを接続。|서비스를 연결하세요.|Co
 QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.|この Mac にあるログインを読み取るだけで、変更はしません。ほかのサービスはログインまたは API キーで追加します。|이 Mac에 있는 로그인을 읽기만 하고 바꾸지 않습니다. 다른 서비스는 로그인하거나 API 키를 입력합니다.|QuotaClock lit les connexions déjà présentes sur ce Mac sans les modifier. Les autres services demandent une connexion ou une clé API.
 No login found on this Mac. Add a service with a sign-in or an API key.|この Mac にログインが見つかりません。ログインまたは API キーでサービスを追加してください。|이 Mac에서 로그인을 찾지 못했습니다. 로그인하거나 API 키로 서비스를 추가하세요.|Aucune connexion trouvée sur ce Mac. Ajoutez un service en vous connectant ou avec une clé API.
 Notify when a quota resets|枠がリセットされたら通知|한도가 초기화되면 알림|Notifier quand un quota se réinitialise
+%1$d of %2$d shown|%2$d件中%1$d件を表示|%2$d개 중 %1$d개 표시|%1$d sur %2$d affichées
+Choose in macOS…|macOSで選択…|macOS에서 선택…|Choisir…
+Help|ヘルプ|도움말|Aide
+Install or Update…|インストール・更新…|설치 또는 업데이트…|Installer…
+Sources and Alerts|ソースと通知|소스 및 알림|Sources et alertes
+Startup and refresh|起動と更新|시작 및 새로 고침|Démarrage et actualisation
+Where each source is shown|各ソースの表示先|소스별 표시 위치|Où afficher chaque source

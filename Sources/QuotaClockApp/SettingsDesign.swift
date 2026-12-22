@@ -4,48 +4,23 @@ import QuotaCore
 enum QuotaClockColors {
     // The champagne gold used by the original welcome guide.
     static let accent = Color(red: 0.70, green: 0.57, blue: 0.34)
-    static let accentSoft = accent.opacity(0.10)
-    static let accentHover = accent.opacity(0.16)
     static let accentSelectedBackground = accent.opacity(0.12)
-    static let accentBorder = accent.opacity(0.85)
 }
-enum SettingsTokens {
-    static let pageHorizontalPadding: CGFloat = 24
-    static let pageTopPadding: CGFloat = 22
-    static let contentWidth: CGFloat = 820
-    static let sectionGap: CGFloat = 26
-    static let sectionTitleSpacing: CGFloat = 12
-    static let rowHeight: CGFloat = 30
-    static let rowVerticalPadding: CGFloat = 4
-    static let controlGap: CGFloat = 12
-    static let radius: CGFloat = 12
-    static let sidebarWidth: CGFloat = 175
-    static let previewRadius: CGFloat = 16
-    static let visualTileRadius: CGFloat = 12
-}
-struct VisualSelectionTile<Content: View>: View {
+/// A picture to choose, with a frame around it when it is chosen and its name below.
+struct PictureChoice<Picture: View>: View {
     let title: String
     let selected: Bool
+    let width: CGFloat
     let action: () -> Void
-    @ViewBuilder var content: () -> Content
-    @State private var hovering = false
-    @Environment(\.colorSchemeContrast) private var contrast
+    @ViewBuilder let picture: () -> Picture
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                content().frame(height: 64)
-                HStack(spacing: 5) {
-                    Text(title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
-                    Image(systemName: "checkmark.circle.fill").opacity(selected ? 1 : 0)
-                        .foregroundStyle(QuotaClockColors.accent)
-                }.font(.system(size: 12, weight: selected ? .semibold : .regular))
-            }.frame(width: 120).padding(.vertical, 12)
-                .background(selected ? QuotaClockColors.accentSelectedBackground : hovering ? QuotaClockColors.accentHover : Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: SettingsTokens.visualTileRadius))
-                .overlay(RoundedRectangle(cornerRadius: SettingsTokens.visualTileRadius)
-                    .strokeBorder(selected ? QuotaClockColors.accentBorder : Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: selected ? 2 : 1))
-                .contentShape(RoundedRectangle(cornerRadius: SettingsTokens.visualTileRadius))
-        }.buttonStyle(.plain).onHover { hovering = $0 }
-            .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+            VStack(spacing: 6) {
+                picture().padding(3).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? QuotaClockColors.accent : .clear, lineWidth: 3))
+                Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular)).foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(width: width + 6)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 /// The real menu bar icon with its present figures, enlarged on a piece of menu bar.
@@ -59,19 +34,13 @@ struct MenuBarIconTile: View {
     private static let scale: CGFloat = 1.7
     var body: some View {
         let dark = scheme == .dark, image = icon(NSAppearance(named: dark ? .darkAqua : .aqua))
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(nsImage: image).resizable().frame(width: image.size.width * Self.scale, height: image.size.height * Self.scale)
-                    .foregroundStyle(dark ? Color.white : .black)
-                    .frame(width: 138, height: 54)
-                    .background(LinearGradient(colors: dark ? [Color(red: 0.17, green: 0.19, blue: 0.23), Color(red: 0.31, green: 0.27, blue: 0.21)] : [Color(red: 0.87, green: 0.90, blue: 0.94), Color(red: 0.96, green: 0.89, blue: 0.74)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 8))
-                    .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? QuotaClockColors.accent : .clear, lineWidth: 3))
-                Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular)).foregroundStyle(selected ? .primary : .secondary)
-                    .lineLimit(1).minimumScaleFactor(0.7).frame(width: 144)
-            }.opacity(enabled ? 1 : 0.5).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+        PictureChoice(title: title, selected: selected, width: 132, action: action) {
+            Image(nsImage: image).resizable().frame(width: image.size.width * Self.scale, height: image.size.height * Self.scale)
+                .foregroundStyle(dark ? Color.white : .black)
+                .frame(width: 132, height: 54)
+                .background(LinearGradient(colors: dark ? [Color(red: 0.17, green: 0.19, blue: 0.23), Color(red: 0.31, green: 0.27, blue: 0.21)] : [Color(red: 0.87, green: 0.90, blue: 0.94), Color(red: 0.96, green: 0.89, blue: 0.74)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 8))
+        }.opacity(enabled ? 1 : 0.5)
     }
 }
 /// Vector miniatures stay crisp at every backing scale; Auto shares one scene
@@ -123,28 +92,28 @@ private struct AppearanceMiniature: View {
     }
 }
 struct AppearanceSelection: View {
+    enum Size: CGFloat { case small = 0.66, medium = 0.9 }
     @ObservedObject var model: SnapshotController
-    var compact = false
+    let size: Size
     var body: some View {
-        HStack(alignment: .top, spacing: compact ? 8 : 14) {
+        let scale = size.rawValue, width = (132 * scale).rounded()
+        HStack(alignment: .top, spacing: size == .small ? 8 : 12) {
             ForEach([AppAppearance.light, .dark, .system], id: \.self) { value in
-                let selected = model.preferences.appearance == value
-                Button {
+                PictureChoice(title: AppText.value(value == .system ? "Follow System" : value == .dark ? "Dark" : "Light", model.preferences.language), selected: model.preferences.appearance == value, width: width) {
                     var next = model.preferences; next.appearance = value; model.savePreferences(next)
-                } label: {
-                    VStack(spacing: 7) {
-                        AppearanceMiniature(appearance: value)
-                            .scaleEffect(compact ? 0.66 : 1)
-                            .frame(width: compact ? 87 : 132, height: compact ? 61 : 92)
-                            .padding(3)
-                            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(selected ? QuotaClockColors.accent : .clear, lineWidth: 3))
-                        Text(AppText.value(value == .system ? "Follow System" : value == .dark ? "Dark" : "Light", model.preferences.language))
-                            .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? .primary : .secondary)
-                            .lineLimit(1).minimumScaleFactor(0.7).frame(width: compact ? 93 : 138)
-                    }
-                }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                } picture: { AppearanceMiniature(appearance: value).scaleEffect(scale).frame(width: width, height: (92 * scale).rounded()) }
             }
+        }
+    }
+}
+struct LogoSelection: View {
+    @ObservedObject var model: SnapshotController
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ForEach(AppLogoStyle.allCases, id: \.self) { style in
+            PictureChoice(title: AppText.value(style == .classic ? "Classic" : "Illuminated", model.preferences.language), selected: model.platform.appLogo == style, width: 83) {
+                var next = model.platform; next.appLogo = style; model.savePlatform(next)
+            } picture: { AppLogoView(style: style, size: 64).frame(width: 83, height: 83).background(Color.primary.opacity(scheme == .dark ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 8)) }
         }
     }
 }

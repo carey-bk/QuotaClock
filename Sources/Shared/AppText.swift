@@ -446,7 +446,6 @@ enum AppText {
         "Check for Updates…": "检查更新…",
         "Automatically check for updates": "自动检查更新",
         "Checks once a day. Downloads begin only after you confirm.": "每天检查一次，经你确认后才开始下载。",
-        "Install or Update Screen Saver…": "安装或更新屏幕保护程序…",
         "App updates include the widget. Update the screen saver separately using this button.": "应用更新包含小组件。屏幕保护程序请通过此按钮单独更新。",
         "Notifications": "通知",
         "Alerts for 5-hour and weekly resets detected while QuotaClock is running.": "QuotaClock 运行时，检测到 5 小时或周额度重置后通知。",
@@ -593,7 +592,7 @@ enum AppText {
         "No services yet": "还没有服务",
         "Not checked yet": "尚未检查",
         "Not installed": "尚未安装",
-        "Not selected in macOS": "系统当前没有选用 QuotaClock",
+        "Not selected in macOS": "尚未在系统中选用",
         "Nothing found. A service with a Responses-compatible API can be added as a custom API.": "没有找到。兼容 Responses 接口的服务可以用“自定义 API”添加。",
         "OK": "好",
         "Open Again…": "重新打开…",
@@ -649,9 +648,6 @@ enum AppText {
         "Signed in": "当前登录",
         "Signed in on this Mac": "本机已登录",
         "Sources": "来源",
-        "Sources in the panel": "面板里显示的来源",
-        "Sources on the screen saver": "屏保里显示的来源",
-        "Sources that may alert": "接收提醒的来源",
         "Stop reading %@?": "不再读取 %@？",
         "Style": "样式",
         "The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.": "主卡在面板、小组件和屏保里排在最前。选服务会跟随它当前登录的账户，选某个账户则固定显示它。",
@@ -785,7 +781,14 @@ enum AppText {
         "Connect your services.": "连接你的服务。",
         "QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.": "直接读取这台 Mac 上已有的登录，不会改动它们。其他服务需要登录或填写 API Key。",
         "No login found on this Mac. Add a service with a sign-in or an API key.": "这台 Mac 上没有找到已登录的服务。可以登录或用 API Key 添加。",
-        "Notify when a quota resets": "额度重置时提醒"
+        "Notify when a quota resets": "额度重置时提醒",
+        "%1$d of %2$d shown": "显示 %1$d / %2$d 个",
+        "Choose in macOS…": "去系统里选用…",
+        "Help": "帮助",
+        "Install or Update…": "安装或更新…",
+        "Sources and Alerts": "来源与提醒",
+        "Startup and refresh": "启动与刷新",
+        "Where each source is shown": "各来源显示在哪里"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1210,7 +1213,6 @@ enum AppText {
         "Check for Updates…": "檢查更新…",
         "Automatically check for updates": "自動檢查更新",
         "Checks once a day. Downloads begin only after you confirm.": "每天檢查一次，經你確認後才開始下載。",
-        "Install or Update Screen Saver…": "安裝或更新螢幕保護程式…",
         "App updates include the widget. Update the screen saver separately using this button.": "應用程式更新包含小工具。螢幕保護程式請透過此按鈕單獨更新。",
         "Notifications": "通知",
         "Alerts for 5-hour and weekly resets detected while QuotaClock is running.": "QuotaClock 執行時，偵測到 5 小時或週額度重置後通知。",
@@ -1357,7 +1359,7 @@ enum AppText {
         "No services yet": "尚無服務",
         "Not checked yet": "尚未檢查",
         "Not installed": "尚未安裝",
-        "Not selected in macOS": "系統目前沒有選用 QuotaClock",
+        "Not selected in macOS": "尚未在系統中選用",
         "Nothing found. A service with a Responses-compatible API can be added as a custom API.": "找不到。相容 Responses 介面的服務可以用「自訂 API」加入。",
         "OK": "好",
         "Open Again…": "重新開啟…",
@@ -1413,9 +1415,6 @@ enum AppText {
         "Signed in": "目前登入",
         "Signed in on this Mac": "本機已登入",
         "Sources": "來源",
-        "Sources in the panel": "面板中顯示的來源",
-        "Sources on the screen saver": "螢幕保護程式中顯示的來源",
-        "Sources that may alert": "接收提醒的來源",
         "Stop reading %@?": "不再讀取 %@？",
         "Style": "樣式",
         "The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.": "主卡在面板、小工具和螢幕保護程式中排在最前。選服務會跟隨它目前登入的帳戶，選某個帳戶則固定顯示它。",
@@ -1549,7 +1548,14 @@ enum AppText {
         "Connect your services.": "連接你的服務。",
         "QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.": "直接讀取這台 Mac 上已有的登入，不會更動它們。其他服務需要登入或填寫 API Key。",
         "No login found on this Mac. Add a service with a sign-in or an API key.": "這台 Mac 上沒有找到已登入的服務。可以登入或用 API Key 加入。",
-        "Notify when a quota resets": "額度重置時提醒"
+        "Notify when a quota resets": "額度重置時提醒",
+        "%1$d of %2$d shown": "顯示 %1$d / %2$d 個",
+        "Choose in macOS…": "前往系統選用…",
+        "Help": "說明",
+        "Install or Update…": "安裝或更新…",
+        "Sources and Alerts": "來源與提醒",
+        "Startup and refresh": "啟動與重新整理",
+        "Where each source is shown": "各來源顯示在哪裡"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -1973,7 +1979,6 @@ enum AppText {
         "Check for Updates…": "アップデートを確認…",
         "Automatically check for updates": "アップデートを自動確認",
         "Checks once a day. Downloads begin only after you confirm.": "1日1回確認します。ダウンロードは確認後に開始します。",
-        "Install or Update Screen Saver…": "スクリーンセーバーをインストール・更新…",
         "App updates include the widget. Update the screen saver separately using this button.": "ウィジェットはアプリと共に更新されます。スクリーンセーバーはこのボタンで別途更新してください。",
         "Notifications": "通知",
         "Alerts for 5-hour and weekly resets detected while QuotaClock is running.": "QuotaClock の実行中に検出した5時間・週間上限のリセットを通知します。",
@@ -2177,9 +2182,6 @@ enum AppText {
         "Signed in": "ログイン中",
         "Signed in on this Mac": "この Mac でログイン済み",
         "Sources": "ソース",
-        "Sources in the panel": "パネルに表示するソース",
-        "Sources on the screen saver": "スクリーンセーバに表示するソース",
-        "Sources that may alert": "通知するソース",
         "Stop reading %@?": "%@ の読み取りをやめますか？",
         "Style": "スタイル",
         "The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.": "メインカードはパネル、ウィジェット、スクリーンセーバの先頭に表示されます。サービスを選ぶとログイン中のアカウントに追従し、アカウントを選ぶと固定されます。",
@@ -2313,7 +2315,14 @@ enum AppText {
         "Connect your services.": "サービスを接続。",
         "QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.": "この Mac にあるログインを読み取るだけで、変更はしません。ほかのサービスはログインまたは API キーで追加します。",
         "No login found on this Mac. Add a service with a sign-in or an API key.": "この Mac にログインが見つかりません。ログインまたは API キーでサービスを追加してください。",
-        "Notify when a quota resets": "枠がリセットされたら通知"
+        "Notify when a quota resets": "枠がリセットされたら通知",
+        "%1$d of %2$d shown": "%2$d件中%1$d件を表示",
+        "Choose in macOS…": "macOSで選択…",
+        "Help": "ヘルプ",
+        "Install or Update…": "インストール・更新…",
+        "Sources and Alerts": "ソースと通知",
+        "Startup and refresh": "起動と更新",
+        "Where each source is shown": "各ソースの表示先"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -2737,7 +2746,6 @@ enum AppText {
         "Check for Updates…": "업데이트 확인…",
         "Automatically check for updates": "자동으로 업데이트 확인",
         "Checks once a day. Downloads begin only after you confirm.": "하루에 한 번 확인하며 승인 후에만 다운로드합니다.",
-        "Install or Update Screen Saver…": "화면 보호기 설치 또는 업데이트…",
         "App updates include the widget. Update the screen saver separately using this button.": "위젯은 앱과 함께 업데이트됩니다. 화면 보호기는 이 버튼으로 별도 업데이트하세요.",
         "Notifications": "알림",
         "Alerts for 5-hour and weekly resets detected while QuotaClock is running.": "QuotaClock 실행 중 감지된 5시간 및 주간 한도 초기화를 알립니다.",
@@ -2941,9 +2949,6 @@ enum AppText {
         "Signed in": "로그인됨",
         "Signed in on this Mac": "이 Mac에서 로그인됨",
         "Sources": "소스",
-        "Sources in the panel": "패널에 표시할 소스",
-        "Sources on the screen saver": "화면 보호기에 표시할 소스",
-        "Sources that may alert": "알림을 보낼 소스",
         "Stop reading %@?": "%@ 읽기를 중단할까요?",
         "Style": "스타일",
         "The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.": "메인 카드는 패널, 위젯, 화면 보호기에서 맨 앞에 표시됩니다. 서비스를 선택하면 로그인된 계정을 따르고, 계정을 선택하면 그 계정으로 고정됩니다.",
@@ -3077,7 +3082,14 @@ enum AppText {
         "Connect your services.": "서비스를 연결하세요.",
         "QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.": "이 Mac에 있는 로그인을 읽기만 하고 바꾸지 않습니다. 다른 서비스는 로그인하거나 API 키를 입력합니다.",
         "No login found on this Mac. Add a service with a sign-in or an API key.": "이 Mac에서 로그인을 찾지 못했습니다. 로그인하거나 API 키로 서비스를 추가하세요.",
-        "Notify when a quota resets": "한도가 초기화되면 알림"
+        "Notify when a quota resets": "한도가 초기화되면 알림",
+        "%1$d of %2$d shown": "%2$d개 중 %1$d개 표시",
+        "Choose in macOS…": "macOS에서 선택…",
+        "Help": "도움말",
+        "Install or Update…": "설치 또는 업데이트…",
+        "Sources and Alerts": "소스 및 알림",
+        "Startup and refresh": "시작 및 새로 고침",
+        "Where each source is shown": "소스별 표시 위치"
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3501,7 +3513,6 @@ enum AppText {
         "Check for Updates…": "Rechercher des mises à jour…",
         "Automatically check for updates": "Rechercher automatiquement les mises à jour",
         "Checks once a day. Downloads begin only after you confirm.": "Vérification quotidienne. Le téléchargement nécessite votre confirmation.",
-        "Install or Update Screen Saver…": "Installer ou mettre à jour l’économiseur d’écran…",
         "App updates include the widget. Update the screen saver separately using this button.": "Le widget est mis à jour avec l’application. Utilisez ce bouton pour mettre à jour l’économiseur séparément.",
         "Notifications": "Notifications",
         "Alerts for 5-hour and weekly resets detected while QuotaClock is running.": "Alerte après détection des réinitialisations de 5 heures et hebdomadaires pendant l’exécution de QuotaClock.",
@@ -3705,9 +3716,6 @@ enum AppText {
         "Signed in": "Connecté",
         "Signed in on this Mac": "Connectés sur ce Mac",
         "Sources": "Sources",
-        "Sources in the panel": "Sources du panneau",
-        "Sources on the screen saver": "Sources de l’économiseur",
-        "Sources that may alert": "Sources qui peuvent alerter",
         "Stop reading %@?": "Arrêter de lire %@ ?",
         "Style": "Style",
         "The featured card comes first in the panel, widgets and the screen saver. Pick a service to follow its signed-in account, or one account to keep it there.": "La carte principale vient en premier dans le panneau, les widgets et l’économiseur. Choisissez un service pour suivre son compte connecté, ou un compte pour le garder en place.",
@@ -3841,6 +3849,13 @@ enum AppText {
         "Connect your services.": "Connectez vos services.",
         "QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.": "QuotaClock lit les connexions déjà présentes sur ce Mac sans les modifier. Les autres services demandent une connexion ou une clé API.",
         "No login found on this Mac. Add a service with a sign-in or an API key.": "Aucune connexion trouvée sur ce Mac. Ajoutez un service en vous connectant ou avec une clé API.",
-        "Notify when a quota resets": "Notifier quand un quota se réinitialise"
+        "Notify when a quota resets": "Notifier quand un quota se réinitialise",
+        "%1$d of %2$d shown": "%1$d sur %2$d affichées",
+        "Choose in macOS…": "Choisir…",
+        "Help": "Aide",
+        "Install or Update…": "Installer…",
+        "Sources and Alerts": "Sources et alertes",
+        "Startup and refresh": "Démarrage et actualisation",
+        "Where each source is shown": "Où afficher chaque source"
     ]
 }

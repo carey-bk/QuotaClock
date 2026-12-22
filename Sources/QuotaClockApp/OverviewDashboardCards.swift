@@ -10,9 +10,12 @@ struct OverviewCard<Content: View>: View {
     var body: some View {
         content().padding(padding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(scheme == .dark ? Color.white.opacity(0.045) : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // Only the plate has a shadow. One of the whole card would be worked out anew from all it holds, for every frame in which it moves.
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(scheme == .dark ? Color.white.opacity(0.045) : Color(nsColor: .controlBackgroundColor))
+                    .shadow(color: scheme == .dark ? .clear : .black.opacity(0.03), radius: 3, y: 1)
+            }
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(contrast == .increased ? 0.35 : scheme == .dark ? 0.10 : 0.08), lineWidth: 1))
-            .shadow(color: scheme == .dark ? .clear : .black.opacity(0.03), radius: 3, y: 1)
     }
 }
 struct CardTitle: View {
@@ -38,13 +41,22 @@ private struct SideFigure: View {
 struct SettingsCard<Content: View>: View {
     let title: String
     var info: String?
+    /// Something to do with the card as a whole, at the end of its heading.
+    var action: (title: String, run: () -> Void)?
     @ViewBuilder let content: () -> Content
     var body: some View {
         OverviewCard {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) { CardTitle(title: title); if let info { InfoButton(text: info) } }.padding(.bottom, 8)
+                HStack(spacing: 5) {
+                    CardTitle(title: title)
+                    if let info { InfoButton(text: info) }
+                    if let action {
+                        Spacer(minLength: 8)
+                        Button(action.title, action: action.run).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(QuotaClockColors.accent)
+                    }
+                }.padding(.bottom, 8)
                 content()
-            }.padding(.bottom, -8)
+            }.fixedSize(horizontal: false, vertical: true).padding(.bottom, -8) // Cards share a column's height, never their rows'.
                 .font(.system(size: 13)).labeledContentStyle(CardRowStyle()).toggleStyle(CardSwitchStyle())
         }
     }
@@ -58,7 +70,7 @@ struct CardRow<Content: View>: View {
 }
 private struct CardRowStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
-        CardRow { HStack(spacing: 12) { configuration.label.fixedSize(); Spacer(minLength: 0); configuration.content } }
+        CardRow { HStack(spacing: 12) { configuration.label.fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); configuration.content.layoutPriority(1) } }
     }
 }
 private struct CardSwitchStyle: ToggleStyle {
@@ -439,7 +451,8 @@ struct ActivityCard: View {
     let width: CGFloat
     let now: Date
     let text: WindowText
-    @AppStorage("overview.activityRange") private var range = ActivityRange.half
+    @Bindable private var choices = DisplayChoices.shared
+    private var range: ActivityRange { choices.activityRange }
     /// Read by the heading and the frame alone, so that moving the pointer draws no square again.
     @MainActor @Observable final class Pointer {
         var place: (column: Int, row: Int)?
@@ -464,7 +477,7 @@ struct ActivityCard: View {
                 HStack(spacing: 8) {
                     Heading(pointer: pointer, unit: unit, text: text)
                     Spacer(minLength: 0)
-                    ChoicePills(choices: [(.sixty, text("%d days", 60)), (.half, text("Half a year")), (.year, text("1 year"))], selection: $range).fixedSize()
+                    ChoicePills(choices: [(.sixty, text("%d days", 60)), (.half, text("Half a year")), (.year, text("1 year"))], selection: $choices.activityRange).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     squares(grid, size)
@@ -575,10 +588,10 @@ struct ModelsCard: View {
     /// Chosen elsewhere on the page.
     var range: UsageRange?
     let text: WindowText
-    @AppStorage("overview.modelDays") private var ownDays = 7
+    @Bindable private var choices = DisplayChoices.shared
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let models = Array(activity.models(last: range?.rawValue ?? ownDays, of: services, now: now).ranked(by: unit) { $0.value($1) }.prefix(5))
+        let models = Array(activity.models(last: range?.rawValue ?? choices.modelDays, of: services, now: now).ranked(by: unit) { $0.value($1) }.prefix(5))
         let top = max(1e-9, models.first?.value(unit) ?? 1), mixed = Set(models.map(\.makerID)).count > 1
         let anyCost = models.contains { ($0.cost?.usd ?? 0) > 0 }
         let infoText = text("Counted from the logs on this Mac. Use on other devices does not name its models.")
@@ -591,7 +604,7 @@ struct ModelsCard: View {
                         InfoButton(text: infoText)
                     }
                     Spacer(minLength: 4)
-                    if range == nil { ChoicePills(choices: UsageRange.allCases.map { ($0.rawValue, text.range($0)) }, selection: $ownDays) }
+                    if range == nil { ChoicePills(choices: UsageRange.allCases.map { ($0.rawValue, text.range($0)) }, selection: $choices.modelDays) }
                 }
                 if models.isEmpty { Text(text("No records yet")).font(.system(size: 12)).foregroundStyle(.secondary) }
                 VStack(spacing: 0) {

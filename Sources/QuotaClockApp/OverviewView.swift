@@ -9,7 +9,8 @@ struct OverviewView: View {
     let now: Date
     /// Tokens or cost, as chosen at the top of the window.
     let unit: UsageUnit
-    @AppStorage("overview.usageRange") private var range = UsageRange.today
+    @Bindable private var choices = DisplayChoices.shared
+    private var range: UsageRange { choices.usageRange }
     /// Source → window → its turns, from the recorded histories.
     @State private var turns: [String: [String: [QuotaCycle]]]?
     private static let gap: CGFloat = 12
@@ -18,12 +19,12 @@ struct OverviewView: View {
 
     var body: some View {
         if sources.isEmpty { empty } else {
-            GeometryReader { area in
-                let width = max(320, area.size.width - 44)
+            SteadyPage { room in
+                let width = max(320, room - 44)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Self.gap) {
                         if let error = model.error { failure(error) }
-                        if hasTokens { UsageCard(facts: facts, range: $range, connected: services.map(\.id), unit: unit, width: width, text: t) }
+                        if hasTokens { UsageCard(facts: facts, range: $choices.usageRange, connected: services.map(\.id), unit: unit, width: width, text: t) }
                         // Its floating card reaches over the ones below.
                         CyclesCard(model: model, sources: sources, turns: turns, now: now, width: width, text: t).zIndex(1)
                         if hasTokens { habits(width) }

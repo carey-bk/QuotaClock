@@ -175,6 +175,83 @@ import SwiftUI
             preview()?.orderOut(nil)
         }
     }
+    // MARK: Sidebar
+
+    /// How long the main thread was busy each time it woke up. A stretch longer than a frame is one the animation stood still for.
+    private final class Stretches {
+        private(set) var all: [Double] = []
+        private var began: CFAbsoluteTime?, observer: CFRunLoopObserver?
+        init() {
+            let activities: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
+            observer = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, .max) { [weak self] _, activity in
+                guard let self else { return }
+                if activity == .afterWaiting { began = CFAbsoluteTimeGetCurrent() } else if let from = began { all.append((CFAbsoluteTimeGetCurrent() - from) * 1_000); began = nil }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+        func take() -> [Double] { defer { all = [] }; return all }
+        func stop() { if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) } }
+    }
+    /// Clicks the button at the top of the sidebar.
+    private static func pressSidebarButton() -> Bool {
+        guard let window = front, let button = window.toolbar?.items.first(where: { $0.itemIdentifier.rawValue.hasSuffix("toggleSidebar") })?.view, button.window === window else { return false }
+        let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+            NSApp.postEvent(event, atStart: false)
+        }
+        return true
+    }
+    /// What the sidebar leaves to the page.
+    private static func room(in window: NSWindow) -> CGFloat {
+        func sidebar(_ view: NSView?) -> NSSplitView? { view as? NSSplitView ?? view?.subviews.lazy.compactMap { sidebar($0) }.first }
+        guard let split = sidebar(window.contentView?.superview), let first = split.arrangedSubviews.first, !split.isSubviewCollapsed(first), !first.isHidden else { return window.frame.width }
+        return window.frame.width - first.frame.maxX
+    }
+    /// Pulls the divider to the right, or back when it can go no further, and lets go. The page follows at every step.
+    private static func drag(_ window: NSWindow) async {
+        let from = window.frame.width - room(in: window), way: CGFloat = from > 270 ? -6 : 6, y = window.frame.height / 2, before = SteadyPages.last ?? 0
+        func post(_ type: NSEvent.EventType, _ x: CGFloat) {
+            if let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+        }
+        var widths: [Int] = []
+        // Posted from elsewhere, as the split view keeps the main thread to itself while it is dragged.
+        let steps = Task.detached {
+            for step in 0...8 { await MainActor.run { post(step == 0 ? .leftMouseDown : .leftMouseDragged, from + CGFloat(step) * way); widths.append(Int(SteadyPages.last ?? 0)) }; try? await Task.sleep(for: .milliseconds(40)) }
+            await MainActor.run { post(.leftMouseUp, from + 8 * way) }
+        }
+        await steps.value; await settle(300)
+        let last = SteadyPages.last ?? 0
+        expect(abs(last - room(in: window)) < 1 && abs(last - before) > 20, "the page follows the divider: \(widths), then \(Int(last)) of \(Int(room(in: window)))")
+    }
+    /// "--sidebar 6" hides and shows the sidebar so often on every kind of page and tells how long the main thread was held up.
+    static func checkSidebar(_ rounds: Int) async {
+        var pages: [(String, AppNavigator.Destination)] = [("overview", .overview)]
+        if let id = model.connectedSources.first { pages.append(("source", .source(id))) }
+        pages.append(("settings", .settings(.general)))
+        for (name, page) in pages where option("--page").map({ $0 == name }) ?? true {
+            AppNavigator.shared.destination = page; await settle(1_200)
+            let watch = Stretches(); var frames: [Double] = []
+            for _ in 0..<rounds * 2 {
+                _ = watch.take(); guard pressSidebarButton() else { expect(false, "the sidebar's button can be pressed"); return }
+                await settle(900)
+                frames += watch.take()
+            }
+            // Two clicks in a row turn the sidebar around on its way. The page must end up with the room there is.
+            if name != "settings", let window = front {
+                for (clicks, pause) in [(2, 120), (3, 60), (1, 0)] {
+                    for _ in 0..<clicks { _ = pressSidebarButton(); await settle(pause) }
+                    await settle(1_000); let room = room(in: window)
+                    expect(abs((SteadyPages.last ?? 0) - room) < 1, "\(name) fits after \(clicks) quick click(s): \(Int(SteadyPages.last ?? 0)) of \(Int(room))")
+                }
+                if room(in: window) < window.frame.width { await drag(window) }
+            }
+            watch.stop(); let long = frames.filter { $0 > 1_000 / 60 }.sorted(by: >)
+            print(name.padding(toLength: 9, withPad: " ", startingAt: 0), String(format: "busy %4.0f ms a time, longest %3.0f ms, over a frame %.1f times a time", frames.reduce(0, +) / Double(rounds * 2), long.first ?? frames.max() ?? 0, Double(long.count) / Double(rounds * 2)),
+                  "[" + long.prefix(8).map { String(format: "%.0f", $0) }.joined(separator: " ") + "]")
+        }
+    }
+
     private static func expect(_ condition: Bool, _ message: String) { print(condition ? "ok   \(message)" : "FAIL \(message)"); if !condition { failures += 1 } }
     private static var failures = 0
 
@@ -208,6 +285,7 @@ import SwiftUI
             front.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.minY + 10))
             front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720))
         }
+        if let rounds = option("--sidebar").flatMap(Int.init) { await settle(800); await checkSidebar(rounds); exit(failures == 0 ? 0 : 1) }
         // "--click" operates the overview when only that is photographed.
         if option("--only")?.hasPrefix("1-") == true {
             await settle()

@@ -9,7 +9,8 @@ struct SourceDetailView: View {
     let now: Date
     /// Tokens or cost, as chosen at the top of the window.
     let unit: UsageUnit
-    @AppStorage("source.usageRange") private var range = UsageRange.week
+    @Bindable private var choices = DisplayChoices.shared
+    private var range: UsageRange { choices.sourceRange }
     @State private var history: QuotaHistory?
     /// The turns of every window of this source, those of five hours included.
     @State private var courses: [String: [QuotaCycle]] = [:]
@@ -27,8 +28,8 @@ struct SourceDetailView: View {
     private var enabled: Bool { model.enabled(source.id) }
     private var family: [SourcePresentation] { model.sources(now: now).filter { $0.familyID == source.familyID } }
     var body: some View {
-        GeometryReader { area in
-            let width = max(320, area.size.width - 44)
+        SteadyPage { room in
+            let width = max(320, room - 44)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     OverviewCard(padding: 16) {
@@ -218,7 +219,7 @@ struct SourceDetailView: View {
             let models = used && !shared && !model.activity.models(last: 30, of: [source.familyID], now: now).isEmpty, half = models ? ((width - 12) / 2).rounded(.down) : width
             let usage = UsageFacts(range: range, days: used ? Array(year.suffix(60)) : [], first: year.first { $0.tokens > 0 }?.date)
             HStack(alignment: .top, spacing: 12) {
-                SourceUsageCard(usage: usage, facts: facts, info: info(year), range: $range, unit: unit, width: half - 28, text: t).frame(width: half)
+                SourceUsageCard(usage: usage, facts: facts, info: info(year), range: $choices.sourceRange, unit: unit, width: half - 28, text: t).frame(width: half)
                 if models { ModelsCard(activity: model.activity, services: [source.familyID], connected: Array(Set(model.sources(now: now).map(\.familyID))), now: now, unit: unit, range: range, text: t) }
             }.fixedSize(horizontal: false, vertical: true)
         }

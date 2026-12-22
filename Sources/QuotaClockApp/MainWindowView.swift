@@ -6,12 +6,12 @@ struct MainWindowView: View {
     @ObservedObject var model: SnapshotController
     @ObservedObject private var navigator = AppNavigator.shared
     @State private var tick = 0
-    @AppStorage("overview.unit") private var unit = UsageUnit.tokens
+    @Bindable private var choices = DisplayChoices.shared
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
         let now = Date(), sources = model.sources(now: now)
         let shown: SourcePresentation? = if case .source(let id) = navigator.destination { sources.first { $0.id == id } } else { nil }
-        let inSettings = navigator.destination.isSettings, knowsCosts = model.activity.knowsCosts
+        let inSettings = navigator.destination.isSettings, knowsCosts = model.activity.knowsCosts, unit = knowsCosts ? choices.unit : .tokens
         NavigationSplitView {
             SidebarView(model: model, navigator: navigator, groups: SourceGroup.grouping(sources))
                 .navigationSplitViewColumnWidth(min: 232, ideal: 248, max: 320)
@@ -20,9 +20,9 @@ struct MainWindowView: View {
                 if inSettings {
                     SettingsView(model: model)
                 } else if let shown {
-                    SourceDetailView(model: model, source: shown, now: now, unit: knowsCosts ? unit : .tokens).id(shown.id)
+                    SourceDetailView(model: model, source: shown, now: now, unit: unit).id(shown.id)
                 } else {
-                    OverviewView(model: model, sources: sources, now: now, unit: knowsCosts ? unit : .tokens)
+                    OverviewView(model: model, sources: sources, now: now, unit: unit)
                 }
             }
             .navigationTitle(inSettings ? t("Settings") : (shown.map { [$0.title, $0.nickname].compactMap { $0 }.joined(separator: " ") } ?? t("Overview")))
@@ -30,7 +30,7 @@ struct MainWindowView: View {
                 if !inSettings {
                     if knowsCosts, !sources.isEmpty, shown.map({ TokenLogs.engineIDs[DisplaySourceID.provider(of: $0.familyID)] != nil }) ?? true {
                         ToolbarItem(placement: .primaryAction) {
-                            Picker(t("Show tokens or cost"), selection: $unit) { Text(t("Tokens")).tag(UsageUnit.tokens); Text(t("Cost")).tag(UsageUnit.cost) }
+                            Picker(t("Show tokens or cost"), selection: $choices.unit) { Text(t("Tokens")).tag(UsageUnit.tokens); Text(t("Cost")).tag(UsageUnit.cost) }
                                 .pickerStyle(.segmented).fixedSize().help(t("Show tokens or cost"))
                         }
                     }
