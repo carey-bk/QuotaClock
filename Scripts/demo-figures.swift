@@ -6,21 +6,27 @@ enum DemoFigures {
     static let now = Date.now
     struct Source {
         let id: UUID?, provider: String, name: String, nickname: String?, email: String?, plan: String?
-        /// Remaining percent now, hours until the reset, and how much each earlier week took.
+        /// Remaining percent now, hours until the reset, and how much each earlier cycle took.
         let five: Double?, week: Double, reset: Double, earlier: [Double]
         var current: Bool?, cards: [Double] = []
-        var meters: (five: String, week: String) = ("five", "week")
+        var meters: (five: String, week: String) = ("five", "week"), weekName = "Weekly"
+        /// How long a cycle lasts.
+        var days = 7.0
+        var duration: TimeInterval { days * 86_400 }
     }
     private static func uuid(_ n: Int) -> UUID { UUID(uuidString: "00000000-0000-4000-8000-00000000000\(n)")! }
+    /// One Claude, two Codex accounts, Antigravity, and Grok Build with a cycle of a month.
     static let sources: [Source] = [
         Source(id: nil, provider: "claude-code", name: "Claude Code", nickname: "Studio", email: "studio@example.com", plan: "Max 5x",
-               five: 64, week: 58, reset: 71, earlier: [88, 71, 94, 63], meters: ("five_hour", "seven_day")),
+               five: 64, week: 58, reset: 71, earlier: [79, 88, 71, 94, 63], meters: ("five_hour", "seven_day")),
         Source(id: uuid(1), provider: "codex", name: "Codex", nickname: nil, email: "alpha@example.com", plan: "Pro",
-               five: 82, week: 43, reset: 38, earlier: [76, 92, 58, 81], current: true, cards: [52, 340], meters: ("codex.primary", "codex.secondary")),
+               five: 82, week: 43, reset: 38, earlier: [69, 76, 92, 58, 81], current: true, cards: [52, 340], meters: ("codex.primary", "codex.secondary")),
         Source(id: uuid(2), provider: "codex", name: "Codex", nickname: nil, email: "beta@example.com", plan: "Plus",
-               five: 100, week: 76, reset: 122, earlier: [64, 97, 45, 70], current: false, meters: ("codex.primary", "codex.secondary")),
+               five: 100, week: 76, reset: 122, earlier: [83, 64, 97, 45, 70], current: false, meters: ("codex.primary", "codex.secondary")),
         Source(id: nil, provider: "antigravity", name: "Antigravity", nickname: nil, email: "gemini@example.com", plan: nil,
-               five: 91, week: 67, reset: 96, earlier: [38, 55, 47, 30], meters: ("gemini-5h", "gemini-weekly"))]
+               five: 91, week: 31, reset: 86, earlier: [61, 38, 55, 47, 30], meters: ("gemini-5h", "gemini-weekly")),
+        Source(id: nil, provider: "engine-cursor", name: "Grok Build", nickname: nil, email: "build@example.com", plan: "Pro",
+               five: nil, week: 67, reset: 402, earlier: [82], meters: ("", "primary"), weekName: "Total", days: 30)]
     static let accounts = sources.compactMap { source in source.id.map {
         ProviderAccount(id: $0, signature: source.current == true ? "Alpha" : "Beta", identityKey: "demo-\($0)", email: source.email, plan: source.plan, connection: .independent) } }
 
@@ -36,13 +42,15 @@ enum DemoFigures {
         return sum
     }
 
-    @MainActor static func apply(to model: SnapshotController, histories: URL) throws {
+    /// `alpha` is what the signed-in Codex account has left of its five hours, and `current` which of the two is signed in.
+    @MainActor static func apply(to model: SnapshotController, histories: URL, alpha: Double? = nil, current: Int = 0) throws {
         try FileManager.default.createDirectory(at: histories, withIntermediateDirectories: true)
         var providers: [ProviderQuota] = []
+        let usage = Self.usage(activity())
         for (index, source) in sources.enumerated() {
             let reset = now.addingTimeInterval(source.reset * 3_600), account = accounts.first { $0.id == source.id }
-            var limits = [LimitWindow(id: source.meters.week, displayName: "Weekly", remainingPercentage: source.week, resetAt: reset, windowDuration: 604_800)]
-            if let five = source.five {
+            var limits = [LimitWindow(id: source.meters.week, displayName: source.weekName, remainingPercentage: source.week, resetAt: reset, windowDuration: source.duration, isPrimary: source.five == nil)]
+            if let five = source.current == true ? alpha ?? source.five : source.five {
                 limits.insert(LimitWindow(id: source.meters.five, displayName: "5-hour", remainingPercentage: five, resetAt: five == 100 ? nil : now.addingTimeInterval(9_400), windowDuration: 18_000, isPrimary: true), at: 0)
             }
             var value = ProviderQuota(id: source.provider, displayName: source.name, planName: source.plan, limits: limits, lastUpdated: now)
@@ -51,17 +59,18 @@ enum DemoFigures {
                 value.resetCards = source.cards.map { ResetCard(expiresAt: now.addingTimeInterval($0 * 3_600)) }
                 value.bankResetCount = source.cards.count; value.bankResetExpiresAt = value.resetCards?.first?.expiresAt
             }
-            value.accountLabel = AccountLabel.masked(source.email)
+            value.accountLabel = AccountLabel.masked(source.email); value.usage = usage[source.nickname ?? source.email ?? ""]
             var product = ProductMigration.product(value)
             if let account {
-                value.id = account.sourceID; value.account = account.presentation(currentIdentity: accounts[0].identityKey)
+                value.id = account.sourceID; value.account = account.presentation(currentIdentity: accounts[current].identityKey)
                 product.id = account.productID; product.providerID = account.providerID; product.account = value.account
             }
             if source.provider == "antigravity" { product.id = AntigravityProvider.productID }
+            if source.provider == "engine-cursor" { product.id = "engine-cursor.usage" }
             value.products = [product]; providers.append(value)
             var history = QuotaHistory()
             for (turn, used) in (source.earlier + [100 - source.week]).enumerated() {
-                let end = reset.addingTimeInterval(Double(turn - source.earlier.count) * 604_800), start = end.addingTimeInterval(-604_800), until = min(end.addingTimeInterval(-60), now)
+                let end = reset.addingTimeInterval(Double(turn - source.earlier.count) * source.duration), start = end.addingTimeInterval(-source.duration), until = min(end.addingTimeInterval(-60), now)
                 let whole = max(worked(start, until, seed: index), 0.01)
                 var at = start.addingTimeInterval(60)
                 while at < until {
@@ -72,15 +81,10 @@ enum DemoFigures {
             }
             try JSONEncoder().encode(history).write(to: histories.appendingPathComponent(product.id + ".json"))
         }
-        let balance = Decimal(string: "24.6")!
-        var deepSeek = ProviderQuota(id: "deepseek", displayName: "DeepSeek", planName: nil, limits: [], lastUpdated: now)
-        deepSeek.health = ProviderHealth(state: .healthy, lastAttempt: now, lastSuccess: now)
-        deepSeek.balances = [BalanceAmount(currency: "USD", total: balance, granted: 0, toppedUp: balance)]; deepSeek.balanceAvailable = true
-        deepSeek.products = [ProductMigration.product(deepSeek)]
-        providers.append(deepSeek)
 
-        model.accounts = accounts; model.currentCodexIdentity = accounts[0].identityKey
+        model.accounts = accounts; model.currentCodexIdentity = accounts[current].identityKey
         model.platform = PlatformPreferences()
+        model.platform.providerDisplay = ProviderDisplayConfiguration(menuLimit: 8, heroProviderID: "claude-code")
         model.platform.enabledProducts = Set(providers.compactMap { $0.products?.first?.id })
         model.platform.connectionOrder = providers.map(\.id)
         var studio = ProviderDisplayPreference(); studio.nickname = "Studio"
@@ -91,10 +95,23 @@ enum DemoFigures {
         model.snapshot = snapshot
     }
 
+    /// What the cards tell of each account whose tokens are known: the last seven days, their peak, and the total. The two Codex accounts share theirs.
+    private static func usage(_ activity: TokenActivity) -> [String: UsageStatistics] {
+        let services = ["claude-code", "codex"], recent = activity.recent(300, sources: services.map { ($0, $0) }, now: now)
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: now), today = TokenActivity.utc.date(from: parts) ?? now
+        var found: [String: UsageStatistics] = [:]
+        for (key, service, share) in [("Studio", "claude-code", 1), ("alpha@example.com", "codex", 0.78), ("beta@example.com", "codex", 0.22)] {
+            let days = (recent.services[service] ?? []).map { Int64(Double($0) * share) }, week = Array(days.suffix(7))
+            found[key] = UsageStatistics(totalTokens: days.reduce(0, +), peakDailyTokens: week.max(), lastDailyTokens: week.last,
+                dailyHistory: week.enumerated().map { UsageDay(date: today.addingTimeInterval(Double($0.offset - 6) * 86_400), tokens: $0.element) },
+                localScope: service == "claude-code" ? .claudeDesktop : nil, localStatus: service == "claude-code" ? .available : nil)
+        }
+        return found
+    }
     static func activity() -> TokenActivity {
         // Service, model, millions of tokens on a busy day, dollars per million with most of it read from the cache.
-        let models: [(String, String, Double, Double)] = [("claude-code", "claude-opus-5-5", 34, 0.62), ("claude-code", "claude-sonnet-5-5", 16, 0.31), ("claude-code", "claude-haiku-5-5", 5, 0.02),
-            ("codex", "gpt-5.5-codex", 41, 0.28), ("codex", "gpt-5.5", 12, 0.34), ("antigravity", "gemini-3.5-pro", 9, 0.4)]
+        let models: [(String, String, Double, Double)] = [("claude-code", "claude-opus-5-5", 34, 0.62), ("claude-code", "claude-sonnet-5-5", 16, 0.31), ("claude-code", "claude-haiku-4-5", 5, 0.1),
+            ("codex", "gpt-5.6", 41, 0.28), ("codex", "gpt-5.5", 12, 0.34), ("antigravity", "gemini-3.1-pro", 9, 0.4)]
         var activity = TokenActivity()
         let calendar = Calendar.current, today = calendar.startOfDay(for: now)
         for service in ["claude-code", "codex", "antigravity"] {

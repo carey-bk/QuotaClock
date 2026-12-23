@@ -1,0 +1,23 @@
+<section class="section wrap sources" id="sources" aria-labelledby="sources-title">
+ <div class="section-heading"><h2 id="sources-title">A page for<br> every source.</h2><p>Open an account to see this cycle against the earlier ones, and what the tokens behind it were worth.</p></div>
+ <div class="tabs" role="tablist" aria-label="Sources">
+  <button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="true"><img src="assets/codex.svg" width="18" height="18" alt=""><span>Codex <em>Alpha</em></span></button>
+  <button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="false" tabindex="-1"><img src="assets/claude.svg" width="18" height="18" alt=""><span>Claude <em>Studio</em></span></button>
+ </div>
+ <div class="source-panel" role="tabpanel" id="panel-codex" aria-labelledby="tab-codex">
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Codex Alpha"><img class="window" src="@@NATIVE@@/source-codex.webp" width="2000" height="1700" loading="lazy" alt="Codex Alpha with 82% of the 5-hour quota and 43% of the weekly quota left, a forecast, and a list of earlier weeks."></div></div>
+  <ul class="source-points">
+   <li><h3>Week by week</h3><p>How much each cycle took, in quota, tokens and API value.</p></li>
+   <li><h3>A forecast</h3><p>At the current pace, about 26% would be left at the reset.</p></li>
+   <li><h3>Reset credits</h3><p>How many you hold, and when each one expires.</p></li>
+  </ul>
+ </div>
+ <div class="source-panel" role="tabpanel" id="panel-claude" aria-labelledby="tab-claude" hidden>
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Claude Studio"><img class="window" src="@@NATIVE@@/source-claude.webp" width="2000" height="1700" loading="lazy" alt="Claude Studio with 64% of the 5-hour quota and 58% of the weekly quota left, earlier weeks, tokens and models."></div></div>
+  <ul class="source-points">
+   <li><h3>Both limits</h3><p>The 5-hour and the weekly quota, each with its own reset.</p></li>
+   <li><h3>Model by model</h3><p>Tokens for today, 7 or 30 days, counted from the Code logs on this Mac.</p></li>
+   <li><h3>API value</h3><p>What the same tokens would cost at API prices. An estimate, not a bill.</p></li>
+  </ul>
+ </div>
+</section>

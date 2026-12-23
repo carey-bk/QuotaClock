@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Usage: check-windows.sh [--dark] [--language english] [--activate] [--guide] [--empty | --trouble] [--height points] [--only prefix] [--settings] [--saver] [--output folder] [--stay]
 # Opens the app's real main window and settings on a copy of this Mac's figures, checks how they open and takes a picture of each page.
+# BUILD_ONLY=1 compiles without opening anything.
 # --demo shows made-up accounts and figures only, for pictures that are published.
 # --settings shows the settings dialog of every source.
 # --sidebar ROUNDS [--page overview|source|settings] hides and shows the sidebar and tells how long the main thread was held up, instead of taking pictures.
@@ -26,4 +27,4 @@ if [[ ! -e "$bundle/MacOS/Windows" || -n "$(find Sources/QuotaClockApp Sources/S
   xcrun swiftc -suppress-warnings -D ONBOARDING_PREVIEW -parse-as-library -I "$work/module" -L "$work/module" -lQuotaCore -Xlinker -rpath -Xlinker "$work/module" \
     Sources/QuotaClockApp/*.swift Sources/Shared/*.swift Scripts/check-windows.swift Scripts/demo-figures.swift -o "$bundle/MacOS/Windows"
 fi
-"$bundle/MacOS/Windows" "$@"
+[[ -n "${BUILD_ONLY:-}" ]] || "$bundle/MacOS/Windows" "$@"

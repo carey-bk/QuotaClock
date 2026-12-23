@@ -24,7 +24,7 @@ if args.production and not all(config.get(key) for key in ('repository','site_ur
     raise SystemExit('Production requires a verified repository, site_url, release_url, release_version and architectures in site/config.json.')
 project = (ROOT / 'project.yml').read_text()
 version = re.search(r'MARKETING_VERSION:\s*([\d.]+)', project)[1]
-macos = re.search(r"MACOSX_DEPLOYMENT_TARGET:\s*['\"]?([\d.]+)", project)[1]
+macos = re.search(r"MACOSX_DEPLOYMENT_TARGET:\s*['\"]?([\d.]+)", project)[1].removesuffix('.0')
 esc = lambda text: html.escape(str(text), quote=True)
 repository_url = f'https://github.com/{repo}' if repo else None
 release_version = config['release_version'] or version
@@ -36,6 +36,8 @@ release_notes_url = f'{repository_url}/releases/tag/v{release_version}' if repos
 
 # English is the source language at the site root; translations are generated into subdirectories.
 LOCALES = [('en', '', 'en', 'en_US'), ('zh-CN', 'zh-hans/', 'zh-Hans', 'zh_CN'), ('zh-TW', 'zh-hant/', 'zh-Hant', 'zh_TW')]
+# Every language has its own folder of real pictures of the app (Scripts/render-website.sh).
+PICTURES = {'en': 'assets/native/en', 'zh-CN': 'assets/native/zh-hans', 'zh-TW': 'assets/native/zh-hant'}
 LABELS = {'en': 'EN', 'zh-CN': '简体', 'zh-TW': '繁體'}
 
 def action(label, url, style='', download=False):
@@ -58,7 +60,7 @@ def dialogs():
     <ol class="install-steps">
       <li><strong>Install the app</strong><span>Open the DMG and drag QuotaClock into Applications.</span></li>
       <li><strong>Connect your services</strong><span>Open QuotaClock and follow the setup guide.</span></li>
-      <li><strong>Add the extras</strong><span>Double-click QuotaClock.saver for the screen saver. Add widgets from Edit Widgets on your desktop.</span></li>
+      <li><strong>Add the extras</strong><span>Add widgets with Edit Widgets on your desktop. Install the screen saver under Settings → Widgets and Screen Saver.</span></li>
     </ol>
     <p class="dialog-note">Developer ID signed and notarized by Apple.</p>
     <div class="dialog-links">{links}</div>
@@ -77,7 +79,8 @@ def dialogs():
 parts = sorted((SOURCE/'sections').glob('*.html'))
 sections = '\n'.join(part.read_text() for part in parts)
 footer = '' if not repository_url else ''.join(f'<a href="{repository_url}{path}">{label}</a>' for label,path in [('GitHub',''),('Releases','/releases')])
-saver = (SOURCE/'components/saver.html').read_text()
+# The interactive timeline carries its made-up figures, exported together with the pictures.
+timeline = 'window.QuotaClockTimeline='+json.dumps(json.loads((SOURCE/'timeline.json').read_text()),ensure_ascii=False,separators=(',',':'))+';\n'+(SOURCE/'timeline.js').read_text()
 specs = [f'macOS {esc(macos)}+', esc(config['architectures'] or ''), f'v{esc(release_version)}', esc(config.get('release_size') or '')]
 values = {
  'SECTIONS': sections, 'MIN_MACOS': macos,
@@ -86,9 +89,7 @@ values = {
  'LOCALE_HASH':hashlib.sha256((SOURCE/'locales.json').read_bytes()).hexdigest()[:10],
  'I18N_HASH':hashlib.sha256((SOURCE/'i18n.js').read_bytes()).hexdigest()[:10],
  'JS_HASH':hashlib.sha256((SOURCE/'app.js').read_bytes()).hexdigest()[:10],
- # The hero copy is the largest contentful paint; later copies wait until they approach the viewport.
- 'SAVER_HERO': saver.replace('decoding="async"', 'decoding="async" fetchpriority="high"'),
- 'SAVER': saver.replace('decoding="async"', 'decoding="async" loading="lazy"'),
+ 'TIMELINE_HASH':hashlib.sha256(timeline.encode()).hexdigest()[:10],
  'VERSION': esc(release_version),
  'ARCHITECTURES': esc(config['architectures'] or ''),
  'RELEASE_SPECS': ' <span>·</span> '.join(item for item in specs if item),
@@ -99,11 +100,10 @@ values = {
  'GITHUB_NAV': f'<a href="{repository_url}">GitHub</a>' if repository_url else '<button class="plain-link" data-release-info>GitHub</button>',
  'FOOTER_LINKS':footer,
  'DIALOGS': dialogs(),
- 'PRODUCT_NAV': '<a href="#menu-bar">Menu Bar</a><a href="#accounts">Accounts</a>' if 'id="menu-bar"' in sections else '',
  'REPOSITORY_URL': esc(repository_url or '#open-source'),
  'REPOSITORY':esc(repo or ''),
  'BASE_PATH':esc((urlparse(site_url).path if site_url else '/')),
- 'OG_META': (f'<meta property="og:image" content="{esc(site_url)}assets/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="QuotaClock screen saver with fictional AI accounts"><meta name="twitter:card" content="summary_large_image">' if site_url else ''),
+ 'OG_META': (f'<meta property="og:image" content="{esc(site_url)}assets/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The overview of QuotaClock with made-up accounts"><meta name="twitter:card" content="summary_large_image">' if site_url else ''),
 }
 
 def render(text, table=values, strict=True):
@@ -179,7 +179,7 @@ def language_head(language, prefix, page):
     head += ''.join(f'<meta property="og:locale{"" if code == language else ":alternate"}" content="{og}">' for code, _, _, og in LOCALES)
     if page == 'index.html':
         data = {'@context':'https://schema.org','@type':'SoftwareApplication','name':'QuotaClock','url':url,
-                'description':translate('Your AI quota, at a glance. A native macOS quota monitor for Codex, Claude, DeepSeek and more, in your screen saver, menu bar and widgets.', language),
+                'description':translate('Your AI quota, at a glance. A native macOS app for the quotas of Codex, Claude, Antigravity and more, in your menu bar, widgets and screen saver.', language),
                 'applicationCategory':'UtilitiesApplication','operatingSystem':f'macOS {macos} or later','softwareVersion':release_version,
                 'downloadUrl':release_url,'fileSize':config.get('release_size') or None,'image':site_url+'assets/og-image.png','inLanguage':[tag for code, _, tag, _ in LOCALES if code == language][0],
                 'offers':{'@type':'Offer','price':'0','priceCurrency':'USD'}}
@@ -206,7 +206,7 @@ def build_page(source_text, page):
     for language, prefix, _, _ in LOCALES:
         text = localize(common, language, '../' if prefix else '')
         text = text.replace('<html lang="en">', f'<html lang="{language}" data-locale="{language}" data-root="{"../" if prefix else ""}">', 1)
-        text = render(text, {'LANGUAGE_HEAD': language_head(language, prefix, page), 'LANGUAGE_SWITCH': language_switch(language, prefix, page)})
+        text = render(text, {'NATIVE': PICTURES[language], 'LANGUAGE_HEAD': language_head(language, prefix, page), 'LANGUAGE_SWITCH': language_switch(language, prefix, page)})
         target = args.output/prefix/page
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
@@ -214,13 +214,14 @@ def build_page(source_text, page):
 args.output.mkdir(parents=True,exist_ok=True)
 for name in ('styles.css','fonts.css','app.js','i18n.js'):
     shutil.copyfile(SOURCE/name,args.output/name)
+(args.output/'timeline.js').write_text(timeline)
 (args.output/'locales.js').write_text('window.QuotaClockLocales='+json.dumps(catalog,ensure_ascii=False)+';\n')
 shutil.copytree(SOURCE/'assets',args.output/'assets',dirs_exist_ok=True)
 build_page((SOURCE/'template.html').read_text(), 'index.html')
 build_page((SOURCE/'privacy.html').read_text(), 'privacy.html')
 for page in ('404','og'):
     source=SOURCE/f'{page}.html'
-    if source.exists(): (args.output/f'{page}.html').write_text(render(source.read_text()))
+    if source.exists(): (args.output/f'{page}.html').write_text(render(source.read_text(), {**values, 'NATIVE': PICTURES['en']}))
 (args.output/'.nojekyll').touch()
 if site_url:
     (args.output/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {site_url}sitemap.xml\n')

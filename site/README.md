@@ -1,6 +1,6 @@
 # QuotaClock website
 
-Dependency-free static HTML, CSS and JavaScript. Product screenshots use unchanged native SwiftUI views with fictional account data. The MacBook hardware and clipping geometry reuse the LiveCopilot website asset.
+Dependency-free static HTML, CSS and JavaScript in three languages. Every picture of the app is a real render of its views with made-up accounts; only the timeline is redrawn for the browser so that visitors can move it.
 
 ## Build and preview
 
@@ -9,11 +9,11 @@ From the repository root:
 ```sh
 python3 Scripts/build-site.py --production
 python3 Scripts/check-site.py
-node --check site/app.js
+node --check site/app.js && node --check site/timeline.js
 python3 -m http.server 18746 --bind 127.0.0.1 --directory _site
 ```
 
-Open `http://127.0.0.1:18746/`; Simplified and Traditional Chinese are at `/zh-hans/` and `/zh-hant/`. Python's built-in server ignores HTTP Range requests, so the film plays but chapter seeking only works on GitHub Pages or a range-capable server. Generated `_site/` is ignored by Git. `site/dist/` is the original simple page retained for reference; it is no longer deployed.
+Open `http://127.0.0.1:18746/`; Simplified and Traditional Chinese are at `/zh-hans/` and `/zh-hant/`. Generated `_site/` is ignored by Git.
 
 The Pages workflow builds, validates and deploys `_site/` on changes to the website, build scripts or `project.yml` on `main`. No package installation is required. `site/config.json` stores the verified release download, release version, DMG size and CPU architectures. The download guide links the release's `SHA256SUMS`, which every release publishes next to the DMG. Minimum macOS comes from `project.yml`; a local app version alone does not create a public download.
 
@@ -21,30 +21,30 @@ The Pages workflow builds, validates and deploys `_site/` on changes to the webs
 
 ## Editing
 
-- `sections/01-…13-*.html`: ordered homepage sections: hero, film, surfaces, accounts, switching, providers, native, privacy and source, FAQ, download.
-- `components/saver.html`: shared screen saver preview.
-- `template.html`, `styles.css`, `app.js`: page shell, responsive design and isolated interactive demos.
+- `sections/01-…10-*.html`: the homepage in order: overview, timeline, source pages, surfaces (menu bar, widgets, screen saver), switching, services, made for the Mac, privacy and source, FAQ, download. `@@NATIVE@@` stands for the picture folder of the page's language.
+- `template.html`, `styles.css`, `fonts.css`: page shell, design and Chinese type. `styles.css` follows the order of the page.
+- `app.js`: navigation, dialogs, light and dark overview, source tabs, the rows of the menu panel, and the account switch.
+- `timeline.js`: the interactive timeline. It follows `Sources/QuotaClockApp/CycleChart.swift`: past cycles, what is left now, the pace, the next cycle and reset credits. Its figures come from `timeline.json`, which `Scripts/render-website.sh` exports with the pictures. They count in hours from now, so the dates are always today's. Without JavaScript the page shows a picture of the overview instead.
+- The menu panel and the switch are complete pictures of the app, one for each state, with transparent buttons on top. The places of these buttons are at the head of each part in `app.js`, in the 1040 pixels of a picture. Check them after drawing new pictures.
 - `privacy.html`, `404.html`: supporting pages. The privacy page covers both the app and the website.
-- `assets/film/`: the 55-second product film (720 × 1280 H.264, AAC) and its poster, encoded from QuotaClock-Film V11. The film loads only when played; chapter buttons seek to its scenes.
-- Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available.
-- `og.html`: fixed 1200 × 630 composition used to capture `assets/og-image.png`. Refresh the PNG after changing social-preview content.
-- `assets/`: app icons, provider marks, hardware exports and their provenance/license notices. Never include private source PSDs, Apple font files, personal account screenshots or credentials.
-- `assets/native/`: native screen saver, menu, Widget, account chooser and settings captures. See its README for capture provenance and reproduction. The website overlays accessible click targets and an animated pointer on the real chooser images; it never changes a local account. Switching Alpha/Beta updates the saver, menu and Widget images together. Settings tabs select complete native window screenshots, with optional zoom on phones.
+- `og.html`: fixed 1200 × 630 composition behind `assets/og-image.png`. Refresh the PNG after changing it or the overview picture.
+- `assets/`: app icon, service marks, MacBook and their licences. Never include private source PSDs, Apple font files, personal account screenshots or credentials.
+- `assets/native/`: the pictures of the app; see its README.
 
-The desktop hero places an enlarged, complete MacBook beside the headline and download controls, with its base extending into the text column and a responsive inset separating the copy from the screen. Wide chapter titles have no forced line breaks. Product surfaces include a menu-bar corner and three actual Widget sizes, with the widget desktop to the left of its prose. The main menu chapter is an abstract desktop with a native status label at 75% of its width and a dropdown underneath (clamped inside the frame on phones). An exported native outline masks the capture backing so card gaps are transparent. It plays one opening demonstration when 45% of the scene enters view; manual interaction cancels the demonstration, and replay is explicit. Reduced-motion mode opens the panel without pointer movement. Menu controls support keyboard/Escape, preview refresh, and links to the account-switch and settings chapters. The account-switch walkthrough shares the same abstract desktop and Finder bar; its native status label updates with the chosen account. AI Services and Settings previews are capped at 740 CSS pixels, matching the app’s default content width in `OnboardingController.swift`, while preserving the complete native capture. These are website-only interactions.
+Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available. Optional GitHub stars never gate anything. There are no analytics, third-party fonts, web frameworks or WebGL dependencies.
 
-## Acceptance
+## The demo accounts
 
-The initial implementation followed Foundation → Hero / Screen Saver → Product Surfaces → Codex Switching → Settings / Providers / GitHub → Polish, with desktop and mobile browser checks at each gate. Local screenshots and detailed observations live in ignored `Evidence/website/`.
-
-Final checks cover 320–1440px layouts, tablet hardware, mobile frame removal, synchronized Alpha/Beta switching, chooser Escape, settings keyboard tabs and zoom, skip-link focus, reduced motion, lazy images, API-failure fallback, metadata and relative assets. Native screenshots have a fixed sample time. Ordinary displays show Codex, Claude Code and DeepSeek; AI Services has two Codex accounts plus Claude Code and DeepSeek. Phones use the same complete landscape saver composition, scaled to fit. The static validator runs in CI. Optional GitHub stars never gate rendering or download links. There are no analytics, third-party fonts, web frameworks or WebGL dependencies.
-
-After deployment, verify the actual Pages URL on desktop and mobile, play the native switching sequence and switch Beta to 100%, check a Settings tab, follow Privacy and the 404 return link, and confirm the current DMG destination. CI success and local screenshots alone do not verify the public page.
+The whole site shows the same five made-up sources: Claude *Studio*, Codex *Alpha* and *Beta*, Antigravity and Grok Build, defined in `Scripts/demo-figures.swift`. Figures quoted in the text (64%, 58%, 82%, 43%, 26%, 6%, 100%, 67%) must match the pictures.
 
 ## Languages
 
-English is the source language at the site root. `Scripts/build-site.py` translates the homepage and Privacy page into static `zh-hans/` and `zh-hant/` pages from `locales.json`, rewrites their asset paths, and adds canonical, `hreflang`, `og:locale` and structured data for each language. Search engines and shared links therefore see each language directly.
+English is the source language at the site root. `Scripts/build-site.py` translates the homepage and Privacy page into static `zh-hans/` and `zh-hant/` pages from `locales.json`, rewrites their asset paths, and adds canonical, `hreflang`, `og:locale` and structured data for each language.
 
 The language switcher links between those pages and stores the explicit choice locally. On a first visit with no stored choice, the English page follows a Chinese browser language to the matching page; Traditional Chinese covers `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant`. `i18n.js` translates only text written by JavaScript after load, plus the 404 page, which follows the stored choice.
 
-Add every new English string to `locales.json`; `check-site.py` fails when a translated page still contains English words. Regenerate the Simplified Chinese font subsets when adding Chinese copy (see `assets/fonts/README.md`). Traditional Chinese uses the system PingFang TC / Microsoft JhengHei. Native demo screenshots remain illustrative English captures.
+Add every new English string to `locales.json`; `check-site.py` fails when a translated page still contains English words. Words that also appear in the app follow `Localization/`. Regenerate the Simplified Chinese font subsets when adding Chinese copy (see `assets/fonts/README.md`). Traditional Chinese uses the system PingFang TC / Microsoft JhengHei.
+
+## Acceptance
+
+Look at 375, 768, 1024, 1211 and 1440 px in all three languages: no sideways scrolling of the page, readable pictures. Move, zoom and hover the timeline with mouse, touch and keyboard; the page must still scroll over it. Open the rows of the menu panel, play and click through the switch, try reduced motion and the 404 page. After deployment, repeat the main steps on the public URL and confirm the current DMG destination.

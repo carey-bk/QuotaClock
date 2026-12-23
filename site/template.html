@@ -4,21 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QuotaClock — Your AI quota, at a glance.</title>
-  <meta name="description" content="Your AI quota, at a glance. A native macOS quota monitor for Codex, Claude, DeepSeek and more, in your screen saver, menu bar and widgets.">
+  <meta name="description" content="Your AI quota, at a glance. A native macOS app for the quotas of Codex, Claude, Antigravity and more, in your menu bar, widgets and screen saver.">
   <meta name="theme-color" content="#f6f5f1">
   <meta property="og:title" content="QuotaClock — Your AI quota, at a glance.">
-  <meta property="og:description" content="Turn your Mac into a live dashboard for Codex, Claude and more.">
+  <meta property="og:description" content="What is left, when it resets, and whether it lasts. For Codex, Claude and more, on your Mac.">
   <meta property="og:type" content="website">
   @@LANGUAGE_HEAD@@
   @@OG_META@@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
-  <link rel="preload" as="image" href="assets/native/saver-landscape-alpha.webp" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="styles.css?v=@@CSS_HASH@@">
+  <link rel="stylesheet" href="fonts.css?v=@@FONT_HASH@@">
   <script src="locales.js?v=@@LOCALE_HASH@@" defer></script>
   <script src="i18n.js?v=@@I18N_HASH@@" defer></script>
   <script src="app.js?v=@@JS_HASH@@" defer></script>
-<link rel="stylesheet" href="fonts.css?v=@@FONT_HASH@@"></head>
+  <script src="timeline.js?v=@@TIMELINE_HASH@@" defer></script>
+</head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
@@ -26,9 +27,9 @@
       <a class="brand" href="#overview" aria-label="QuotaClock home"><img src="assets/app-icon.png" width="32" height="32" alt="">QuotaClock.</a>
       <button class="nav-toggle" aria-expanded="false" aria-controls="navigation" aria-label="Open navigation"><span></span><span></span></button>
       <nav id="navigation" aria-label="Main navigation">
-        <a href="#overview">Overview</a><a href="#screen-saver">Screen Saver</a>@@PRODUCT_NAV@@<a href="#faq">FAQ</a>
+        <a href="#overview">Overview</a><a href="#timeline">Timeline</a><a href="#menu-bar">Menu Bar</a><a href="#switching">Accounts</a><a href="#faq">FAQ</a>
         @@GITHUB_NAV@@
-      @@LANGUAGE_SWITCH@@
+        @@LANGUAGE_SWITCH@@
         @@DOWNLOAD_NAV@@
       </nav>
     </div>

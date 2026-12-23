@@ -1,0 +1,28 @@
+<section class="section wrap switching" id="switching" aria-labelledby="switch-title">
+ <span class="anchor" id="accounts"></span>
+ <div class="switch-copy">
+  <h2 id="switch-title">Switch Codex<br> accounts in place.</h2>
+  <p>One account runs low, another is still full. Change over without leaving the panel.</p>
+  <ol class="switch-steps">
+   <li data-step="rest"><strong>Point at the account</strong><span>Its row shows a switch button.</span></li>
+   <li data-step="asked"><strong>Confirm</strong><span>Running tasks are interrupted, so finish them first.</span></li>
+   <li data-step="busy"><strong>Codex restarts</strong><span>QuotaClock changes the login and opens Codex again.</span></li>
+   <li data-step="done"><strong>Keep going</strong><span>The other account is signed in, and takes the top of the panel.</span></li>
+  </ol>
+  <button type="button" class="button secondary" data-switch-replay>Play it</button>
+  <p class="sr-only" role="status" data-switch-status></p>
+ </div>
+ <div class="scene"><div class="scene-inner switch-scene" data-switch-scene data-state="rest">
+  <img data-frame="rest" src="@@NATIVE@@/switch-rest.webp" width="1040" height="1096" loading="lazy" alt="Panel with Codex Alpha at 6% on top and Codex Beta at 100% below.">
+  <img data-frame="pointed" src="@@NATIVE@@/switch-pointed.webp" width="1040" height="1096" loading="lazy" alt="" aria-hidden="true">
+  <img data-frame="asked" src="@@NATIVE@@/switch-asked.webp" width="1040" height="1096" loading="lazy" alt="" aria-hidden="true">
+  <img data-frame="busy" src="@@NATIVE@@/switch-busy.webp" width="1040" height="1096" loading="lazy" alt="" aria-hidden="true">
+  <img data-frame="done" src="@@NATIVE@@/switch-done.webp" width="1040" height="1096" loading="lazy" alt="" aria-hidden="true">
+  <div class="hotspots">
+   <button type="button" data-switch="ask" aria-label="Switch to Codex Beta"></button>
+   <button type="button" data-switch="cancel" aria-label="Cancel" hidden></button>
+   <button type="button" data-switch="confirm" aria-label="Switch" hidden></button>
+  </div>
+  <svg class="pointer" viewBox="0 0 24 30" aria-hidden="true"><path d="M2 2v23l6-6 4 9 4-2-4-8h9Z" fill="#fff" stroke="#20211f" stroke-width="1.5"/></svg>
+ </div></div>
+</section>

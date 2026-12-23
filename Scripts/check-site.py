@@ -103,40 +103,38 @@ for prefix,(code,tag) in languages.items():
         data=json.loads(index.jsonld[0])
         if data.get('@type')!='SoftwareApplication' or data.get('url')!=site_url+prefix:errors.append(f'{prefix}index.html: invalid structured data')
     except (IndexError,ValueError):errors.append(f'{prefix}index.html: missing structured data')
-    expected=['overview','film','screen-saver','menu-bar','accounts','switching','providers','open-source','faq','download']
+    expected=['overview','timeline','sources','menu-bar','widgets','screen-saver','switching','accounts','providers','native','open-source','faq','download']
     positions=[index.ids.index(i) if i in index.ids else -1 for i in expected]
     if -1 in positions or positions!=sorted(positions):errors.append(f'{prefix}index.html: section order incorrect')
     if release_url not in index.links:errors.append(f'{prefix}index.html: missing verified download')
 if pages['404.html'].base!=urlparse(site_url).path:errors.append('404 base path mismatch')
-for file in ('robots.txt','sitemap.xml','.nojekyll','assets/og-image.png','assets/native/menu-mask.svg'):
+for file in ('robots.txt','sitemap.xml','.nojekyll','assets/og-image.png'):
     if not (args.directory/file).exists():errors.append(f'Missing {file}')
-budgets=[('app.js',30000),('i18n.js',6500),('locales.js',72000),('styles.css',72000),('index.html',70000),('assets/macbook.webp',160000),('assets/macbook-1200.webp',30000),('assets/macbook-2400.webp',80000),('assets/film/quotaclock-film.mp4',8000000),('assets/film/quotaclock-film-poster.webp',80000)]
+budgets=[('app.js',14000),('timeline.js',36000),('i18n.js',7000),('locales.js',66000),('styles.css',30000),('fonts.css',3000),('index.html',44000),('zh-hans/index.html',44000),('zh-hant/index.html',44000),('assets/macbook-1200.webp',30000),('assets/macbook-2400.webp',80000),('assets/og-image.png',400000)]
 for name,budget in budgets:
     path=args.directory/name
     if not path.exists():errors.append(f'Missing {name}');continue
     if path.stat().st_size>budget:errors.append(f'{name}: exceeds {budget} byte budget ({path.stat().st_size})')
-# Some native states are selected dynamically by JavaScript, outside HTML links.
-native_names=[f'{kind}-{account}' for kind in ('saver-landscape','saver-portrait','widget','menu','chooser') for account in ('alpha','beta')]
-native_names=[name+'-idle' if name.startswith('menu-') else name for name in native_names]
-native_names += ['settings-default-'+section for section in ('services',)]
-native_names += ['widget-large-alpha','widget-large-beta','widget-medium-claude','widget-small-deepseek','status-alpha','status-beta']
-native_names += [f'switch-{kind}-{account}' for kind in ('card','status') for account in ('alpha','beta')]
-native_bytes=0
-for name in native_names:
-    path=args.directory/'assets/native'/f'{name}.webp'
-    if not path.exists():errors.append(f'Missing native UI state {path.name}')
-    else:
-        data=path.read_bytes();native_bytes+=len(data)
-        if data[:4]!=b'RIFF' or data[8:12]!=b'WEBP':errors.append(f'Invalid native WebP {path.name}')
-if native_bytes>750000:errors.append(f'Native screenshots exceed 750000 byte budget ({native_bytes})')
+# Every language needs the whole set of pictures; JavaScript opens some of them, outside HTML links.
+native_names=['overview-light','overview-dark','source-codex','source-claude','menu-rest']+[f'menu-open-{row}' for row in range(1,5)]
+native_names+=['switch-'+state for state in ('rest','pointed','asked','busy','done')]+['widget-'+size for size in ('small','medium','large','overview')]
+native_names+=['saver']+['icon-'+style for style in ('clock','provider','detailed')]
+native_bytes={}
+for language in ('en','zh-hans','zh-hant'):
+    folder=args.directory/'assets/native'/language
+    found={path.stem for path in folder.glob('*.webp')}
+    if found!=set(native_names):errors.append(f'{language}: pictures missing {sorted(set(native_names)-found)}, unknown {sorted(found-set(native_names))}')
+    for path in folder.glob('*'):
+        data=path.read_bytes();native_bytes[language]=native_bytes.get(language,0)+len(data)
+        if data[:4]!=b'RIFF' or data[8:12]!=b'WEBP':errors.append(f'Invalid native WebP {language}/{path.name}')
+    if native_bytes.get(language,0)>1350000:errors.append(f'{language}: pictures exceed 1350000 byte budget ({native_bytes[language]})')
 font_names={'source-han-serif-semibold.woff2','source-han-sans-regular.woff2'}
 for name in font_names:
     font=args.directory/'assets/fonts'/name
     if not font.exists() or font.stat().st_size>150000:errors.append(f'Missing or oversized font {name}')
 for path in args.directory.rglob('*'):
     if path.suffix=='.woff2' and (path.name not in font_names or path.parent!=args.directory/'assets/fonts'):errors.append(f'Unexpected font {path.name}')
-    if path.suffix.lower() in {'.woff','.ttf','.otf','.dmg','.env','.mov'}:errors.append(f'Unexpected public artifact {path.name}')
-    if path.suffix.lower()=='.mp4' and path.parent!=args.directory/'assets/film':errors.append(f'Unexpected video {path.name}')
+    if path.suffix.lower() in {'.woff','.ttf','.otf','.dmg','.env','.mov','.mp4'}:errors.append(f'Unexpected public artifact {path.name}')
 if errors:raise SystemExit('\n'.join(errors))
 print(f'PASS: {len(pages)} HTML pages in {len(languages)} languages; local links/anchors; semantic headings; metadata; hreflang; structured data; demo-name privacy; base path; static assets and transfer budgets.')
-print(json.dumps({name:(args.directory/name).stat().st_size for name in ('index.html','zh-hans/index.html','zh-hant/index.html','styles.css','app.js','assets/macbook-2400.webp','assets/film/quotaclock-film.mp4','assets/og-image.png')}))
+print(json.dumps({name:(args.directory/name).stat().st_size for name in ('index.html','zh-hans/index.html','zh-hant/index.html','styles.css','app.js','timeline.js','locales.js','assets/og-image.png')}|{'pictures '+key:value for key,value in native_bytes.items()}))

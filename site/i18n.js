@@ -45,12 +45,15 @@
   const chapter=[...document.querySelectorAll('main section[id]')].filter(section=>section.getBoundingClientRect().top<=120).at(-1);
   if(chapter&&chapter.id!=='overview')link.href=link.href.split('#')[0]+'#'+chapter.id;
  }));
+ window.QuotaClockText=translate;
  if(language==='en')return;
  document.documentElement.lang=language;
  scan(document.documentElement);
  const observer=new MutationObserver(changes=>{
   observer.disconnect();
   for(const change of changes){
+   // The timeline is redrawn many times a second and translates its own words.
+   if(change.target.parentElement?.closest('.timeline-chart'))continue;
    if(change.type==='childList')for(const node of change.addedNodes)scan(node);
    else scan(change.target);
   }
