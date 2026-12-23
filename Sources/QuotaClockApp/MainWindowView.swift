@@ -4,7 +4,7 @@ import QuotaCore
 /// The overview, every connected source, and embedded settings in one unified window.
 struct MainWindowView: View {
     /// Until the window is given another size: lower than the screen of a MacBook, with room around it.
-    static let defaultSize = CGSize(width: 980, height: 800)
+    static let defaultSize = CGSize(width: 1000, height: 800)
     @ObservedObject var model: SnapshotController
     @ObservedObject private var navigator = AppNavigator.shared
     @State private var tick = 0
