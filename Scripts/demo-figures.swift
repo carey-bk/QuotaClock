@@ -42,8 +42,8 @@ enum DemoFigures {
         return sum
     }
 
-    /// `alpha` is what the signed-in Codex account has left of its five hours, and `current` which of the two is signed in.
-    @MainActor static func apply(to model: SnapshotController, histories: URL, alpha: Double? = nil, current: Int = 0) throws {
+    /// `alpha` is what the signed-in Codex account has left of its five hours.
+    @MainActor static func apply(to model: SnapshotController, histories: URL, alpha: Double? = nil) throws {
         try FileManager.default.createDirectory(at: histories, withIntermediateDirectories: true)
         var providers: [ProviderQuota] = []
         let usage = Self.usage(activity())
@@ -62,7 +62,7 @@ enum DemoFigures {
             value.accountLabel = AccountLabel.masked(source.email); value.usage = usage[source.nickname ?? source.email ?? ""]
             var product = ProductMigration.product(value)
             if let account {
-                value.id = account.sourceID; value.account = account.presentation(currentIdentity: accounts[current].identityKey)
+                value.id = account.sourceID; value.account = account.presentation(currentIdentity: accounts[0].identityKey)
                 product.id = account.productID; product.providerID = account.providerID; product.account = value.account
             }
             if source.provider == "antigravity" { product.id = AntigravityProvider.productID }
@@ -79,10 +79,11 @@ enum DemoFigures {
                 }
                 history.append(QuotaHistoryPoint(at: until, value: 100 - used, resetAt: end), to: source.meters.week)
             }
+            if let five = source.five { record(five, of: source, seed: index, in: &history) }
             try JSONEncoder().encode(history).write(to: histories.appendingPathComponent(product.id + ".json"))
         }
 
-        model.accounts = accounts; model.currentCodexIdentity = accounts[current].identityKey
+        model.accounts = accounts; model.currentCodexIdentity = accounts[0].identityKey
         model.platform = PlatformPreferences()
         model.platform.providerDisplay = ProviderDisplayConfiguration(menuLimit: 8, heroProviderID: "claude-code")
         model.platform.enabledProducts = Set(providers.compactMap { $0.products?.first?.id })
@@ -93,6 +94,23 @@ enum DemoFigures {
         var snapshot = QuotaSnapshot(generatedAt: now, providers: providers)
         snapshot.platformPreferences = model.platform
         model.snapshot = snapshot
+    }
+
+    /// The latest windows of five hours: six that ended, two or so on a day, and the one that runs unless nothing of it is used.
+    private static func record(_ left: Double, of source: Source, seed: Int, in history: inout QuotaHistory) {
+        let start = now.addingTimeInterval(9_400 - 18_000), begun = [74.9, 56.0, 50.8, 32.1, 26.3, 6.2].map { start.addingTimeInterval(-$0 * 3_600) }, used: [Double] = [62, 88, 41, 73, 35, 57]
+        var turns = begun.indices.map { (begun[$0], used[($0 + seed * 2) % used.count]) }
+        if left < 100 { turns.append((start, 100 - left)) }
+        for (turn, (from, used)) in turns.enumerated() {
+            let end = from.addingTimeInterval(18_000), until = min(end.addingTimeInterval(-60), now), steps = Int(until.timeIntervalSince(from) / 600)
+            let taken = (0..<steps).map { step in max(0, noise(turn * 40 + step, seed + 23) - 0.35) }, whole = max(taken.reduce(0, +), 0.01)
+            var sum = 0.0
+            for step in 0..<steps {
+                history.append(QuotaHistoryPoint(at: from.addingTimeInterval(Double(step) * 600 + 60), value: 100 - used * sum / whole, resetAt: end), to: source.meters.five)
+                sum += taken[step]
+            }
+            history.append(QuotaHistoryPoint(at: until, value: 100 - used, resetAt: end), to: source.meters.five)
+        }
     }
 
     /// What the cards tell of each account whose tokens are known: the last seven days, their peak, and the total. The two Codex accounts share theirs.
@@ -108,10 +126,10 @@ enum DemoFigures {
         }
         return found
     }
-    static func activity() -> TokenActivity {
-        // Service, model, millions of tokens on a busy day, dollars per million with most of it read from the cache.
-        let models: [(String, String, Double, Double)] = [("claude-code", "claude-opus-5-5", 34, 0.62), ("claude-code", "claude-sonnet-5-5", 16, 0.31), ("claude-code", "claude-haiku-4-5", 5, 0.1),
+    /// Service, model, millions of tokens on a busy day, dollars per million with most of it read from the cache.
+    static let models: [(String, String, Double, Double)] = [("claude-code", "claude-opus-5-5", 34, 0.62), ("claude-code", "claude-sonnet-5-5", 16, 0.31), ("claude-code", "claude-haiku-4-5", 5, 0.1),
             ("codex", "gpt-5.6", 41, 0.28), ("codex", "gpt-5.5", 12, 0.34), ("antigravity", "gemini-3.1-pro", 9, 0.4)]
+    static func activity() -> TokenActivity {
         var activity = TokenActivity()
         let calendar = Calendar.current, today = calendar.startOfDay(for: now)
         for service in ["claude-code", "codex", "antigravity"] {

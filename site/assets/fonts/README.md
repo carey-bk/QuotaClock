@@ -5,4 +5,4 @@ Self-hosted Source Han Serif CN SemiBold (600) and Source Han Sans CN Regular (4
 - https://github.com/adobe-fonts/source-han-serif
 - https://github.com/adobe-fonts/source-han-sans
 
-Licensed under the accompanying SIL Open Font License files. WOFF2 subsets contain the Chinese locale catalog and printable ASCII. Regenerate when adding Chinese copy using fontTools `pyftsubset` with `--text-file` containing all `zh-CN` catalog values and printable ASCII, `--flavor=woff2`. No third-party font requests are made by visitors.
+Licensed under the accompanying SIL Open Font License files. WOFF2 subsets contain the characters the website uses. Regenerate when adding Chinese copy using fontTools `pyftsubset` with `--text-file` containing all `zh-CN` values of `site/locales.json`, the Simplified words of `site/demo/words.json`, the names of months and weekdays, and printable ASCII, `--flavor=woff2`. No third-party font requests are made by visitors.

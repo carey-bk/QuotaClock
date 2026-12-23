@@ -79,8 +79,9 @@ def dialogs():
 parts = sorted((SOURCE/'sections').glob('*.html'))
 sections = '\n'.join(part.read_text() for part in parts)
 footer = '' if not repository_url else ''.join(f'<a href="{repository_url}{path}">{label}</a>' for label,path in [('GitHub',''),('Releases','/releases')])
-# The interactive timeline carries its made-up figures, exported together with the pictures.
-timeline = 'window.QuotaClockTimeline='+json.dumps(json.loads((SOURCE/'timeline.json').read_text()),ensure_ascii=False,separators=(',',':'))+';\n'+(SOURCE/'timeline.js').read_text()
+# The replicas of the app: their parts make one script, with the made-up figures and the app's own words in front.
+minified = lambda name: json.dumps(json.loads((SOURCE/'demo'/name).read_text()), ensure_ascii=False, separators=(',', ':'))
+demo = "'use strict';\n(() => {\nconst figures="+minified('figures.json')+',words='+minified('words.json')+';\n'+'\n'.join((SOURCE/'demo'/f'{name}.js').read_text() for name in ('core', 'cards', 'timeline', 'window', 'panel', 'saver'))+'})();\n'
 specs = [f'macOS {esc(macos)}+', esc(config['architectures'] or ''), f'v{esc(release_version)}', esc(config.get('release_size') or '')]
 values = {
  'SECTIONS': sections, 'MIN_MACOS': macos,
@@ -89,7 +90,8 @@ values = {
  'LOCALE_HASH':hashlib.sha256((SOURCE/'locales.json').read_bytes()).hexdigest()[:10],
  'I18N_HASH':hashlib.sha256((SOURCE/'i18n.js').read_bytes()).hexdigest()[:10],
  'JS_HASH':hashlib.sha256((SOURCE/'app.js').read_bytes()).hexdigest()[:10],
- 'TIMELINE_HASH':hashlib.sha256(timeline.encode()).hexdigest()[:10],
+ 'DEMO_HASH':hashlib.sha256(demo.encode()).hexdigest()[:10],
+ 'DEMO_CSS_HASH':hashlib.sha256((SOURCE/'demo'/'demo.css').read_bytes()).hexdigest()[:10],
  'VERSION': esc(release_version),
  'ARCHITECTURES': esc(config['architectures'] or ''),
  'RELEASE_SPECS': ' <span>·</span> '.join(item for item in specs if item),
@@ -214,7 +216,8 @@ def build_page(source_text, page):
 args.output.mkdir(parents=True,exist_ok=True)
 for name in ('styles.css','fonts.css','app.js','i18n.js'):
     shutil.copyfile(SOURCE/name,args.output/name)
-(args.output/'timeline.js').write_text(timeline)
+(args.output/'demo.js').write_text(demo)
+shutil.copyfile(SOURCE/'demo'/'demo.css',args.output/'demo.css')
 (args.output/'locales.js').write_text('window.QuotaClockLocales='+json.dumps(catalog,ensure_ascii=False)+';\n')
 shutil.copytree(SOURCE/'assets',args.output/'assets',dirs_exist_ok=True)
 build_page((SOURCE/'template.html').read_text(), 'index.html')

@@ -110,15 +110,20 @@ for prefix,(code,tag) in languages.items():
 if pages['404.html'].base!=urlparse(site_url).path:errors.append('404 base path mismatch')
 for file in ('robots.txt','sitemap.xml','.nojekyll','assets/og-image.png'):
     if not (args.directory/file).exists():errors.append(f'Missing {file}')
-budgets=[('app.js',14000),('timeline.js',36000),('i18n.js',7000),('locales.js',66000),('styles.css',30000),('fonts.css',3000),('index.html',44000),('zh-hans/index.html',44000),('zh-hant/index.html',44000),('assets/og-image.png',400000)]
+budgets=[('app.js',9000),('demo.js',130000),('demo.css',46000),('i18n.js',7000),('locales.js',66000),('styles.css',27000),('fonts.css',3000),('index.html',44000),('zh-hans/index.html',44000),('zh-hant/index.html',44000),('assets/og-image.png',400000),('assets/devices/display.webp',60000),('assets/devices/macbook.webp',60000)]
 for name,budget in budgets:
     path=args.directory/name
     if not path.exists():errors.append(f'Missing {name}');continue
     if path.stat().st_size>budget:errors.append(f'{name}: exceeds {budget} byte budget ({path.stat().st_size})')
-# Every language needs the whole set of pictures; JavaScript opens some of them, outside HTML links.
-native_names=[f'{page}-{look}' for page in ('overview','codex','claude','antigravity') for look in ('light','dark')]+['menu-rest']+[f'menu-open-{row}' for row in range(1,5)]
-native_names+=['switch-'+state for state in ('rest','pointed','asked','busy','done')]+['widget-'+size for size in ('small','medium','large','overview')]
-native_names+=['saver','saver-portrait']+['icon-'+style for style in ('clock','provider','detailed')]
+# The replicas say what the app says, in every language; demo-words.py takes the words from the app.
+words=json.loads((root/'site/demo/words.json').read_text())
+for source in (root/'site/demo').glob('*.js'):
+    for key in re.findall(r"\bt\('([^']+)'",source.read_text()):
+        if key not in words and key not in seen:errors.append(f'{source.name}: no translation of "{key}"; run Scripts/demo-words.py')
+for key,forms in words.items():
+    if len(forms)!=2 or any(sorted(re.findall(r'%(?:\d\$)?[d@]',key))!=sorted(re.findall(r'%(?:\d\$)?[d@]',form)) for form in forms):errors.append('Replica words do not match: '+key)
+# Pictures that stand in for the replicas without JavaScript, the whole set in every language.
+native_names=['saver','overview-light','menu-rest','widget-overview','switch-asked']
 native_bytes={}
 for language in ('en','zh-hans','zh-hant'):
     folder=args.directory/'assets/native'/language
@@ -127,14 +132,14 @@ for language in ('en','zh-hans','zh-hant'):
     for path in folder.glob('*'):
         data=path.read_bytes();native_bytes[language]=native_bytes.get(language,0)+len(data)
         if data[:4]!=b'RIFF' or data[8:12]!=b'WEBP':errors.append(f'Invalid native WebP {language}/{path.name}')
-    if native_bytes.get(language,0)>1800000:errors.append(f'{language}: pictures exceed 1800000 byte budget ({native_bytes[language]})')
+    if native_bytes.get(language,0)>450000:errors.append(f'{language}: pictures exceed 450000 byte budget ({native_bytes[language]})')
 font_names={'source-han-serif-semibold.woff2','source-han-sans-regular.woff2'}
 for name in font_names:
     font=args.directory/'assets/fonts'/name
-    if not font.exists() or font.stat().st_size>150000:errors.append(f'Missing or oversized font {name}')
+    if not font.exists() or font.stat().st_size>160000:errors.append(f'Missing or oversized font {name}')
 for path in args.directory.rglob('*'):
     if path.suffix=='.woff2' and (path.name not in font_names or path.parent!=args.directory/'assets/fonts'):errors.append(f'Unexpected font {path.name}')
     if path.suffix.lower() in {'.woff','.ttf','.otf','.dmg','.env','.mov','.mp4'}:errors.append(f'Unexpected public artifact {path.name}')
 if errors:raise SystemExit('\n'.join(errors))
 print(f'PASS: {len(pages)} HTML pages in {len(languages)} languages; local links/anchors; semantic headings; metadata; hreflang; structured data; demo-name privacy; base path; static assets and transfer budgets.')
-print(json.dumps({name:(args.directory/name).stat().st_size for name in ('index.html','zh-hans/index.html','zh-hant/index.html','styles.css','app.js','timeline.js','locales.js','assets/og-image.png')}|{'pictures '+key:value for key,value in native_bytes.items()}))
+print(json.dumps({name:(args.directory/name).stat().st_size for name in ('index.html','zh-hans/index.html','zh-hant/index.html','styles.css','app.js','demo.js','demo.css','locales.js','assets/og-image.png')}|{'pictures '+key:value for key,value in native_bytes.items()}))

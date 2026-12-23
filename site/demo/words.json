@@ -1,0 +1,426 @@
+{
+ "%1$d%% of the previous %2$d days": [
+  "前 %2$d 天的 %1$d%%",
+  "前 %2$d 天的 %1$d%%"
+ ],
+ "%d accounts": [
+  "%d 个账户",
+  "%d 個帳戶"
+ ],
+ "%d days": [
+  "%d 天",
+  "%d 天"
+ ],
+ "%d earlier cycles": [
+  "更早的 %d 个周期",
+  "更早的 %d 個週期"
+ ],
+ "%d of %d": [
+  "%d / %d 天",
+  "%d / %d 天"
+ ],
+ "%d%% of the 7-day average": [
+  "近 7 天日均的 %d%%",
+  "近 7 天日均的 %d%%"
+ ],
+ "1 year": [
+  "1 年",
+  "1 年"
+ ],
+ "30 days": [
+  "30 天",
+  "30 天"
+ ],
+ "5-Hour Remaining": [
+  "5 小时剩余额度",
+  "5 小時剩餘額度"
+ ],
+ "5-hour": [
+  "5 小时",
+  "5 小時"
+ ],
+ "5-hour quota": [
+  "5 小时额度",
+  "5 小時額度"
+ ],
+ "5H": [
+  "5 小时",
+  "5 小時"
+ ],
+ "5H RESET": [
+  "5 小时重置",
+  "5 小時重置"
+ ],
+ "7 days": [
+  "7 天",
+  "7 天"
+ ],
+ "7D DESKTOP CODE": [
+  "7天桌面 CODE",
+  "7天桌面 CODE"
+ ],
+ "7D TOKENS": [
+  "近 7 天 Token",
+  "近 7 天 Token"
+ ],
+ "7D TOTAL": [
+  "7 天合计",
+  "7 天合計"
+ ],
+ "API equivalent": [
+  "API 等效金额",
+  "API 等效金額"
+ ],
+ "About %@ left at reset": [
+  "重置时约剩 %@",
+  "重置時約剩 %@"
+ ],
+ "Add Service": [
+  "添加服务",
+  "加入服務"
+ ],
+ "All time": [
+  "累计",
+  "累計"
+ ],
+ "At the current pace": [
+  "按当前速度推算",
+  "按目前速度推算"
+ ],
+ "BANK RESET": [
+  "重置卡",
+  "重置卡"
+ ],
+ "Busiest day": [
+  "最多的一天",
+  "最多的一天"
+ ],
+ "Cancel": [
+  "取消",
+  "取消"
+ ],
+ "Closing Codex…": [
+  "正在退出 Codex…",
+  "正在結束 Codex…"
+ ],
+ "Codex login saved and app reopened. Verify the signed-in account in Codex.": [
+  "已保存 Codex 登录并重新打开应用。请在 Codex 中确认登录账户。",
+  "已儲存 Codex 登入並重新開啟應用程式。請在 Codex 中確認登入帳戶。"
+ ],
+ "Cost": [
+  "金额",
+  "金額"
+ ],
+ "Counted from the logs on this Mac. Use on other devices does not name its models.": [
+  "按这台 Mac 上的日志统计。在其他设备上的使用没有模型信息。",
+  "按這台 Mac 上的日誌統計。在其他裝置上的使用沒有模型資訊。"
+ ],
+ "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included.": [
+  "按这台 Mac 上的日志统计，包含输入、输出和缓存；普通桌面聊天不算在内。",
+  "按這台 Mac 上的日誌統計，包含輸入、輸出和快取；一般桌面聊天不算在內。"
+ ],
+ "Current": [
+  "当前",
+  "目前"
+ ],
+ "Cycles": [
+  "周期",
+  "週期"
+ ],
+ "Daily activity": [
+  "每日活动",
+  "每日活動"
+ ],
+ "Daily average": [
+  "日均",
+  "日均"
+ ],
+ "Days used": [
+  "用过",
+  "用過"
+ ],
+ "Details": [
+  "详情",
+  "詳細資料"
+ ],
+ "Ended": [
+  "已结束",
+  "已結束"
+ ],
+ "Feature": [
+  "设为主卡",
+  "設為主卡"
+ ],
+ "Featured": [
+  "已是主卡",
+  "已是主卡"
+ ],
+ "Half a year": [
+  "半年",
+  "半年"
+ ],
+ "LAST DAY": [
+  "最近一天",
+  "最近一天"
+ ],
+ "LOCAL TOKENS": [
+  "本地 TOKEN",
+  "本機 TOKEN"
+ ],
+ "Last %d days": [
+  "近 %d 天",
+  "近 %d 天"
+ ],
+ "Lasts to reset": [
+  "可撑到重置",
+  "可撐到重置"
+ ],
+ "Left at the end": [
+  "结束时剩余",
+  "結束時剩餘"
+ ],
+ "Longest streak": [
+  "最长连续",
+  "最長連續"
+ ],
+ "Most used today": [
+  "今天用得最多",
+  "今天用得最多"
+ ],
+ "NEXT EXPIRY": [
+  "最近到期",
+  "最近到期"
+ ],
+ "No records": [
+  "没有记录",
+  "沒有記錄"
+ ],
+ "Not started": [
+  "尚未开始",
+  "尚未開始"
+ ],
+ "Now": [
+  "现在",
+  "現在"
+ ],
+ "Opening Codex…": [
+  "正在打开 Codex…",
+  "正在開啟 Codex…"
+ ],
+ "Overview": [
+  "总览",
+  "總覽"
+ ],
+ "PACE": [
+  "速度",
+  "速度"
+ ],
+ "PEAK DAY": [
+  "单日峰值",
+  "單日峰值"
+ ],
+ "PLAN": [
+  "套餐",
+  "套餐"
+ ],
+ "Peak day": [
+  "单日峰值",
+  "單日峰值"
+ ],
+ "Plenty of limit remains.": [
+  "剩余额度充足。",
+  "剩餘額度充足。"
+ ],
+ "Previous %1$d days %2$@": [
+  "前 %1$d 天 %2$@",
+  "前 %1$d 天 %2$@"
+ ],
+ "Products": [
+  "产品与账户",
+  "產品與賬戶"
+ ],
+ "Quit": [
+  "退出",
+  "結束"
+ ],
+ "Quota": [
+  "额度",
+  "額度"
+ ],
+ "Quotas and cycles": [
+  "额度与周期",
+  "額度與週期"
+ ],
+ "RESET": [
+  "重置时间",
+  "重置時間"
+ ],
+ "RESETS": [
+  "重置",
+  "重置"
+ ],
+ "Read from cache": [
+  "缓存读取占",
+  "快取讀取占"
+ ],
+ "Refresh": [
+  "刷新",
+  "重新整理"
+ ],
+ "Refreshing…": [
+  "正在刷新…",
+  "正在重新整理…"
+ ],
+ "Remaining": [
+  "剩余额度",
+  "剩餘額度"
+ ],
+ "Reset credits": [
+  "重置卡",
+  "重置卡"
+ ],
+ "Resets in %@": [
+  "%@ 后重置",
+  "%@ 後重置"
+ ],
+ "Restore default": [
+  "恢复默认",
+  "恢復預設"
+ ],
+ "Runs out around %@": [
+  "约 %@ 用完",
+  "約 %@ 用完"
+ ],
+ "Settings": [
+  "设置",
+  "設置"
+ ],
+ "Show fewer": [
+  "收起",
+  "收合"
+ ],
+ "Signed in": [
+  "当前登录",
+  "目前登入"
+ ],
+ "Source Settings": [
+  "来源设置",
+  "來源設定"
+ ],
+ "Sources": [
+  "来源",
+  "來源"
+ ],
+ "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": [
+  "左右滑动或拖动图表，可以看之前几周的用量。双指张开或捏合，可以放大或缩小日期范围。",
+  "左右滑動或拖移圖表，可以看之前幾週的用量。雙指張開或捏合，可以放大或縮小日期範圍。"
+ ],
+ "Switch": [
+  "切换",
+  "切換"
+ ],
+ "Switch to %@?": [
+  "切换到 %@？",
+  "切換到 %@？"
+ ],
+ "Switch to This Account": [
+  "切换到此账户",
+  "切換至此帳戶"
+ ],
+ "TOTAL TOKENS": [
+  "累计 Token",
+  "累計 Token"
+ ],
+ "This cycle": [
+  "本轮",
+  "本輪"
+ ],
+ "This month": [
+  "本月累计",
+  "本月累計"
+ ],
+ "This restarts Codex and interrupts running tasks.": [
+  "会重启 Codex，正在运行的任务会中断。",
+  "會重新啟動 Codex，正在執行的任務會中斷。"
+ ],
+ "Today": [
+  "今天",
+  "今天"
+ ],
+ "Today's tokens": [
+  "今日 Token",
+  "今日 Token"
+ ],
+ "Tokens": [
+  "Token",
+  "Token"
+ ],
+ "Tokens on this Mac": [
+  "本机 Token",
+  "本機 Token"
+ ],
+ "Top models": [
+  "常用模型",
+  "常用模型"
+ ],
+ "Total": [
+  "合计",
+  "合計"
+ ],
+ "Until %@": [
+  "%@ 前有效",
+  "%@ 前有效"
+ ],
+ "Until reset": [
+  "距离重置",
+  "距離重置"
+ ],
+ "Updated just now": [
+  "刚刚更新",
+  "剛剛更新"
+ ],
+ "Usage": [
+  "用量",
+  "用量"
+ ],
+ "Used": [
+  "用掉",
+  "用掉"
+ ],
+ "WEEK RESET": [
+  "每周重置",
+  "每周重置"
+ ],
+ "WEEKLY": [
+  "每周",
+  "每周"
+ ],
+ "WEEKLY ALL": [
+  "全模型周额度",
+  "全模型週額度"
+ ],
+ "WEEKLY LIMIT": [
+  "每周额度",
+  "每周額度"
+ ],
+ "Weekly": [
+  "每周",
+  "每周"
+ ],
+ "Weekly quota": [
+  "每周额度",
+  "每週額度"
+ ],
+ "What was left of the quota during a cycle. Dotted stretches have no records. Costs are estimated from the logs on this Mac with public API rates.": [
+  "一个周期里额度还剩多少。点线的部分没有记录。金额按本机日志和公开 API 价格估算。",
+  "一個週期裡額度還剩多少。點線的部分沒有記錄。金額按本機日誌和公開 API 價格估算。"
+ ],
+ "Yesterday %@": [
+  "昨天 %@",
+  "昨天 %@"
+ ],
+ "TOTAL LIMIT": [
+  "TOTAL LIMIT",
+  "TOTAL LIMIT"
+ ]
+}

@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 @testable import QuotaCore
 
-/// The website's pictures of the panel, the widgets and the screen saver, and the figures of its interactive time axis.
+/// The figures behind the interfaces one can operate on the website, and the pictures a browser without JavaScript shows in their place.
 /// Everything comes from the made-up accounts in demo-figures.swift. Nothing is read from this Mac, stored, fetched or switched.
 /// The main window is photographed by check-windows.sh with the same figures. See render-website.sh.
 @main struct RenderWebsite {
@@ -21,20 +21,19 @@ import WidgetKit
     }
     @MainActor static func run() async throws {
         let activity = DemoFigures.activity()
-        let usual = try figures(), low = try figures(alpha: 6), switched = try figures(alpha: 6, current: 1)
-        try timeline(usual, activity)
+        let usual = try figures(), low = try figures(alpha: 6)
+        try figures(usual, activity)
         for (folder, language) in languages {
             let target = output.appendingPathComponent(folder, isDirectory: true)
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             try widgets(usual.snapshot, activity, language, target)
-            for style in MenuBarIconStyle.allCases { try icon(usual.snapshot, style, language, target) }
-            try await scenes(usual.snapshot, low.snapshot, switched.snapshot, activity, language, target)
+            try await scenes(usual.snapshot, low.snapshot, activity, language, target)
         }
     }
     struct Figures { let snapshot: QuotaSnapshot, histories: URL }
-    @MainActor static func figures(alpha: Double? = nil, current: Int = 0) throws -> Figures {
+    @MainActor static func figures(alpha: Double? = nil) throws -> Figures {
         let model = SnapshotController(onboardingPreview: true), folder = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-website-\(UUID().uuidString)")
-        try DemoFigures.apply(to: model, histories: folder, alpha: alpha, current: current)
+        try DemoFigures.apply(to: model, histories: folder, alpha: alpha)
         guard let snapshot = model.snapshot else { throw CocoaError(.coderValueNotFound) }
         return Figures(snapshot: snapshot, histories: folder)
     }
@@ -46,63 +45,35 @@ import WidgetKit
         guard let image = renderer.cgImage, let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: folder.appendingPathComponent(name + ".png"))
     }
-    static func quota(_ snapshot: QuotaSnapshot, _ service: String, current: Bool? = nil) -> ProviderQuota? {
-        snapshot.providers.first { $0.baseProviderID == service && (current == nil || $0.account?.isCurrent == current) }
-    }
     static func tokens(_ snapshot: QuotaSnapshot, _ activity: TokenActivity) -> TokenDays {
         activity.recent(sources: snapshot.providers.map { ($0.id, $0.baseProviderID) }, now: DemoFigures.now)
     }
     @MainActor static func widgets(_ snapshot: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage, _ folder: URL) throws {
-        var snapshot = snapshot; let tokens = tokens(snapshot, activity); snapshot.tokens = tokens
-        func framed(_ view: some View, _ family: WidgetFamily) -> some View {
-            let size = SourceCard.base(family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
-            return view.frame(width: size.width, height: size.height).background { WidgetCardBackground() }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        let sources: [(String, ProviderQuota?, WidgetFamily)] = [("widget-small", quota(snapshot, "engine-cursor"), .systemSmall), ("widget-medium", quota(snapshot, "claude-code"), .systemMedium),
-                                                                 ("widget-large", quota(snapshot, "codex", current: true), .systemLarge)]
-        for (name, provider, family) in sources {
-            try write(framed(WidgetCardContent(provider: provider, tokens: tokens, family: family, language: language, renderingMode: .fullColor, now: DemoFigures.now), family), name, folder)
-        }
-        try write(framed(OverviewWidgetContent(snapshot: snapshot, family: .systemLarge, language: language, renderingMode: .fullColor, now: DemoFigures.now), .systemLarge), "widget-overview", folder)
+        var snapshot = snapshot; snapshot.tokens = tokens(snapshot, activity)
+        let size = SourceCard.base(.large)
+        try write(OverviewWidgetContent(snapshot: snapshot, family: .systemLarge, language: language, renderingMode: .fullColor, now: DemoFigures.now)
+            .frame(width: size.width, height: size.height).background { WidgetCardBackground() }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)), "widget-overview", folder)
     }
-    /// On the display of a MacBook, and on an upright one for the page on a phone.
-    @MainActor static func saver(_ snapshot: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage, _ width: CGFloat = 1512, _ height: CGFloat = 964) -> some View {
+    @MainActor static func saver(_ snapshot: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage) -> some View {
         var snapshot = snapshot; snapshot.tokens = tokens(snapshot, activity)
         var preferences = AmbientPreferences(); preferences.setLanguage(language, for: .screenSaver)
         return AmbientDisplay(snapshot: snapshot, preferences: preferences, now: DemoFigures.now, page: 0, preview: false, accelerated: false, allowsMotion: false)
-            .frame(width: width, height: height).background(.black).environment(\.colorScheme, .dark)
-    }
-    @MainActor static func icon(_ snapshot: QuotaSnapshot, _ style: MenuBarIconStyle, _ language: AppLanguage, _ folder: URL) throws {
-        try write(MenuBarStatusLabel(snapshot: snapshot, language: language, iconStyle: style).foregroundStyle(Color.black).frame(height: 18), "icon-\(style.rawValue)", folder, scale: 5)
+            .frame(width: 1280, height: 720).background(.black).environment(\.colorScheme, .dark)
     }
 
     // MARK: The panel under its menu bar
 
     /// Live glass cannot be drawn offscreen, so these stand in real windows behind all others for a moment. Only the windows themselves are photographed.
-    @MainActor static func scenes(_ usual: QuotaSnapshot, _ low: QuotaSnapshot, _ switched: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage, _ folder: URL) async throws {
-        func content(_ snapshot: QuotaSnapshot) -> MenuPanelContent { MenuPanelContent(snapshot: snapshot, now: DemoFigures.now) }
+    @MainActor static func scenes(_ usual: QuotaSnapshot, _ low: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage, _ folder: URL) async throws {
         // The panel leads with the account Codex is signed in to, as it does after "Follow the current Codex account" was chosen.
-        func following(_ snapshot: QuotaSnapshot) -> QuotaSnapshot { var next = snapshot; next.platformPreferences?.providerDisplay = .init(heroProviderID: "codex"); return next }
-        let low = following(low), switched = following(switched)
-        guard let beta = content(low).rows.compactMap(\.source).first(where: { $0.isCurrentLogin == false }) else { throw CocoaError(.coderValueNotFound) }
-        func others(_ snapshot: QuotaSnapshot) -> Set<String> { Set(content(snapshot).rows.compactMap(\.source).filter { $0.isCurrentLogin == false }.map(\.id)) }
-        var pointed = MenuPanelNavigation(), asked = MenuPanelNavigation()
-        asked.confirm(beta.id); pointed.confirm(beta.id); pointed.cancelConfirmation()
-        typealias Scene = (String, QuotaSnapshot, MenuPanelNavigation, MenuPanelStatus, CGFloat)
-        // One picture for each row that can be opened.
-        let opened = content(usual).sourceIDs.enumerated().map { index, id -> Scene in
-            var navigation = MenuPanelNavigation(); navigation.toggle(id)
-            return ("menu-open-\(index + 1)", usual, navigation, .init(switchableIDs: others(usual)), 712)
+        var low = low; low.platformPreferences?.providerDisplay = .init(heroProviderID: "codex")
+        func others(_ snapshot: QuotaSnapshot) -> [String] { MenuPanelContent(snapshot: snapshot, now: DemoFigures.now).rows.compactMap(\.source).filter { $0.isCurrentLogin == false }.map(\.id) }
+        guard let beta = others(low).first else { throw CocoaError(.coderValueNotFound) }
+        var asked = MenuPanelNavigation(); asked.confirm(beta)
+        func desktop(_ snapshot: QuotaSnapshot, _ navigation: MenuPanelNavigation, _ height: CGFloat) -> NSWindow {
+            show(Desktop(snapshot: snapshot, language: language, navigation: navigation, status: .init(switchableIDs: Set(others(snapshot)))).frame(width: 520, height: height))
         }
-        let all: [Scene] = opened + [
-            ("menu-rest", usual, .init(), .init(switchableIDs: others(usual)), 712),
-            ("switch-rest", low, .init(), .init(switchableIDs: others(low)), 548), ("switch-pointed", low, pointed, .init(switchableIDs: others(low)), 548),
-            ("switch-asked", low, asked, .init(switchableIDs: others(low)), 548),
-            ("switch-busy", low, .init(), .init(switchingSourceID: beta.id, switchingStage: "Opening Codex…"), 548),
-            ("switch-done", switched, .init(), .init(switchableIDs: others(switched), feedback: "Codex login saved and app reopened. Verify the signed-in account in Codex."), 548)]
-        let windows = [("saver", show(saver(usual, activity, language))), ("saver-portrait", show(saver(usual, activity, language, 640, 1060)))] + all.map { name, snapshot, navigation, status, height -> (String, NSWindow) in
-            (name, show(Desktop(snapshot: snapshot, language: language, navigation: navigation, status: status).frame(width: 520, height: height)))
-        }
+        let windows = [("saver", show(saver(usual, activity, language))), ("menu-rest", desktop(usual, .init(), 700)), ("switch-asked", desktop(low, asked, 548))]
         try await Task.sleep(for: .milliseconds(1_500))
         let captures = try windows.map { name, window -> Process in
             let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -124,17 +95,18 @@ import WidgetKit
         return window
     }
 
-    // MARK: Figures of the time axis
+    // MARK: Figures for the windows, cards and charts one can operate on the page
 
-    /// Hours count from now, so that the page can put today's dates to them.
-    static func timeline(_ figures: Figures, _ activity: TokenActivity) throws {
+    /// Hours and days count from now, so that the page can put today's dates to them.
+    static func figures(_ figures: Figures, _ activity: TokenActivity) throws {
         let now = DemoFigures.now, sources = figures.snapshot.providers.map { SourcePresentation($0, now: now) }
         func hours(_ date: Date) -> Double { (date.timeIntervalSince(now) / 3_600 * 100).rounded() / 100 }
-        var turns: [String: [String: [QuotaCycle]]] = [:]
+        var turns: [String: [String: [QuotaCycle]]] = [:], short: [String: [QuotaCycle]] = [:]
         for (source, quota) in zip(sources, figures.snapshot.providers) {
             guard let id = quota.products?.first?.id else { continue }
             let history = try JSONDecoder().decode(QuotaHistory.self, from: Data(contentsOf: figures.histories.appendingPathComponent(id + ".json")))
             turns[source.id] = QuotaCycle.turns(of: source, history: history, now: now)
+            if let five = source.windows.first(where: { $0.span == .fiveHour }) { short[source.id] = QuotaCycle.turns(of: source, history: history, now: now, withShort: true)[five.id] }
         }
         func cycles(_ source: SourcePresentation) -> [QuotaCycle] { CycleLane.lanes(of: source, turns: turns[source.id] ?? [:]).first?.turns ?? [] }
         let rows = sources.enumerated().map { index, source -> [String: Any] in
@@ -144,6 +116,13 @@ import WidgetKit
             if case .runsOut(let date) = window.pace { row["empty"] = hours(date) }
             if let five = lane.fiveHour { row["five"] = five.remaining; row["fiveReset"] = five.notStarted ? nil : five.resetAt.map(hours) }
             if let resets = source.resets { row["cards"] = resets.cards.compactMap(\.expiresAt).map(hours) }
+            row["fiveTurns"] = (short[source.id] ?? []).map { turn -> [String: Any] in
+                let until = min(turn.end, now), count = max(1, Int((until.timeIntervalSince(turn.start) / 900).rounded(.up)))
+                return ["start": hours(turn.start), "end": hours(turn.end), "step": 0.25, "points": (0...count).map { ((turn.remaining(at: min(until, turn.start.addingTimeInterval(Double($0) * 900))) ?? 100) * 10).rounded() / 10 }]
+            }
+            if let usage = figures.snapshot.providers[index].usage {
+                row["usage"] = ["total": usage.totalTokens ?? 0, "peak": usage.peakDailyTokens ?? 0, "week": (usage.dailyHistory ?? []).map(\.tokens)]
+            }
             row["logs"] = TokenLogs.engineIDs[DisplaySourceID.provider(of: source.familyID)] != nil
             row["turns"] = lane.turns.map { turn -> [String: Any] in
                 let used = activity.usage(of: turn, source: source, cycles: lane.turns, others: sources.enumerated().filter { $0.offset != index }.map { ($0.element, cycles($0.element)) }, now: now)?.local
@@ -156,8 +135,13 @@ import WidgetKit
             }
             return row
         }
-        let data = try JSONSerialization.data(withJSONObject: ["captured": ISO8601DateFormatter().string(from: now), "sources": rows], options: [.sortedKeys, .withoutEscapingSlashes])
-        try data.write(to: output.appendingPathComponent("timeline.json"))
+        // Thousands of tokens a day, the last day is today.
+        let days = TokenActivity.days(300, now: now, calendar: .current)
+        let models = DemoFigures.models.map { service, name, _, rate -> [String: Any] in
+            ["service": service, "name": name, "rate": rate, "days": days.map { day in Int(((Double(activity.logs[day.key]?[service]?[name] ?? 0)) / 1_000).rounded()) }]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["captured": ISO8601DateFormatter().string(from: now), "sources": rows, "models": models], options: [.sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: output.appendingPathComponent("demo.json"))
     }
 }
 

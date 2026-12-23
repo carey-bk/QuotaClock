@@ -36,6 +36,8 @@
    return;
   }
   if(root.nodeType!==Node.ELEMENT_NODE||root.matches('script,style,[data-language-control]'))return;
+  // The replicas of the app bring their own words.
+  if(root.closest('[data-demo]')&&!root.matches('[data-demo]'))return;
   for(const key of attributes)if(root.hasAttribute(key)){const value=root.getAttribute(key),output=translate(value);if(output!==value)root.setAttribute(key,output);}
   for(const child of root.childNodes)scan(child);
  }
@@ -52,8 +54,7 @@
  const observer=new MutationObserver(changes=>{
   observer.disconnect();
   for(const change of changes){
-   // The timeline is redrawn many times a second and translates its own words.
-   if(change.target.parentElement?.closest('.timeline-chart'))continue;
+   if((change.target.closest?change.target:change.target.parentElement)?.closest('[data-demo]'))continue;
    if(change.type==='childList')for(const node of change.addedNodes)scan(node);
    else scan(change.target);
   }

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Usage: render-website.sh [windows|surfaces]
-# Draws every picture of the website, and the figures of its interactive time axis, in English and both kinds of Chinese.
+# Exports the figures behind the interactive interfaces of the website, and draws the pictures that stand in for them without JavaScript, in English and both kinds of Chinese.
 # All accounts and figures are made up (demo-figures.swift). Look at every picture before publishing it.
 # Windows of this script stand behind all others for a few seconds. WORK overrides the build folder. Needs Pillow for WebP.
 set -euo pipefail
@@ -25,16 +25,8 @@ if [[ "${1:-windows}" == windows ]]; then
   jobs=()
   for entry in $languages; do
     folder="${entry%%:*}" language="${entry##*:}"
-    for look in light dark; do
-      flags=(--demo --language "$language" --width 1000 --height 850 --output "$raw/$folder/$look")
-      [[ "$look" == dark ]] && flags+=(--dark)
-      for page in 1- 2-source; do
-        "$work/Windows.app/Contents/MacOS/Windows" $flags --only $page > "$raw/$folder-$look-$page.log" & jobs+=($!)
-      done
-    done
-    # One language at a time keeps the computer usable.
-    for job in $jobs; do wait "$job"; done
-    jobs=()
+    "$work/Windows.app/Contents/MacOS/Windows" --demo --language "$language" --width 1000 --height 850 --output "$raw/$folder/light" --only 1- > "$raw/$folder-overview.log" & jobs+=($!)
   done
+  for job in $jobs; do wait "$job"; done
 fi
 python3 Scripts/pack-website-images.py "$raw"
