@@ -15,6 +15,8 @@ struct CycleGeometry: Equatable {
     static let day: CGFloat = 39.5, fewest = 7.0, most = 28.0
     /// What is to come takes the larger part of the axis, up to two weeks.
     static let ahead = 0.6, farthest = 14.0
+    /// The fewest and the most days that two fingers can bring on show.
+    static let closest = 2.0, widest = 60.0
 
     let rows: [Row]
     let width: CGFloat, height: CGFloat, now: Date
@@ -23,7 +25,10 @@ struct CycleGeometry: Equatable {
     /// Balances alone need neither headings nor a time axis.
     let hasRings: Bool, hasAxis: Bool, axis: CGFloat
     /// The days on show while nothing was moved, and all there is to see by moving the axis.
-    let first: Date, last: Date, earliest: Date, latest: Date
+    private(set) var first: Date, last: Date
+    let earliest: Date, latest: Date
+    /// How many days there are as long as nobody asks for more or fewer.
+    private let usual: Double
 
     init(_ groups: [SourceGroup], lanes: [String: [CycleLane]], width: CGFloat, actions: CGFloat, now: Date) {
         hasRings = lanes.values.contains { $0.contains { $0.fiveHour != nil } }; hasAxis = lanes.values.contains { $0.contains { $0.window != nil } }
@@ -40,23 +45,55 @@ struct CycleGeometry: Equatable {
         }
         self.rows = rows; self.width = width; height = y; self.now = now; self.actions = actions
         names = min(230, max(146, width * 0.25))
-        let start = names + Self.ring + 6, days = min(Self.most, max(Self.fewest, Double(max(60, width - actions - start) / Self.day))), next = min(Self.farthest, days * Self.ahead)
-        first = now.addingTimeInterval((next - days) * 86_400); last = now.addingTimeInterval(next * 86_400)
+        let start = names + Self.ring + 6
+        usual = min(Self.most, max(Self.fewest, Double(max(60, width - actions - start) / Self.day)))
+        (first, last) = Self.span(usual, around: now)
         let every = lanes.values.joined(), tickets = every.filter(\.leads).flatMap { $0.source.resets?.cards.compactMap(\.expiresAt) ?? [] }.filter { $0 < now.addingTimeInterval(35 * 86_400) }
         earliest = min(first, (every.flatMap(\.turns).map(\.start).min() ?? first).addingTimeInterval(-86_400 / 3))
         latest = max(last, now.addingTimeInterval(Self.farthest * 86_400), (tickets.max() ?? last).addingTimeInterval(86_400))
+    }
+    private static func span(_ days: Double, around now: Date) -> (Date, Date) {
+        let next = min(farthest, days * ahead)
+        return (now.addingTimeInterval((next - days) * 86_400), now.addingTimeInterval(next * 86_400))
+    }
+    /// The same rows with more or fewer days on the axis.
+    func zoomed(_ scale: Double) -> CycleGeometry {
+        guard scale != 1 else { return self }
+        var copy = self
+        (copy.first, copy.last) = Self.span(usual / limit(scale), around: now)
+        return copy
+    }
+    /// Not closer than two days, and not wider than there is something to see.
+    func limit(_ scale: Double) -> Double {
+        let whole = min(Self.widest, latest.timeIntervalSince(earliest) / 86_400)
+        return min(usual / Self.closest, max(usual / max(usual, whole), scale))
     }
     var ringCenter: CGFloat { names + Self.ring / 2 }
     var start: CGFloat { names + Self.ring + 6 }
     var end: CGFloat { max(start + 60, width - actions) }
     var pointsPerSecond: Double { (end - start) / last.timeIntervalSince(first) }
-    /// Every midnight there is to see. Where they are close together, only some are named.
-    var days: [(date: Date, isNamed: Bool)] {
-        let calendar = Calendar.current, today = calendar.startOfDay(for: now), perDay = pointsPerSecond * 86_400, every = perDay >= 38 ? 1 : perDay >= 20 ? 2 : 3
-        let past = Int(now.timeIntervalSince(earliest) / 86_400) + 1, future = Int(latest.timeIntervalSince(now) / 86_400) + 1
-        return (-past...future).compactMap { offset in
-            calendar.date(byAdding: .day, value: offset, to: today).flatMap { $0 > earliest && $0 < latest ? ($0, offset % every == 0) : nil }
+    struct Tick: Equatable { let date: Date, isDay: Bool, isNamed: Bool }
+    /// Midnights, and the hours between them where there is room. Where days are close together, only some are named.
+    func ticks(in part: ClosedRange<Date>) -> [Tick] {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now), perDay = pointsPerSecond * 86_400
+        let every = [1, 2, 3, 7].first { perDay * Double($0) >= 38 } ?? 14, hours = perDay >= 336 ? 3 : perDay >= 168 ? 6 : perDay >= 84 ? 12 : 24
+        let from = Int((part.lowerBound.timeIntervalSince(today) / 86_400).rounded(.down)) - 1, to = Int((part.upperBound.timeIntervalSince(today) / 86_400).rounded(.up)) + 1
+        return (from...to).flatMap { offset -> [Tick] in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return [] }
+            return stride(from: 0, to: 24, by: hours).compactMap { hour in
+                guard let date = hour == 0 ? day : calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), date > part.lowerBound, date < part.upperBound else { return nil }
+                return Tick(date: date, isDay: hour == 0, isNamed: hour > 0 || offset % every == 0)
+            }
         }
+    }
+    /// What is drawn at once: everything, or, where that would be very wide, what is on show and as much on either side.
+    /// It changes from page to page rather than with every move.
+    func part(moved: CGFloat) -> ClosedRange<Date> {
+        let window = last.timeIntervalSince(first), whole = latest.timeIntervalSince(earliest)
+        guard whole > max(window * 3, 2_000 / pointsPerSecond) else { return earliest...latest }
+        let page = (date(start - moved).timeIntervalSince(earliest) / window).rounded(.down)
+        let from = max(earliest, earliest.addingTimeInterval((page - 1) * window))
+        return from...max(from, min(latest, earliest.addingTimeInterval((page + 2) * window)))
     }
     /// How far everything can be moved to the right, towards the past, and to the left.
     func clamp(_ shift: CGFloat) -> CGFloat { min(start - x(earliest), max(end - x(latest), shift)) }
@@ -71,25 +108,78 @@ struct CycleGeometry: Equatable {
     }
 }
 
-/// How far the time axis was moved. Kept apart from the chart: moving it neither draws the turns anew nor touches the rows.
+/// How far the time axis was moved, and how much closer it was brought. Kept apart from the chart: moving it neither draws the turns anew
+/// nor touches the rows, and zooming draws only the turns.
 @MainActor @Observable final class CycleSlide {
     /// In time rather than points, so that another width of the window keeps the place.
     private var seconds: TimeInterval = 0
+    /// Two shows half as many days as usual.
+    private var scale = 1.0
     private(set) var isAway = false
     @ObservationIgnored var isDragged = false
-    func points(in geometry: CycleGeometry) -> CGFloat { seconds == 0 ? 0 : geometry.clamp(seconds * geometry.pointsPerSecond) }
+    @ObservationIgnored private var glide: CycleGlide?
+
+    func geometry(_ usual: CycleGeometry) -> CycleGeometry { usual.zoomed(scale) }
+    /// Everything below goes by the geometry as it is shown.
+    func points(in geometry: CycleGeometry) -> CGFloat { geometry.clamp(seconds * geometry.pointsPerSecond) }
     func place(at points: CGFloat, in geometry: CycleGeometry) {
-        let next = geometry.clamp(points) / geometry.pointsPerSecond, away = abs(next * geometry.pointsPerSecond) >= 1
+        let next = geometry.clamp(points) / geometry.pointsPerSecond, away = scale != 1 || abs(next * geometry.pointsPerSecond) >= 1
         if seconds != next { seconds = next }
         if isAway != away { isAway = away }
         #if ONBOARDING_PREVIEW
-        Self.shown = next * geometry.pointsPerSecond
+        Self.shown = next * geometry.pointsPerSecond; Self.days = geometry.last.timeIntervalSince(geometry.first) / 86_400
+        Self.middle = geometry.date((geometry.start + geometry.end) / 2 - Self.shown)
         #endif
     }
     #if ONBOARDING_PREVIEW
-    static var shown: CGFloat = 0
+    static var shown: CGFloat = 0, days = 0.0, middle = Date.distantPast
     #endif
-    func home() { seconds = 0; isAway = false }
+    /// Brings the days closer or farther away. The moment under the fingers stays there.
+    func zoom(by factor: Double, at x: CGFloat, in usual: CycleGeometry) {
+        let before = geometry(usual), date = before.date(x - points(in: before)), next = usual.limit(scale * factor)
+        guard next != scale else { return }
+        scale = next
+        let after = geometry(usual)
+        place(at: x - after.x(date), in: after)
+    }
+    /// Stops where it is, as soon as someone takes hold of it.
+    func hold() { glide?.stop(); glide = nil }
+    /// Goes on after a throw.
+    func glide(to points: CGFloat, in usual: CycleGeometry) {
+        let shown = geometry(usual), from = self.points(in: shown), to = shown.clamp(points)
+        run(for: 0.45) { [weak self] in self?.place(at: from + (to - from) * $0, in: shown) }
+    }
+    /// Back to the usual days around now.
+    func home(in usual: CycleGeometry, animated: Bool) {
+        let shown = geometry(usual), closer = log(scale), from = shown.x(usual.now) + points(in: shown), to = usual.x(usual.now)
+        guard animated else { hold(); scale = 1; place(at: 0, in: usual); return }
+        run(for: 0.4) { [weak self] progress in
+            guard let self else { return }
+            scale = progress < 1 ? exp(closer * (1 - progress)) : 1
+            let now = geometry(usual)
+            place(at: progress < 1 ? from + (to - from) * progress - now.x(usual.now) : 0, in: now)
+        }
+    }
+    /// Days and place change together with every frame. An animation of the views would draw one ahead of the other.
+    private func run(for duration: TimeInterval, _ step: @escaping (Double) -> Void) { hold(); glide = CycleGlide(for: duration, step) }
+}
+/// Calls with every frame of the screen, quickly at first and slowly towards the end.
+@MainActor private final class CycleGlide: NSObject {
+    private var link: CADisplayLink?, began: CFTimeInterval?
+    private let duration: TimeInterval, step: (Double) -> Void
+    init(for duration: TimeInterval, _ step: @escaping (Double) -> Void) {
+        self.duration = duration; self.step = step
+        super.init()
+        link = NSScreen.main?.displayLink(target: self, selector: #selector(tick))
+        if let link { link.add(to: .main, forMode: .common) } else { step(1) }
+    }
+    @objc private func tick(_ link: CADisplayLink) {
+        let began = began ?? link.timestamp, progress = min(1, (link.timestamp - began) / duration)
+        self.began = began
+        if progress >= 1 { stop() }
+        step(1 - pow(1 - progress, 3))
+    }
+    func stop() { link?.invalidate(); link = nil }
 }
 
 /// What the pointer rests on. Kept apart from the chart, so that moving the pointer redraws nothing but the floating card.
@@ -119,7 +209,7 @@ struct CycleGeometry: Equatable {
 }
 
 /// Every source with what is left of its quotas, and the turns of the long ones side by side: the past days, what is left now, and how far it lasts.
-/// The time axis moves sideways, to earlier weeks and to those ahead.
+/// The time axis moves sideways, to earlier weeks and to those ahead, and shows more or fewer days with two fingers.
 struct CyclesCard: View {
     @ObservedObject var model: SnapshotController
     let sources: [SourcePresentation]
@@ -160,15 +250,15 @@ struct CyclesCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     CardTitle(title: text("Quotas and cycles"))
-                    InfoButton(text: text("Each bar is one cycle of a quota, and its height is what was left. The dashed line goes on at the current pace, the dashed frame is the next cycle. Costs are estimated from the logs on this Mac with public API rates.") + "\n\n" + text("Swipe sideways or drag the bars to see earlier weeks."))
+                    InfoButton(text: text("Each bar is one cycle of a quota, and its height is what was left. The dashed line goes on at the current pace, the dashed frame is the next cycle. Costs are estimated from the logs on this Mac with public API rates.") + "\n\n" + text("Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days."))
                     Spacer(minLength: 8)
-                    CycleHome(slide: slide, title: text("Back to now"))
+                    CycleHome(slide: slide, geometry: geometry, title: text("Restore default"))
                 }.padding(.horizontal, Self.padding).padding(.top, 13)
                 ZStack(alignment: .topLeading) {
                     if geometry.hasAxis {
-                        CycleStrip(slide: slide, geometry: geometry, drawing: CycleDrawing(geometry: geometry, colors: colors, scheme: scheme, text: text, progress: revealed ? 1 : 0))
-                        CycleDates(slide: slide, geometry: geometry, text: text)
-                        SidewaysScroll { move(by: $0, geometry) }.frame(width: geometry.end - geometry.start, height: geometry.height).offset(x: geometry.start).accessibilityHidden(true)
+                        CycleStrip(slide: slide, usual: geometry, colors: colors, text: text, progress: revealed ? 1 : 0)
+                        CycleDates(slide: slide, usual: geometry, text: text)
+                        AxisGestures(beside: (geometry.start, geometry.width - geometry.end), move: { move(by: $0, geometry) }, zoom: { hover.clear(); slide.hold(); slide.zoom(by: $0, at: geometry.start + $1, in: geometry) }).frame(width: geometry.end - geometry.start, height: geometry.height).offset(x: geometry.start).accessibilityHidden(true)
                     }
                     if geometry.hasRings {
                         Text(text("5H")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -178,7 +268,7 @@ struct CyclesCard: View {
                         CycleRow(model: model, row: row, geometry: geometry, hover: hover, slide: slide, text: text, usage: { usage(of: $0, in: $1) }, switchTo: { requested = $0; confirming = true })
                             .frame(width: geometry.width, height: row.height).offset(y: row.y)
                     }
-                    CycleHoverLayer(hover: hover, slide: slide, geometry: geometry, colors: colors, text: text, cause: { model.cause(of: $0, in: $1, among: sources, turns: turns ?? [:]) })
+                    CycleHoverLayer(hover: hover, slide: slide, usual: geometry, colors: colors, text: text, cause: { model.cause(of: $0, in: $1, among: sources, turns: turns ?? [:]) })
                 }
                 .frame(width: geometry.width, height: geometry.height, alignment: .topLeading).padding(.horizontal, Self.padding)
             }.padding(.bottom, 9)
@@ -193,6 +283,9 @@ struct CyclesCard: View {
         .onReceive(NotificationCenter.default.publisher(for: Self.rest)) { note in
             guard let place = note.object as? [String] else { return }
             if place.first == "late" { late = Set(sources.prefix(Int(place[1]) ?? 0).map(\.id)); return }
+            // "zoom,2,-24" brings the day before twice as close.
+            if place.first == "zoom" { slide.zoom(by: Double(place[1]) ?? 1, at: geometry.x(now.addingTimeInterval((Double(place[2]) ?? 0) * 3_600)), in: geometry); return }
+            let usual = geometry, geometry = slide.geometry(usual)
             if place.first == "slide" { slide.place(at: -(Double(place[1]) ?? 0) * 3_600 * geometry.pointsPerSecond, in: geometry); return }
             guard let index = place.first.flatMap({ Int($0) }), geometry.rows.indices.contains(index) else { return }
             if let hours = Double(place[1]) { hover.rest(at: geometry.x(now.addingTimeInterval(hours * 3_600)) + slide.points(in: geometry), moved: slide.points(in: geometry), in: geometry.rows[index], geometry, usage: usage) }
@@ -210,32 +303,38 @@ struct CyclesCard: View {
             Button(text("Cancel"), role: .cancel) { }
         } message: { Text(text("This restarts Codex and interrupts running tasks.")) }
     }
-    private func move(by points: CGFloat, _ geometry: CycleGeometry) { hover.clear(); slide.place(at: slide.points(in: geometry) + points, in: geometry) }
+    private func move(by points: CGFloat, _ geometry: CycleGeometry) { let shown = slide.geometry(geometry); hover.clear(); slide.hold(); slide.place(at: slide.points(in: shown) + points, in: shown) }
     private func usage(of turn: QuotaCycle, in lane: CycleLane) -> CycleUsage? { model.usage(of: turn, in: lane, among: sources, turns: turns ?? [:], now: now) }
 }
 
 // MARK: Moving
 
-/// Leads back to the present once the axis was moved away from it.
+/// Leads back to the usual days around now once the axis shows others.
 private struct CycleHome: View {
     let slide: CycleSlide
+    let geometry: CycleGeometry
     let title: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         if slide.isAway {
-            Button(title) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { slide.home() } }
+            Button(title) { slide.home(in: geometry, animated: !reduceMotion) }
                 .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(QuotaClockColors.accent)
         }
     }
 }
-/// The drawing behind a window as wide as the axis. It holds every turn there is and is only moved.
+/// The drawing behind a window as wide as the axis. It holds more than is on show and is only moved.
 private struct CycleStrip: View {
     let slide: CycleSlide
-    let geometry: CycleGeometry
-    let drawing: CycleDrawing
+    let usual: CycleGeometry
+    let colors: [String: Color]
+    let text: WindowText
+    let progress: Double
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let geometry = slide.geometry(usual), moved = slide.points(in: geometry), part = geometry.part(moved: moved)
         let width = geometry.end - geometry.start, fade = 10 / width
-        drawing.equatable().offset(x: geometry.x(geometry.earliest) - geometry.start + slide.points(in: geometry))
+        CycleDrawing(geometry: geometry, part: part, colors: colors, scheme: scheme, text: text, progress: progress).equatable()
+            .offset(x: geometry.x(part.lowerBound) - geometry.start + moved)
             .frame(width: width, height: geometry.height, alignment: .topLeading)
             // Whatever goes on beyond the edge fades out there.
             .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: fade), .init(color: .black, location: 1 - fade), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
@@ -245,18 +344,18 @@ private struct CycleStrip: View {
 /// The dates above the axis. They move with it and are left out as soon as they would be cut off.
 private struct CycleDates: View {
     let slide: CycleSlide
-    let geometry: CycleGeometry
+    let usual: CycleGeometry
     let text: WindowText
+    private var geometry: CycleGeometry { slide.geometry(usual) }
     var body: some View {
-        let moved = slide.points(in: geometry), now = geometry.x(geometry.now) + moved
+        let geometry = geometry, moved = slide.points(in: geometry), now = geometry.x(geometry.now) + moved
         let label = text("Now"), half = Sketch.size(of: label, .systemFont(ofSize: 10.5, weight: .medium)).width / 2
         ZStack(alignment: .topLeading) {
-            ForEach(geometry.days.filter(\.isNamed), id: \.date) { day in
-                let name = text.date(day.date, "MM/dd"), x = geometry.x(day.date) + moved + 3
+            ForEach(geometry.ticks(in: geometry.date(geometry.start - moved - 40)...geometry.date(geometry.end - moved)).filter(\.isNamed), id: \.date) { tick in
+                let name = text.date(tick.date, tick.isDay ? "MM/dd" : "HH:mm"), x = geometry.x(tick.date) + moved + 3
                 let width = Sketch.size(of: name, .monospacedDigitSystemFont(ofSize: 10, weight: .regular)).width
-                // All of them stay in place, so that they move along when the chart glides back to now.
                 let isFree = x + width < now - half - 5 || x > now + half + 5
-                Text(name).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).fixedSize().opacity(isFree ? shown(x, width) : 0).offset(x: x)
+                Text(name).font(.system(size: 10)).monospacedDigit().foregroundStyle(tick.isDay ? .secondary : .tertiary).fixedSize().opacity(isFree ? shown(x, width) : 0).offset(x: x)
             }
             Text(label).font(.system(size: 10.5, weight: .medium)).fixedSize().opacity(shown(now - half, half * 2)).offset(x: now - half)
         }
@@ -264,16 +363,21 @@ private struct CycleDates: View {
     }
     private func shown(_ x: CGFloat, _ width: CGFloat) -> Double { 1 - min(1, max(0, geometry.start - x, x + width - geometry.end) / 6) }
 }
-/// Takes sideways scrolling over the axis and leaves everything else to the page. Whatever a gesture begins as, it stays.
-private struct SidewaysScroll: NSViewRepresentable {
+/// Takes sideways scrolling and pinching over the axis and leaves everything else to the page. Whatever a gesture begins as, it stays.
+private struct AxisGestures: NSViewRepresentable {
+    /// How far a pinch counts to the left and right of the axis, as it goes for nothing else there.
+    let beside: (left: CGFloat, right: CGFloat)
     let move: (CGFloat) -> Void
+    /// How much closer, and at which place of the axis.
+    let zoom: (Double, CGFloat) -> Void
     func makeNSView(context: Context) -> Catcher { Catcher() }
-    func updateNSView(_ view: Catcher, context: Context) { view.move = move }
+    func updateNSView(_ view: Catcher, context: Context) { view.move = move; view.zoom = zoom; view.beside = beside }
     static func dismantleNSView(_ view: Catcher, coordinator: ()) { view.stop() }
 
     final class Catcher: NSView {
-        var move: (CGFloat) -> Void = { _ in }
-        private var monitor: Any?
+        var move: (CGFloat) -> Void = { _ in }, zoom: (Double, CGFloat) -> Void = { _, _ in }
+        var beside: (left: CGFloat, right: CGFloat) = (0, 0)
+        private var monitor: Any?, isPinched = false
         private enum Way { case open, sideways, upright }
         private var way = Way.open
         /// Clicks and the pointer belong to the rows.
@@ -281,9 +385,20 @@ private struct SidewaysScroll: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow(); stop()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in self?.takes(event) == true ? nil : event }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] event in
+                (event.type == .magnify ? self?.pinched(event) : self?.takes(event)) == true ? nil : event
+            }
         }
         func stop() { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
+        private func pinched(_ event: NSEvent) -> Bool {
+            guard let window, event.window === window else { return false }
+            let place = convert(event.locationInWindow, from: nil), seen = visibleRect.intersection(bounds)
+            if event.phase.contains(.began) { isPinched = place.y >= seen.minY && place.y <= seen.maxY && place.x >= -beside.left && place.x <= bounds.maxX + beside.right }
+            guard isPinched else { return false }
+            if event.magnification != 0 { zoom(max(0.2, 1 + event.magnification), min(bounds.maxX, max(0, place.x))) }
+            if !event.phase.isDisjoint(with: [.ended, .cancelled]) { isPinched = false }
+            return true
+        }
         private func takes(_ event: NSEvent) -> Bool {
             guard let window, event.window === window else { return false }
             let x = event.scrollingDeltaX, y = event.scrollingDeltaY
@@ -309,6 +424,8 @@ private struct SidewaysScroll: NSViewRepresentable {
 /// Drawn again only when what it shows changes. Plain shapes, not a Canvas: see `Sketch`.
 private struct CycleDrawing: View, Animatable, Equatable {
     let geometry: CycleGeometry
+    /// The time from one edge of the drawing to the other.
+    let part: ClosedRange<Date>
     let colors: [String: Color]
     let scheme: ColorScheme
     let text: WindowText
@@ -317,9 +434,9 @@ private struct CycleDrawing: View, Animatable, Equatable {
     var animatableData: Double { get { progress } set { progress = newValue } }
     private static let dash = StrokeStyle(lineWidth: 1, dash: [3, 3])
 
-    /// The drawing begins with the earliest day, wherever the axis shows it.
-    private func x(_ date: Date) -> CGFloat { geometry.x(date) - geometry.x(geometry.earliest) }
-    private var width: CGFloat { x(geometry.latest) }
+    private func x(_ date: Date) -> CGFloat { geometry.x(date) - geometry.x(part.lowerBound) }
+    private var width: CGFloat { x(part.upperBound) }
+    private func isSeen(_ from: Date, _ to: Date) -> Bool { from < part.upperBound && to > part.lowerBound }
     private func bar(_ row: CycleGeometry.Row) -> CGRect { var bar = geometry.bar(row); bar.origin.x = 0; bar.size.width = width; return bar }
 
     var body: some View { SketchView(sketch: sketch).accessibilityHidden(true) }
@@ -330,24 +447,36 @@ private struct CycleDrawing: View, Animatable, Equatable {
             guard let lane = row.lane else { continue }
             draw(lane, in: bar(row), color: colors[row.group.id] ?? ServiceInk.alone, sketch.pen)
         }
-        if let last = geometry.rows.last(where: { $0.lane?.window != nil }) {
+        if part.contains(geometry.now), let last = geometry.rows.last(where: { $0.lane?.window != nil }) {
             sketch.pen.stroke(line(x(geometry.now), geometry.axis - 6, last.y + last.height), .primary.opacity(0.85), lineWidth: 1.25)
         }
         return sketch
     }
     /// A line through every row with a time axis. A balance has none and is not crossed out.
-    private func stroke(_ x: CGFloat, from top: CGFloat, color: Color, width: CGFloat, _ pen: Sketch.Pen) {
-        var from = top, path = Path()
+    private var spans: [(from: CGFloat, to: CGFloat)] {
+        var from = geometry.axis - 4, spans: [(from: CGFloat, to: CGFloat)] = []
         for row in geometry.rows {
-            if let lane = row.lane, lane.window == nil { from = row.y + row.height; continue }
-            path.addPath(line(x, from, row.y + row.height)); from = row.y + row.height
+            let to = row.y + row.height
+            if row.lane.map({ $0.window != nil }) ?? true {
+                if let last = spans.last, last.to == from { spans[spans.count - 1].to = to } else { spans.append((from, to)) }
+            }
+            from = to
         }
-        pen.stroke(path, color, lineWidth: width)
+        return spans
     }
     private func line(_ x: CGFloat, _ from: CGFloat, _ to: CGFloat) -> Path { Path { $0.move(to: CGPoint(x: x, y: from)); $0.addLine(to: CGPoint(x: x, y: to)) } }
 
     private func days(_ pen: Sketch.Pen) {
-        for day in geometry.days { stroke(x(day.date), from: geometry.axis - 4, color: .primary.opacity(0.08), width: 1, pen) }
+        // All lines of a kind make one shape. Their number changes while zooming, and new shapes take longer than a frame.
+        let isDense = geometry.pointsPerSecond * 86_400 < 9, spans = spans, ticks = geometry.ticks(in: part)
+        for isDay in [true, false] {
+            let lines = Path { path in
+                for tick in ticks where tick.isDay == isDay && (tick.isNamed || !isDense) {
+                    for span in spans { path.addRect(CGRect(x: x(tick.date) - 0.5, y: span.from, width: 1, height: span.to - span.from)) }
+                }
+            }
+            pen.fill(lines, .primary.opacity(isDay ? 0.08 : 0.04))
+        }
     }
 
     private func frame(from: Date, to: Date, in bar: CGRect) -> Path {
@@ -359,9 +488,10 @@ private struct CycleDrawing: View, Animatable, Equatable {
     }
     private func draw(_ lane: CycleLane, in bar: CGRect, color: Color, _ pen: Sketch.Pen) {
         let now = geometry.now, whole = pen
-        var pen = pen
+        var pen = pen; pen.owner = lane.id
         if progress < 1 { pen.clip(to: Path(CGRect(x: 0, y: bar.minY - 5, width: x(geometry.first) + (geometry.end - geometry.start) * progress, height: bar.height + 10))) }
-        for turn in lane.turns where turn.end > geometry.earliest && turn.start < geometry.latest {
+        for turn in lane.turns where isSeen(turn.start, turn.end) {
+            var pen = pen; pen.owner += " \(turn.start.timeIntervalSince1970)"
             let frame = frame(from: turn.start, to: turn.end, in: bar)
             pen.fill(frame, color.opacity(0.14)); pen.stroke(frame, color.opacity(0.28), lineWidth: 0.75)
             var inner = pen; inner.clip(to: frame)
@@ -387,9 +517,9 @@ private struct CycleDrawing: View, Animatable, Equatable {
         ahead.clip(to: Path(place.insetBy(dx: -4, dy: -1)), inverse: true)
         pacing.clip(to: Path(CGRect(x: place.maxX + 5, y: bar.minY - 4, width: max(0, bar.maxX - place.maxX), height: bar.height + 8)))
         if let reset = window.resetAt, let duration = window.duration, duration > 18_000 {
-            if window.notStarted { ahead.stroke(self.frame(from: now, to: now.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
-            else if reset > now {
-                if reset < geometry.latest.addingTimeInterval(-3 * 3_600) { ahead.stroke(self.frame(from: reset, to: reset.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
+            if window.notStarted, isSeen(now, now.addingTimeInterval(duration)) { ahead.stroke(self.frame(from: now, to: now.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
+            else if !window.notStarted, reset > now {
+                if reset < geometry.latest.addingTimeInterval(-3 * 3_600), isSeen(reset, reset.addingTimeInterval(duration)) { ahead.stroke(self.frame(from: reset, to: reset.addingTimeInterval(duration), in: bar), color.opacity(0.55), style: Self.dash) }
                 if let pace = window.pace {
                     let end = end(of: window, pace, until: reset, duration: duration), from = CGPoint(x: x(now), y: CycleGeometry.y(window.remaining, in: bar))
                     pacing.stroke(Path { $0.move(to: from); $0.addLine(to: CGPoint(x: x(end.at), y: CycleGeometry.y(end.left, in: bar))) }, color, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
@@ -397,13 +527,14 @@ private struct CycleDrawing: View, Animatable, Equatable {
                 }
             }
         }
-        for mark in geometry.marks(lane) {
+        for mark in geometry.marks(lane) where part.contains(mark.at) {
             let x = x(mark.at)
             ahead.stroke(line(x, bar.minY + 6, bar.maxY), .primary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             let ticket = CGRect(x: x - 8, y: bar.minY - 4, width: 16, height: 10)
             pen.fill(TicketShape().path(in: ticket), .primary.opacity(0.72))
             if mark.count > 1 { pen.draw(Text("\(mark.count)").font(.system(size: 8, weight: .semibold)).foregroundStyle(scheme == .dark ? Color.black : .white), at: CGPoint(x: ticket.midX, y: ticket.midY)) }
         }
+        guard part.contains(now) else { return }
         var shown = whole; shown.opacity = lane.source.isStale ? 0.5 : 1
         shown.draw(Text(figure).font(.system(size: 15, design: .serif)).monospacedDigit().foregroundStyle(window.tone.color(scheme) ?? .primary), at: CGPoint(x: place.midX, y: place.midY))
     }
@@ -487,15 +618,16 @@ private struct CycleRow: View {
         else if lane.window != nil {
             Color.clear.contentShape(Rectangle()).onContinuousHover { phase in
                 guard case .active(let point) = phase, !slide.isDragged else { hover.clear(row); return }
-                hover.rest(at: point.x + geometry.names + CycleGeometry.ring, moved: slide.points(in: geometry), in: row, geometry, usage: usage)
+                let shown = slide.geometry(geometry)
+                hover.rest(at: point.x + geometry.names + CycleGeometry.ring, moved: slide.points(in: shown), in: row, shown, usage: usage)
             }.gesture(DragGesture(minimumDistance: 4).onChanged { drag in
-                let from = grabbed ?? slide.points(in: geometry)
-                if grabbed == nil { grabbed = from; slide.isDragged = true; hover.clear() }
-                slide.place(at: from + drag.translation.width, in: geometry)
+                let shown = slide.geometry(geometry), from = grabbed ?? slide.points(in: shown)
+                if grabbed == nil { grabbed = from; slide.isDragged = true; slide.hold(); hover.clear() }
+                slide.place(at: from + drag.translation.width, in: shown)
             }.onEnded { drag in
-                let from = grabbed ?? slide.points(in: geometry)
+                let shown = slide.geometry(geometry), to = (grabbed ?? slide.points(in: shown)) + drag.predictedEndTranslation.width
                 grabbed = nil; slide.isDragged = false
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.45)) { slide.place(at: from + drag.predictedEndTranslation.width, in: geometry) }
+                if reduceMotion { slide.place(at: to, in: shown) } else { slide.glide(to: to, in: geometry) }
             })
         } else if let headline = lane.source.headline, lane.fiveHour == nil {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -555,7 +687,8 @@ private extension Array { func appending(_ other: [Element]) -> [Element] { self
 private struct CycleHoverLayer: View {
     let hover: CycleHover
     let slide: CycleSlide
-    let geometry: CycleGeometry
+    let usual: CycleGeometry
+    private var geometry: CycleGeometry { slide.geometry(usual) }
     let colors: [String: Color]
     let text: WindowText
     let cause: (QuotaCycle, CycleLane) -> QuotaCycle.Cause?

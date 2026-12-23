@@ -789,13 +789,13 @@ enum AppText {
         "Write…": "写反馈…",
         "Writes the figures for the widgets and the screen saver anew.": "重新写入小组件和屏保使用的数据。",
         "Website": "官网",
-        "Back to now": "回到现在",
-        "Swipe sideways or drag the bars to see earlier weeks.": "左右滑动或拖动图表，可以看之前几周的用量。",
         "5-Hour Remaining": "5 小时剩余额度",
         "Updated just now": "刚刚更新",
         "Get an API key": "去获取密钥",
         "New account": "新账户",
-        "Choose which Codex login to show.": "选择要显示哪个 Codex 登录。"
+        "Choose which Codex login to show.": "选择要显示哪个 Codex 登录。",
+        "Restore default": "恢复默认",
+        "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "左右滑动或拖动图表，可以看之前几周的用量。双指张开或捏合，可以放大或缩小日期范围。"
     ]
     private static let traditionalChinese: [String:String] = [
         "Retry": "重試",
@@ -1563,13 +1563,13 @@ enum AppText {
         "Write…": "寫意見…",
         "Writes the figures for the widgets and the screen saver anew.": "重新寫入小工具和螢幕保護程式使用的資料。",
         "Website": "官網",
-        "Back to now": "回到現在",
-        "Swipe sideways or drag the bars to see earlier weeks.": "左右滑動或拖移圖表，可以看之前幾週的用量。",
         "5-Hour Remaining": "5 小時剩餘額度",
         "Updated just now": "剛剛更新",
         "Get an API key": "去取得密鑰",
         "New account": "新帳戶",
-        "Choose which Codex login to show.": "選擇要顯示哪個 Codex 登入。"
+        "Choose which Codex login to show.": "選擇要顯示哪個 Codex 登入。",
+        "Restore default": "恢復預設",
+        "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "左右滑動或拖移圖表，可以看之前幾週的用量。雙指張開或捏合，可以放大或縮小日期範圍。"
     ]
     private static let japanese: [String:String] = [
         "Refresh Now": "今すぐ更新",
@@ -2337,13 +2337,13 @@ enum AppText {
         "Write…": "書く…",
         "Writes the figures for the widgets and the screen saver anew.": "ウィジェットとスクリーンセーバの数値を書き直します。",
         "Website": "ウェブサイト",
-        "Back to now": "現在に戻る",
-        "Swipe sideways or drag the bars to see earlier weeks.": "左右にスワイプするかバーをドラッグすると、過去の週を表示できます。",
         "5-Hour Remaining": "5 時間枠の残り",
         "Updated just now": "たった今更新",
         "Get an API key": "API キーを取得",
         "New account": "新しいアカウント",
-        "Choose which Codex login to show.": "表示する Codex のログインを選んでください。"
+        "Choose which Codex login to show.": "表示する Codex のログインを選んでください。",
+        "Restore default": "標準に戻す",
+        "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "左右にスワイプするかバーをドラッグすると、過去の週を表示できます。2 本指でピンチすると、表示する日数を増減できます。"
     ]
     private static let korean: [String:String] = [
         "Refresh Now": "지금 새로고침",
@@ -3111,13 +3111,13 @@ enum AppText {
         "Write…": "작성…",
         "Writes the figures for the widgets and the screen saver anew.": "위젯과 화면 보호기에 쓰이는 수치를 다시 기록합니다.",
         "Website": "웹사이트",
-        "Back to now": "지금으로 돌아가기",
-        "Swipe sideways or drag the bars to see earlier weeks.": "좌우로 쓸어 넘기거나 막대를 드래그하면 이전 주를 볼 수 있습니다.",
         "5-Hour Remaining": "5시간 한도 잔여량",
         "Updated just now": "방금 업데이트됨",
         "Get an API key": "API 키 발급받기",
         "New account": "새 계정",
-        "Choose which Codex login to show.": "표시할 Codex 로그인을 선택하세요."
+        "Choose which Codex login to show.": "표시할 Codex 로그인을 선택하세요.",
+        "Restore default": "기본값으로 복원",
+        "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "좌우로 쓸어 넘기거나 막대를 드래그하면 이전 주를 볼 수 있습니다. 두 손가락으로 벌리거나 오므리면 표시하는 일수를 조절할 수 있습니다."
     ]
     private static let french: [String:String] = [
         "Refresh Now": "Actualiser maintenant",
@@ -3885,12 +3885,12 @@ enum AppText {
         "Write…": "Écrire…",
         "Writes the figures for the widgets and the screen saver anew.": "Réécrit les chiffres des widgets et de l’économiseur d’écran.",
         "Website": "Site web",
-        "Back to now": "Revenir à maintenant",
-        "Swipe sideways or drag the bars to see earlier weeks.": "Balayez latéralement ou faites glisser les barres pour voir les semaines précédentes.",
         "5-Hour Remaining": "Restant sur 5 h",
         "Updated just now": "Mis à jour à l’instant",
         "Get an API key": "Obtenir une clé API",
         "New account": "Nouveau compte",
-        "Choose which Codex login to show.": "Choisissez la connexion Codex à afficher."
+        "Choose which Codex login to show.": "Choisissez la connexion Codex à afficher.",
+        "Restore default": "Rétablir la vue",
+        "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "Balayez latéralement ou faites glisser les barres pour voir les semaines précédentes. Pincez avec deux doigts pour voir plus ou moins de jours."
     ]
 }

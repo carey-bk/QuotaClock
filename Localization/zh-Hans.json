@@ -764,11 +764,11 @@
   "Write…": "写反馈…",
   "Writes the figures for the widgets and the screen saver anew.": "重新写入小组件和屏保使用的数据。",
   "Website": "官网",
-  "Back to now": "回到现在",
-  "Swipe sideways or drag the bars to see earlier weeks.": "左右滑动或拖动图表，可以看之前几周的用量。",
   "5-Hour Remaining": "5 小时剩余额度",
   "Updated just now": "刚刚更新",
   "Get an API key": "去获取密钥",
   "New account": "新账户",
-  "Choose which Codex login to show.": "选择要显示哪个 Codex 登录。"
+  "Choose which Codex login to show.": "选择要显示哪个 Codex 登录。",
+  "Restore default": "恢复默认",
+  "Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.": "左右滑动或拖动图表，可以看之前几周的用量。双指张开或捏合，可以放大或缩小日期范围。"
 }

@@ -40,6 +40,16 @@ final class Phase1Tests: XCTestCase {
             XCTAssertNil(value.bankResetExpiresAt); XCTAssertEqual(value.bankResetCount, 3)
         }
     }
+    /// Every service on offer has a mark, and a file for it in the asset catalog.
+    func testEveryServiceHasAMark() {
+        let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Assets/QuotaClock.xcassets")
+        for id in ProviderCatalog.providers.map(\.id) + ["custom", "custom.5d6a"] {
+            guard let asset = ProviderCatalog.asset(id) else { XCTFail("no mark for \(id)"); continue }
+            let places = [asset + ".imageset", "Services/" + asset + ".imageset"].map { catalog.appendingPathComponent($0).appendingPathComponent("Contents.json").path }
+            XCTAssertTrue(places.contains(where: FileManager.default.fileExists(atPath:)), "no file for \(asset)")
+        }
+        XCTAssertNil(ProviderCatalog.asset(nil)); XCTAssertNil(ProviderCatalog.asset("unknown"))
+    }
     /// The saver tells the 5-hour from the weekly quota by their length, whatever a service calls them.
     func testDisplayExportKeepsTheLengthOfAWindow() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)

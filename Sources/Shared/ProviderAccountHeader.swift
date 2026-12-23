@@ -10,7 +10,7 @@ struct ProviderAccountHeader: View {
     var scale: CGFloat = 1
     private var title: String { provider?.baseProviderID == "claude-code" ? "Claude" : provider?.displayName ?? "QuotaClock" }
     private var signature: String? { provider?.nickname }
-    private var asset: String? { ProviderCatalog.providers.first { $0.id == provider?.baseProviderID }?.asset }
+    private var asset: String? { ProviderCatalog.asset(provider?.baseProviderID) }
     private var titleText: Text {
         if let signature {
             return Text("\(Text(title)) \(Text(signature).font(.system(size: titleSize * 0.50 * scale, design: .serif)).italic())")

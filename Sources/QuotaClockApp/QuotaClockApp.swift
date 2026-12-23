@@ -201,8 +201,13 @@ import Network
     }
     /// Nil when the app can quit at once.
     func prepareToQuit() -> Task<Void, Never>? {
-        guard refreshing || switchingAccountID != nil else { return nil }
-        return Task { await pause(for: "quitting", within: .seconds(8)) }
+        guard refreshing || switchingAccountID != nil || signInTask != nil else { return nil }
+        signInTask?.cancel()
+        return Task {
+            // The program that waits for the browser ends with the sign-in.
+            for _ in 0..<30 where signInTask != nil { try? await Task.sleep(for: .milliseconds(100)) }
+            await pause(for: "quitting", within: .seconds(8))
+        }
     }
     private func scheduleRecovery() {
         // The network comes and goes during the short wakes as well.
@@ -539,6 +544,7 @@ import Network
 final class QuotaClockAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(PlatformPreferences.load().showDockIcon ? .regular : .accessory)
+        QuittableSheets.use()
     }
     /// The menu bar item, refresh and alerts go on without a window.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

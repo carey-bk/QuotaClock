@@ -19,7 +19,7 @@ struct MenuBarStatusLabel: View {
         let reading = reading
         if iconStyle == .detailed, reading.providerID != nil { return detailedImage }
         let label = showValue && reading.providerID != nil ? reading.text : ""
-        let asset = ProviderCatalog.providers.first { $0.id == reading.providerID }?.asset
+        let asset = ProviderCatalog.asset(reading.providerID)
         let logo = iconStyle == .provider ? asset.flatMap { NSImage(named: $0) } : nil
         let colored = logo == nil && gaugeColor == .color
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -48,7 +48,7 @@ struct MenuBarStatusLabel: View {
     /// Logo over the weekly bar, 5-hour percentage over its countdown.
     private var detailedImage: NSImage {
         let reading = reading, details = MenuBarDetails(snapshot: snapshot)
-        let logo = ProviderCatalog.providers.first { $0.id == reading.providerID }?.asset.flatMap { NSImage(named: $0) }
+        let logo = ProviderCatalog.asset(reading.providerID).flatMap { NSImage(named: $0) }
         return Self.detailed(logo: logo, reading: reading, value: details.value, countdown: details.countdown, weekly: details.weekly)
     }
     static func detailed(logo: NSImage?, reading: MenuBarIndicator, value: String, countdown: String?, weekly: Double?) -> NSImage {

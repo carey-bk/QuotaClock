@@ -32,7 +32,7 @@ struct MenuSourceRow: View {
     @Environment(\.colorScheme) private var scheme
     @State private var hovering = false
     private func t(_ key: String) -> String { AppText.value(key, language) }
-    private var asset: String? { ProviderCatalog.providers.first { $0.id == source.familyID }?.asset }
+    private var asset: String? { ProviderCatalog.asset(source.familyID) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -179,7 +179,7 @@ struct ServiceMark: View {
     private final class Anchor {}
     var body: some View {
         Group {
-            if let asset = ProviderCatalog.providers.first(where: { $0.id == familyID })?.asset {
+            if let asset = ProviderCatalog.asset(familyID) {
                 Image(asset, bundle: Bundle(for: Anchor.self)).resizable().renderingMode(.template).scaledToFit().frame(width: size, height: size)
             } else { Image(systemName: "circle.hexagongrid").font(.system(size: size * 0.86)) }
         }.accessibilityHidden(true)

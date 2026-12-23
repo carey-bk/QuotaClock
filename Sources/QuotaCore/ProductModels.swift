@@ -159,7 +159,18 @@ public enum ProviderCatalog {
         .init(id: "bailian", displayName: "Qwen / Bailian", asset: "ProviderQwen"),
         .init(id: "antigravity", displayName: "Antigravity", asset: "ProviderAntigravity"),
         .init(id: GeminiAppProvider.providerID, displayName: "Gemini", asset: "ProviderGemini")
-    ] + ProviderEngineCatalog.all.map { .init(id: $0.providerID, displayName: $0.name + " (CodexBar)", asset: nil) }
+    ] + ProviderEngineCatalog.all.map { .init(id: $0.providerID, displayName: $0.name + " (CodexBar)", asset: marks[$0.id] ?? "Service-" + $0.id) }
+    /// Services of the data engine whose maker has a mark in the catalog already. The others come from Scripts/import-service-icons.py.
+    private static let marks = [
+        "codex": "ProviderOpenAI", "openai": "ProviderOpenAI", "azureopenai": "ProviderOpenAI", "claude": "ProviderClaude", "claudeplatform": "ProviderClaude", "gemini": "ProviderGemini",
+        "antigravity": "ProviderAntigravity", "kimi": "ProviderKimi", "moonshot": "ProviderKimi", "deepseek": "ProviderDeepSeek", "zai": "ProviderGLM", "alibabatokenplan": "Service-alibaba"
+    ]
+    private static let assets = Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0.asset) })
+    /// The mark of a service. All custom APIs share one.
+    public static func asset(_ id: String?) -> String? {
+        guard let id else { return nil }
+        return id == "custom" || id.hasPrefix("custom.") ? "ServiceCustom" : assets[id] ?? nil
+    }
     public static let products: [ProductDescriptor] = [
         .init(id: "codex.subscription", providerID: "codex", displayName: "Codex Subscription", reliability: .officialCLI, connection: "local"),
         .init(id: "claude-code.subscription", providerID: "claude-code", displayName: "Claude Subscription", reliability: .providerSupportedUndocumented, connection: "local"),

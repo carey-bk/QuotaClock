@@ -4,6 +4,8 @@
 # --settings shows the settings dialog of every source.
 # --sidebar ROUNDS [--page overview|source|settings] hides and shows the sidebar and tells how long the main thread was held up, instead of taking pictures.
 # --swipes ROUNDS checks how the chart of the overview answers to swipes and how smoothly it follows.
+# --pinches ROUNDS --home X,Y does the same with two fingers that move apart and together; X,Y is where the button of the chart is.
+# --quit quits while a dialog is open. --reopen checks that the window comes back as large as it was left.
 # --saver also opens the full-screen saver preview, which covers the screen for two seconds.
 # It stays in the background; --activate also brings it forward, which takes the keyboard for a few seconds.
 set -euo pipefail

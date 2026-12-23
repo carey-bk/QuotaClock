@@ -94,10 +94,14 @@ struct ServiceLogo: View {
     let name: String
     var size: CGFloat = 26
     private var asset: (name: String, template: Bool, inset: CGFloat)? {
-        if id == "kimi" { return ("ProviderKimiApp", false, 0) }
-        if id == "glm" { return ("ProviderGLMApp", false, 0) }
-        let asset = ["engine-openai", "engine-azureopenai"].contains(id) ? "ProviderOpenAI" : ProviderCatalog.providers.first { $0.id == id }?.asset
-        return asset.map { $0 == "ProviderOpenAI" ? ($0, true, 0.19) : ($0 + "Color", false, 0.19) }
+        guard let asset = ProviderCatalog.asset(id) else { return nil }
+        return switch asset {
+        case "ProviderKimi", "ProviderGLM": (asset + "App", false, 0)
+        case "ProviderOpenAI": (asset, true, 0.19)
+        // Marks that are black on white, or white on black.
+        case _ where asset.hasPrefix("Service"): (asset, true, 0.19)
+        default: (asset + "Color", false, 0.19)
+        }
     }
     var body: some View {
         Group {
@@ -115,6 +119,17 @@ struct FittingScroll<Content: View>: View {
         ScrollView {
             content().padding(.horizontal, 20).padding(.vertical, 2).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }.frame(height: min(height, limit)).scrollBounceBehavior(.basedOnSize)
+    }
+}
+/// Dialogs do not keep the app from quitting, which an update or the Mac shutting down asks for.
+enum QuittableSheets {
+    @MainActor private static var observer: Any?
+    @MainActor static func use() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { note in
+            // The window has its dialog only after this.
+            DispatchQueue.main.async { (note.object as? NSWindow)?.sheets.forEach { $0.preventsApplicationTerminationWhenModal = false } }
+        }
     }
 }
 /// Keeps long explanations out of the page until someone asks.
@@ -313,13 +328,14 @@ extension WindowText {
 /// A Canvas renders into its own pool of full-size textures, which grows to about 200 MB as soon as one is on screen.
 final class Sketch {
     struct Mark: Identifiable {
-        struct ID: Hashable { let index: Int, color: Color }
-        let index: Int, path: Path, color: Color
         /// Shapes are told apart by their colour too. One that is used again for another colour may go on showing the old one.
-        var id: ID { ID(index: index, color: color) }
+        struct ID: Hashable { let owner: String, index: Int, color: Color }
+        let id: ID, path: Path
+        var color: Color { id.color }
     }
     struct Label { let text: Text, at: CGPoint, anchor: UnitPoint, opacity: Double }
     fileprivate(set) var marks: [Mark] = []
+    private var counts: [String: Int] = [:]
     fileprivate(set) var labels: [Label] = []
     let size: CGSize
     init(size: CGSize) { self.size = size }
@@ -329,6 +345,8 @@ final class Sketch {
     struct Pen {
         let sketch: Sketch
         var opacity = 1.0
+        /// What the following shapes belong to. When something appears before them, shapes of a named owner stay the same ones instead of being made anew.
+        var owner = ""
         private var clip: Path?
         init(sketch: Sketch) { self.sketch = sketch }
         mutating func clip(to path: Path, inverse: Bool = false) {
@@ -337,7 +355,7 @@ final class Sketch {
         }
         func fill(_ path: Path, _ color: Color) {
             guard !path.isEmpty else { return }
-            sketch.add(clip.map { path.intersection($0) } ?? path, color.opacity(opacity))
+            sketch.add(clip.map { path.intersection($0) } ?? path, color.opacity(opacity), of: owner)
         }
         func stroke(_ path: Path, _ color: Color, style: StrokeStyle) { fill(path.strokedPath(style), color) }
         func stroke(_ path: Path, _ color: Color, lineWidth: CGFloat) { stroke(path, color, style: StrokeStyle(lineWidth: lineWidth)) }
@@ -345,9 +363,9 @@ final class Sketch {
             sketch.labels.append(Label(text: text, at: point, anchor: anchor, opacity: opacity))
         }
     }
-    fileprivate func add(_ path: Path, _ color: Color) {
+    fileprivate func add(_ path: Path, _ color: Color, of owner: String) {
         guard !path.isEmpty else { return }
-        marks.append(Mark(index: marks.count, path: path, color: color))
+        marks.append(Mark(id: Mark.ID(owner: owner, index: counts[owner, default: 0], color: color), path: path)); counts[owner, default: 0] += 1
     }
     static func size(of string: String, _ font: NSFont) -> CGSize { (string as NSString).size(withAttributes: [.font: font]) }
     static func serif(_ size: CGFloat) -> NSFont {

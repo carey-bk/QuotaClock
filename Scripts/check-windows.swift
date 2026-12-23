@@ -6,6 +6,8 @@ import SwiftUI
 /// Goes on without a window, as the app does.
 private final class CheckDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationDidFinishLaunching(_ notification: Notification) { if !CommandLine.arguments.contains("--sheets-block") { QuittableSheets.use() } }
+    func applicationWillTerminate(_ notification: Notification) { print("ok   the app quits\nPASS") }
 }
 @main struct CheckWindows: App {
     @NSApplicationDelegateAdaptor(CheckDelegate.self) private var delegate
@@ -39,7 +41,8 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         guard !args.contains("--empty") else { return model }
         do {
             let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock")
-            let accounts = (try? JSONDecoder().decode([ProviderAccount].self, from: Data(contentsOf: support.appendingPathComponent("Accounts/accounts.json")))) ?? []
+            // The saved accounts of Codex and Claude Code, without their logins.
+            let accounts = ["Accounts", "ClaudeAccounts"].flatMap { (try? JSONDecoder().decode([ProviderAccount].self, from: Data(contentsOf: support.appendingPathComponent($0 + "/accounts.json")))) ?? [] }
             var snapshot = try SnapshotStore(url: SnapshotLocations.saverExport()).read()
             model.platform = snapshot.platformPreferences ?? PlatformPreferences()
             model.accounts = accounts
@@ -62,8 +65,14 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
             try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
             // "--history folder" stands in for what this Mac has recorded, as for a source with many cycles.
             try? FileManager.default.copyItem(at: option("--history").map { URL(fileURLWithPath: $0) } ?? support.appendingPathComponent("History"), to: copy.appendingPathComponent("History"))
+            // The figures do not tell whose they are, which the app keeps histories apart by. The newest history of a product is the one of its login now.
+            let folder = copy.appendingPathComponent("History")
+            let kept = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).sorted {
+                let dates = [$0, $1].map { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }; return dates[0] > dates[1]
+            }.map { $0.deletingPathExtension().lastPathComponent }
+            let scope: @Sendable (String) -> String? = { id in kept.contains(id) ? nil : kept.first { $0.hasPrefix(id + "@") }.map { String($0.dropFirst(id.count + 1)) } }
             model.coordinator = ProviderRefreshCoordinator(adapters: [], publisher: SnapshotPublisher(shared: SnapshotStore(url: copy.appendingPathComponent("a.json")), display: SnapshotStore(url: copy.appendingPathComponent("b.json"))),
-                existing: snapshot, preferences: model.platform, history: QuotaHistoryStore(directory: copy.appendingPathComponent("History")), historyScope: { $0 == "claude-code.subscription" ? "desktop" : nil })
+                existing: snapshot, preferences: model.platform, history: QuotaHistoryStore(directory: copy.appendingPathComponent("History")), historyScope: scope)
         } catch { print("No figures: \(error.localizedDescription)") }
         return model
     }()
@@ -279,6 +288,57 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         for _ in 0..<steps / 2 { await send(0, 2, dx / 3, dy / 3) }
         await send(0, 3, 0, 0); await settle(200)
     }
+    /// Two fingers that move apart (more than 1) or together, seen as one gesture. Returns whether such an event could be made.
+    @discardableResult private static func pinch(_ x: Double, _ y: Double, by factor: Double, steps: Int) async -> Bool {
+        guard let window = front, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return false }
+        let put = unsafeBitCast(symbol, to: (@convention(c) (CGEvent, CGPoint) -> Void).self)
+        for step in 0...steps + 1 {
+            guard let event = CGEvent(source: nil), let type = CGEventType(rawValue: 29) else { return false }
+            event.type = type
+            event.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+            event.setIntegerValueField(CGEventField(rawValue: 132)!, value: step == 0 ? 1 : step > steps ? 4 : 2)
+            event.setDoubleValueField(CGEventField(rawValue: 113)!, value: step == 0 || step > steps ? 0 : pow(factor, 1 / Double(steps)) - 1)
+            event.setIntegerValueField(CGEventField(rawValue: 51)!, value: Int64(window.windowNumber)); put(event, CGPoint(x: x, y: y))
+            guard let made = NSEvent(cgEvent: event), made.type == .magnify else { return false }
+            NSApp.postEvent(made, atStart: false); await settle(8)
+        }
+        await settle(150); return true
+    }
+    private static func footprint() -> Int {
+        var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+        return Int(info.phys_footprint / 1_048_576)
+    }
+    /// Pinching brings the days closer around the fingers, ends at both limits, and the button leads back.
+    static func checkPinches(_ rounds: Int) async {
+        AppNavigator.shared.destination = .overview; await settle(1_500)
+        guard let window = front, let scroll = scrollView(in: window.contentView) else { expect(false, "the overview scrolls"); return }
+        let x = 640.0, y = 480.0, top = scroll.contentView.bounds.minY
+        await swipe(x, y, dx: 3, dy: 0, steps: 4); let usual = CycleSlide.days; await swipe(x, y, dx: -3, dy: 0, steps: 4)
+        expect(await pinch(x, y, by: 2, steps: 20), "a pinch can be made"); let closer = CycleSlide.days
+        expect(abs(closer - usual / 2) < 0.2, String(format: "fingers apart show fewer days: %.1f instead of %.1f", closer, usual)); await capture("5-pinch-closer")
+        let middle = CycleSlide.middle
+        await pinch(x, y, by: 0.5, steps: 20); await pinch(x, y, by: 2, steps: 20)
+        expect(abs(CycleSlide.middle.timeIntervalSince(middle)) < 1_800, "and lead to the same place again")
+        expect(scroll.contentView.bounds.minY == top, "the page stays where it is")
+        await pinch(x, y, by: 30, steps: 30); expect(abs(CycleSlide.days - 2) < 0.01, String(format: "not closer than %.1f days", CycleSlide.days)); await capture("5-pinch-closest")
+        await pinch(x, y, by: 0.01, steps: 40); let widest = CycleSlide.days
+        expect(widest >= usual && widest <= 60.01, String(format: "not wider than %.1f days", widest)); await capture("5-pinch-widest")
+        await pinch(x, 60, by: 3, steps: 5); expect(CycleSlide.days == widest, "a pinch outside the chart leaves it alone")
+        let watch = Stretches(); var frames: [Double] = []; _ = watch.take()
+        for round in 0..<rounds {
+            await pinch(x, y, by: round % 2 == 0 ? 12 : 1.0 / 12, steps: 60); let taken = watch.take(); frames += taken
+            if args.contains("--frames") { print("round \(round):", taken.enumerated().filter { $0.element > 14 }.map { "\($0.offset)/\(taken.count): \(Int($0.element))" }.joined(separator: ", ")) }
+        }
+        let long = frames.filter { $0 > 1_000 / 60 }.sorted(by: >)
+        print(String(format: "pinches: busy %.1f ms a step, longest %.1f ms, over a frame %d times in %d steps", frames.reduce(0, +) / Double(rounds * 62), frames.max() ?? 0, long.count, rounds * 62) + "; " + long.prefix(6).map { String(format: "%.0f", $0) }.joined(separator: " "))
+        await settle(2_000); let before = footprint(); await pinch(x, y, by: 100, steps: 10); await settle(2_000)
+        print("memory: \(before) MB with all days, \(footprint()) MB with two")
+        await pinch(x, y, by: 4, steps: 10); _ = watch.take()
+        let home = (option("--home") ?? "").split(separator: ",").compactMap { Double($0) }; if home.count == 2 { await click(home[0], home[1]) }; await settle(700); frames = watch.take(); watch.stop()
+        expect(abs(CycleSlide.days - usual) < 0.01 && abs(CycleSlide.shown) < 1, String(format: "the button restores %.1f days around now, longest frame %.1f ms", CycleSlide.days, frames.max() ?? 0)); await capture("5-pinch-home")
+        print(failures == 0 ? "PASS" : "\(failures) failure(s)")
+    }
     /// The chart takes gestures that go sideways and leaves the others to the page.
     static func checkSwipes(_ rounds: Int) async {
         AppNavigator.shared.destination = .overview; await settle(1_500)
@@ -367,6 +427,12 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         if args.contains("--reopen") { await checkReopening(); exit(failures == 0 ? 0 : 1) }
         if let rounds = option("--sidebar").flatMap(Int.init) { await settle(800); await checkSidebar(rounds); exit(failures == 0 ? 0 : 1) }
         if let rounds = option("--swipes").flatMap(Int.init) { await settle(800); await checkSwipes(rounds); exit(failures == 0 ? 0 : 1) }
+        if let rounds = option("--pinches").flatMap(Int.init) { await settle(800); await checkPinches(rounds); exit(failures == 0 ? 0 : 1) }
+        if args.contains("--quit") {
+            navigator.addService(); expect(await until { front?.attachedSheet != nil }, "a dialog is open"); await settle(900)
+            NSApp.terminate(nil); await settle(1_500)
+            expect(false, "the dialog keeps the app from quitting"); exit(1)
+        }
         // "--click" operates the overview when only that is photographed.
         if option("--only")?.hasPrefix("1-") == true {
             await settle()
@@ -405,6 +471,17 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         }
         navigator.addService(); expect(await until { front?.attachedSheet != nil }, "adding a service opens the dialog"); await capture("3-add")
         navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        // The whole list with every mark, a screen at a time.
+        if option("--only") == "3-list" {
+            navigator.addService(); _ = await until { front?.attachedSheet != nil }; await settle(900)
+            if let scroll = scrollView(in: front?.attachedSheet?.contentView), let height = scroll.documentView?.frame.height {
+                for (index, top) in stride(from: 0, to: height, by: scroll.contentView.bounds.height).enumerated() {
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: min(top, height - scroll.contentView.bounds.height))); scroll.reflectScrolledClipView(scroll.contentView); await settle(300)
+                    await capture("3-list-\(index)")
+                }
+            }
+            navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        }
         // Going on to a service and back again: the dialog follows what it holds, and the cursor is where to type.
         if option("--only") == nil || option("--only") == "3-steps" {
             navigator.addService(); _ = await until { front?.attachedSheet != nil }; await settle(900)
