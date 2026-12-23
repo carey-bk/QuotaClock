@@ -9,7 +9,7 @@
 - Current clients map historical appcast builds to marketing versions and compare numeric components, including `2.2.10 > 2.2.9`. A `v` prefix, legacy two-part versions, and prerelease/build suffixes are supported. Equal marketing versions do not prompt again for a different internal build; newer development versions do not downgrade.
 - Entries without a parseable release version are not recommended. Arbitrary timestamps are not treated as marketing versions.
 - Manual checks show a concise Chinese result. Choosing View Update opens Sparkle's release notes, download, signature verification, and installation workflow. Sparkle's installation UI follows system localization.
-- Automatic checks are enabled by default, respect an explicit user opt-out, and run daily. Gentle scheduled reminders populate General settings and the menu panel's red Settings dot without a modal dialog or automatic download.
+- Automatic checks are enabled by default, respect an explicit user opt-out, and run daily. Gentle scheduled reminders populate the About settings and the menu panel's red Settings dot without a modal dialog or automatic download.
 - Available-version reminders survive app restarts. Installing that version or finding no newer release clears them; a network error does not erase a known update.
 
 ## Verification

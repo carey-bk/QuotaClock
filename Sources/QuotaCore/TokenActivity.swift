@@ -511,10 +511,10 @@ public struct TokenDays: Codable, Equatable, Sendable {
     }
     /// Days up to today, even when midnight passed since the figures were written.
     private func dated(_ values: [Int64], last count: Int, now: Date, calendar: Calendar) -> [ServiceTokens.Day] {
-        let days = TokenActivity.days(count, now: now, calendar: calendar)
         guard !values.isEmpty else { return [] }
-        // Counted from the written day, not found by it: it may lie before the first day shown.
-        let written = TokenActivity.days(62, now: now, calendar: calendar).map(\.key).lastIndex(of: end).map { 61 - $0 }
+        let days = TokenActivity.days(count, now: now, calendar: calendar), today = calendar.startOfDay(for: now)
+        // Counted from the written day, not found by it: it may lie before the first day shown. Mostly it is today.
+        let written = (0..<62).first { offset in calendar.date(byAdding: .day, value: -offset, to: today).map { TokenActivity.key($0, calendar) } == end }
         return days.enumerated().map { index, day in
             let place = written.map { values.count - 1 - (days.count - 1 - index) + $0 } ?? -1
             return .init(date: day.date, tokens: values.indices.contains(place) ? values[place] : 0)

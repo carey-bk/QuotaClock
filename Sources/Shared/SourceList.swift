@@ -28,7 +28,25 @@ struct SourceList: View {
         HStack(spacing: s(Self.spacing)) {
             SourceName(source: source, size: s(14), language: language).frame(maxWidth: .infinity, alignment: .leading)
             figures(source)
-        }.accessibilityElement(children: .combine)
+        }.accessibilityElement(children: .ignore).accessibilityLabel(spoken(source))
+    }
+    /// One sentence for the whole line. Putting it together from every text on it took half the time of drawing a widget.
+    private func spoken(_ source: SourcePresentation) -> String {
+        var parts = [[source.title, source.nickname].compactMap { $0 }.joined(separator: " ")]
+        func add(_ window: QuotaWindowPresentation?, _ name: String) {
+            guard let window else { return }
+            let reset = window.resetAt.flatMap { $0 > now && !window.notStarted ? QuotaFormat.countdown(to: $0, now: now) : nil }
+            parts.append([t(name) + " " + QuotaFormat.percentage(window.remaining), reset].compactMap { $0 }.joined(separator: " "))
+        }
+        switch source.status {
+        case .signInRequired(nil): parts.append(t("Sign In Required"))
+        case .empty(let reason): parts.append(t(reason))
+        default:
+            if let columns = source.rowColumns { add(columns.fiveHour, "5-hour"); add(columns.weekly, "Weekly") }
+            else if let window = source.primary { add(window, window.name) }
+            else { parts.append((source.headline ?? "—") + " " + t(source.headlineLabel)) }
+        }
+        return parts.joined(separator: ", ")
     }
     @ViewBuilder private func figures(_ source: SourcePresentation) -> some View {
         let wide = s(Self.cell * 2 + Self.spacing)
@@ -100,7 +118,8 @@ struct TokenSummary: View {
                 }.font(.system(size: s(9))).foregroundStyle(ink.muted).lineLimit(1).minimumScaleFactor(0.7)
             }.frame(maxWidth: .infinity, alignment: .leading)
             bars.frame(width: s(104))
-        }.foregroundStyle(ink.main).accessibilityElement(children: .combine)
+        }.foregroundStyle(ink.main).accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(t("Today's tokens")) \(t.tokens(sum(services.compactMap { $0.days.last?.tokens }))), \(t("Last %d days", 7)) \(t.tokens(sum(services.map(\.total))))" as String)
     }
     private func figure(_ title: String, _ tokens: Int64) -> some View {
         VStack(alignment: .leading, spacing: s(1)) {

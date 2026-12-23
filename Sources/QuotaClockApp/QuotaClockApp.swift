@@ -98,7 +98,8 @@ import Network
     /// The controller of the running app, for the app delegate.
     private(set) static weak var running: SnapshotController?
     private var widgetReloadTask: Task<Void, Never>?
-    private var lastWidgetFingerprint: [String]?
+    private var widgetReloadDue: Date?
+    private var lastWidgetFigures: WidgetFigures?
     private var lastWidgetReload = Date.distantPast
     private let logger = Logger(subsystem: "com.quotaclock", category: "publisher")
     init(onboardingPreview: Bool = false) {
@@ -401,38 +402,37 @@ import Network
             if next != activity { activity = next }
             readingTokenLogs = false
             shareTokens()
+            Self.giveBackMemory()
         }
     }
+    /// Reading gigabytes of logs leaves emptied buffers behind, which the system would get back only when it runs short.
+    private static func giveBackMemory() { Task.detached(priority: .utility) { _ = malloc_zone_pressure_relief(nil, 0) } }
     func forgetActivity(source: String, service: String, isLast: Bool) {
         updateActivity { await $0.remove(source: source, service: service, isLast: isLast) }
     }
+    /// Reading times change with every refresh without changing a figure. Still, figures must not look old on a widget.
     private func scheduleWidgetReload(for next: QuotaSnapshot) {
         guard !onboardingPreview else { return }
-        // Reading times change with every refresh without changing a figure. Still, figures must not look old on a widget.
-        let fingerprint = Self.widgetFingerprint(next)
-        guard fingerprint != lastWidgetFingerprint || Date().timeIntervalSince(lastWidgetReload) >= 600 else { return }
-        lastWidgetFingerprint = fingerprint
+        let now = Date(), figures = WidgetFigures(next, now: now)
+        guard figures != lastWidgetFigures || now.timeIntervalSince(lastWidgetReload) >= WidgetPace.longest else { return }
+        let due = WidgetPace.due(after: lastWidgetReload, now: now, urgent: figures.isUrgent(since: lastWidgetFigures))
+        lastWidgetFigures = figures
+        // A reload that is on its way reads what is stored by then.
+        if let widgetReloadDue, widgetReloadDue <= due { return }
+        widgetReloadDue = due
         widgetReloadTask?.cancel()
         widgetReloadTask = Task {
-            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
-            lastWidgetReload = Date()
+            do { try await Task.sleep(for: .seconds(due.timeIntervalSince(now))) } catch { return }
+            lastWidgetReload = Date(); widgetReloadDue = nil
             WidgetCenter.shared.reloadAllTimelines()
         }
-    }
-    private static func widgetFingerprint(_ snapshot: QuotaSnapshot) -> [String] {
-        let now = Date()
-        let sources = snapshot.forSurface(.widget).providers.map { provider in
-            let source = SourcePresentation(provider, now: now)
-            let windows = source.windows.map { "\($0.id) \(Int($0.remaining.rounded())) \($0.notStarted ? 0 : Int((($0.resetAt?.timeIntervalSince1970 ?? 0) / 120).rounded()))" }
-            return ([source.id, source.nickname ?? "", source.plan ?? "", source.headline ?? "", String(source.isOutdated(at: now)), String(provider.bankResetCount ?? -1)] + windows).joined(separator: "|")
-        }
-        let tokens = snapshot.tokens.map { [$0.end] + ($0.services.merging($0.sources) { $1 }).sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" } } ?? []
-        return [snapshot.hero?.id ?? "", snapshot.overviewProviders.map(\.id).joined(separator: "|")] + sources + tokens
     }
     func refreshAll(manual: Bool = true, catchingUp: Bool = false) async {
         guard let coordinator, !refreshing, switchingAccountID == nil else { return }
         refreshing = true
         defer { refreshing = false }
+        // Whoever asks for new figures looks at the widgets too.
+        if manual { lastWidgetReload = .distantPast }
         await reloadAccounts()
         let controller = self
         await coordinator.refreshAll(manual: manual, catchingUp: catchingUp) { next in

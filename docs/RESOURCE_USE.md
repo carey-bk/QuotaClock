@@ -67,3 +67,26 @@ read every minute. The first minutes after a start show more because of the firs
 
 Build 151 with the overview open, measured alone on 2026-12-21: 82 MB, 99 MB at most after the start, 0.41% CPU over
 127 s with four Codex accounts in use. Build 145 had reached 334 MB at the start and 1.05% CPU.
+
+## Widgets (1.4.0, build 186)
+
+Measured on 2026-12-23 with eight sources, an overview widget on the desktop and Claude in use all the time.
+
+| | Build 184 | Build 186 |
+|---|---|---|
+| CPU of the widget | 2.1% | 0.4% |
+| CPU time of one widget reload | about 6 s | about 0.9 s |
+| CPU of the app, overview open | 1.1 to 1.7% | 0.4% |
+| CPU of the app, no window | not measured | 0.6% (build 185) |
+| Memory of the app, overview open | 113 to 134 MB | 89 MB |
+
+Build 184 was recorded for 240 to 305 s, builds 185 and 186 for 180 to 240 s. `leaks` found none in build 184.
+
+- **A widget is not a child of the app**, so measuring the app and its helpers misses it. Look at `QuotaWidget` as well.
+- **A widget reload draws every picture of the coming two hours at once**, in each appearance the system may need. There
+  were 41 of them, and the app asked for a reload with nearly every reading. Now there are 18, and figures that merely
+  move wait three minutes since the last reload. A source that comes or goes, or a quota that turns orange or red, does
+  not wait. See `WidgetPace`.
+- **`accessibilityElement(children: .combine)` took half the time of a picture**, because every text is resolved once more
+  with all its fonts. Lines of a widget have one spoken sentence instead (`SourceList.spoken`).
+- **Reading the logs leaves emptied buffers behind.** They are given back afterwards (`giveBackMemory`).

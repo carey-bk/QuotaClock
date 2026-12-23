@@ -158,11 +158,9 @@ struct QuotaEntry: TimelineEntry {
     var tokens: TokenDays?
     var overview: QuotaSnapshot?
 }
-/// A widget cannot tick, so the countdowns of the coming hours are drawn ahead. The app reloads widgets
-/// whenever a figure changes, so most of these are never shown.
+/// A widget cannot tick, so the countdowns of the coming hours are drawn ahead. See `WidgetPace`.
 private func widgetTimeline(_ entry: QuotaEntry) -> Timeline<QuotaEntry> {
-    let minutes = Array(0..<20) + Array(stride(from: 20, through: 120, by: 5))
-    let entries = minutes.map { minute in
+    let entries = WidgetPace.minutesAhead.map { minute in
         QuotaEntry(date: entry.date.addingTimeInterval(Double(minute) * 60), provider: entry.provider, tokens: entry.tokens, overview: entry.overview)
     }
     return Timeline(entries: entries, policy: .after(entry.date.addingTimeInterval(900)))

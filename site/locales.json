@@ -790,9 +790,9 @@
     "zh-TW": "Desktop 或 Code CLI 登入"
   },
   {
-    "en": "Native support covers the products above. Another 100 opt-in integration IDs are available through the pinned CodexBar engine; real-account coverage varies. Claude Desktop and CLI provide subscription quotas. Token statistics cover local Code logs, not ordinary Desktop Chat. Availability depends on your provider, plan and sign-in state.",
-    "zh-CN": "原生接入涵盖上述产品。固定版本的 CodexBar 引擎另提供 100 个可选接入 ID，真实账号验证范围因服务而异。Claude Desktop 和 CLI 均支持订阅额度；Token 统计仅包含本机 Code 日志，不包含普通 Desktop Chat。可用性取决于服务商、套餐和登录状态。",
-    "zh-TW": "原生整合涵蓋上述產品。固定版本的 CodexBar 引擎另提供 100 個可選整合 ID，真實帳號驗證範圍因服務而異。Claude Desktop 與 CLI 均支援訂閱額度；Token 統計僅包含本機 Code 記錄，不包含一般 Desktop Chat。可用性取決於服務商、方案與登入狀態。"
+    "en": "Native support covers the products above. Another 119 opt-in integration IDs are available through the pinned CodexBar engine; real-account coverage varies. Claude Desktop and CLI provide subscription quotas. Token statistics cover local Code logs, not ordinary Desktop Chat. Availability depends on your provider, plan and sign-in state.",
+    "zh-CN": "原生接入涵盖上述产品。固定版本的 CodexBar 引擎另提供 119 个可选接入 ID，真实账号验证范围因服务而异。Claude Desktop 和 CLI 均支持订阅额度；Token 统计仅包含本机 Code 日志，不包含普通 Desktop Chat。可用性取决于服务商、套餐和登录状态。",
+    "zh-TW": "原生整合涵蓋上述產品。固定版本的 CodexBar 引擎另提供 119 個可選整合 ID，真實帳號驗證範圍因服務而異。Claude Desktop 與 CLI 均支援訂閱額度；Token 統計僅包含本機 Code 記錄，不包含一般 Desktop Chat。可用性取決於服務商、方案與登入狀態。"
   },
   {
     "en": "FAQ",
@@ -980,9 +980,9 @@
     "zh-TW": "多久更新一次？"
   },
   {
-    "en": "Every minute by default. You can choose 30 seconds, 2 minutes or 5 minutes in Settings. Some services enforce their own limits, and macOS decides when widgets refresh.",
-    "zh-CN": "默认每分钟一次，也可以在设置中改为 30 秒、2 分钟或 5 分钟。部分服务有自己的频率限制，小组件的刷新时机由 macOS 决定。",
-    "zh-TW": "預設每分鐘一次，也可以在設定中改為 30 秒、2 分鐘或 5 分鐘。部分服務有自己的頻率限制，小工具的更新時機由 macOS 決定。"
+    "en": "Automatically by default: every minute while an account is in use, less often while nothing changes. You can choose 30 seconds, 2 minutes or 5 minutes in Settings. Some services enforce their own limits, and macOS decides when widgets refresh.",
+    "zh-CN": "默认自动调整：账户使用时每分钟一次，没有变化时逐渐放慢。也可以在设置中改为 30 秒、2 分钟或 5 分钟。部分服务有自己的频率限制，小组件的刷新时机由 macOS 决定。",
+    "zh-TW": "預設自動調整：帳號使用時每分鐘一次，沒有變化時逐漸放慢。也可以在設定中改為 30 秒、2 分鐘或 5 分鐘。部分服務有自己的頻率限制，小工具的更新時機由 macOS 決定。"
   },
   {
     "en": "What happens when I switch Codex accounts?",
@@ -1000,9 +1000,9 @@
     "zh-TW": "如何更新？"
   },
   {
-    "en": "QuotaClock checks for updates once a day and shows a notice in Settings. Nothing downloads until you confirm. Update the screen saver from About → Install or Update Screen Saver.",
-    "zh-CN": "QuotaClock 每天检查一次更新，并在设置中提示。未经你确认不会下载任何内容。屏保请在「关于 → 安装或更新屏幕保护程序」中更新。",
-    "zh-TW": "QuotaClock 每天檢查一次更新，並在設定中提示。未經你確認不會下載任何內容。螢幕保護程式請在「關於 → 安裝或更新螢幕保護程式」中更新。"
+    "en": "QuotaClock checks for updates once a day and shows a notice in Settings. Nothing downloads until you confirm. Update the screen saver from Settings → Widgets and Screen Saver.",
+    "zh-CN": "QuotaClock 每天检查一次更新，并在设置中提示。未经你确认不会下载任何内容。屏保请在「设置 → 小组件与屏保」中更新。",
+    "zh-TW": "QuotaClock 每天檢查一次更新，並在設定中提示。未經你確認不會下載任何內容。螢幕保護程式請在「設定 → 小工具與螢幕保護」中更新。"
   },
   {
     "en": "Which Macs are supported?",

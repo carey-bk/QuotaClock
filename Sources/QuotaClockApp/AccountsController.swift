@@ -4,12 +4,12 @@ import QuotaCore
 extension SnapshotController {
     var connectedSources: [String] {
         let remembered = rememberedLogins
+        // Asked for many times with every refresh, so the whole catalog is gone through only once.
+        let switchedOn = Set(productDefinitions.filter { platform.isProductEnabled($0.id) }.map(\.providerID))
         // A service whose login shows as a saved account has no row of its own then.
-        let merged = Set(ProviderCatalog.providers.map(\.id).filter { id in
-            snapshot.map { snapshot in !snapshot.providers.contains { $0.id == id } && snapshot.providers.contains { $0.account != nil && $0.baseProviderID == id } } ?? false
-                && accounts.contains { $0.providerID == id && id != "codex" }
-        })
-        let known = accounts.map(\.sourceID) + ProviderCatalog.providers.map(\.id).filter { $0 != "codex" && enabled($0) && !merged.contains($0) } + customAPIs.map(\.providerID) + remembered
+        let shown = Set((snapshot?.providers ?? []).map(\.id)), saved = Set((snapshot?.providers ?? []).filter { $0.account != nil }.map(\.baseProviderID)).intersection(accounts.map(\.providerID))
+        let known = accounts.map(\.sourceID) + ProviderCatalog.providers.map(\.id).filter { switchedOn.contains($0) && $0 != "codex" && (shown.contains($0) || !saved.contains($0)) }
+            + customAPIs.map(\.providerID) + remembered
         let order = platform.connectionOrder ?? []
         var result: [String] = []
         for id in order + known where known.contains(id) && !result.contains(id) {
