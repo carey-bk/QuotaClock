@@ -31,9 +31,13 @@ public struct ProviderAccount: Codable, Equatable, Identifiable, Sendable {
     public static func validSignature(_ value: String) -> Bool {
         let bytes = Array(value.utf8)
         guard (1...16).contains(bytes.count), bytes.first != 32, bytes.last != 32 else { return false }
-        return zip(bytes, bytes.dropFirst() + [0]).allSatisfy { byte, next in
-            (65...90).contains(byte) || (97...122).contains(byte) || (byte == 32 && next != 32)
+        // Written out, as the compiler of Xcode 16 gives up on a single expression.
+        for (index, byte) in bytes.enumerated() {
+            let isLetter = (65...90).contains(byte) || (97...122).contains(byte)
+            let isSingleSpace = byte == 32 && bytes[index + 1] != 32
+            guard isLetter || isSingleSpace else { return false }
         }
+        return true
     }
     /// Trims the ends and collapses runs of spaces, so "  Carey   Team " becomes "Carey Team".
     public static func normalizedSignature(_ value: String) -> String {
