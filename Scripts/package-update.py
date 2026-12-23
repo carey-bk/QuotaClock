@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--app', type=Path, default=ROOT/'build.noindex/Build/Products/Release/QuotaClock.app')
 parser.add_argument('--output', type=Path, required=True)
-parser.add_argument('--description', default='QuotaClock update. Screen saver updates are available from About.')
+parser.add_argument('--description', default='QuotaClock update. Renew an installed screen saver under Settings, Widgets and Screen Saver.')
 parser.add_argument('--previous', type=Path, default=ROOT/'build.noindex', help='folder that holds the release-VERSION folders of earlier versions')
 parser.add_argument('--deltas', type=int, default=3, help='from how many earlier versions to offer a small update')
 args = parser.parse_args()
