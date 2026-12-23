@@ -135,7 +135,7 @@ final class QuotaCycleTests: XCTestCase {
         XCTAssertEqual(Set(plain.map(\.id)).count, 2)
         let families = lanes(source([("a5", "Gemini 5h", 100, 5, 18_000), ("aw", "Gemini Weekly", 90, 90, week), ("b5", "Claude/GPT 5h", 100, 5, 18_000), ("bw", "Claude/GPT Weekly", 50, 80, week)]))
         XCTAssertEqual(families.map(\.window?.id), ["aw", "bw"]); XCTAssertEqual(families.map(\.fiveHour?.id), ["a5", "b5"])
-        let monthly = lanes(source([("m", "Monthly", 30, 400, 30 * 86_400)]))
+        let monthly = lanes(source([("m", "Monthly", 30, 400, 2_592_000)]))
         XCTAssertEqual(monthly.map(\.name), ["Monthly"], "another period must not pass for a week"); XCTAssertEqual(monthly[0].turns.count, 1)
         let balance = lanes(source([]))
         XCTAssertEqual(balance.count, 1); XCTAssertNil(balance[0].window); XCTAssertEqual(balance[0].turns, [])

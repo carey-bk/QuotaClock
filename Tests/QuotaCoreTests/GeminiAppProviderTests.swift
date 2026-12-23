@@ -35,7 +35,7 @@ final class GeminiAppProviderTests: XCTestCase {
         let product = try await provider(client).fetchProduct(at: now)
         XCTAssertEqual(product.meters.map(\.id), ["five-hour", "weekly"])
         XCTAssertEqual(product.meters.map(\.value), [87.5, 60])
-        XCTAssertEqual(product.meters.map(\.windowDuration), [5 * 3600, 168 * 3600])
+        XCTAssertEqual(product.meters.map(\.windowDuration), [18_000, 604_800])
         XCTAssertEqual(product.meters[1].resetAt, ISO8601DateFormatter().date(from: "2026-12-27T03:28:43Z"))
         XCTAssertEqual(product.defaultMeterID, "weekly")
         XCTAssertEqual(product.planName, "Pro")
