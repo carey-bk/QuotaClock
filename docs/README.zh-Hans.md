@@ -1,6 +1,6 @@
 # QuotaClock
 
-[English](../README.md) · **简体中文** · [繁體中文](README.zh-Hant.md)
+[English](README.en.md) · **简体中文** · [繁體中文](README.zh-Hant.md)
 
 **AI 额度，一眼掌握。** 在 macOS 菜单栏、桌面小组件和屏幕保护程序中查看 AI 服务的剩余额度与余额。
 

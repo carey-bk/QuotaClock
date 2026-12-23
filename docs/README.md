@@ -1,6 +1,6 @@
 # Documentation
 
-[English introduction](../README.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
+[Project page](../README.md) · [English](README.en.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
 ## Integrations and data
 

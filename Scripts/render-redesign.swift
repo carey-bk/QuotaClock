@@ -115,7 +115,7 @@ import WidgetKit
         var snapshot = args.contains("--live") ? try liveSnapshot() : RedesignFixtures.snapshot
         // The display export has no account names; stand in for them.
         for i in snapshot.providers.indices where snapshot.providers[i].accountLabel == nil && snapshot.providers[i].baseProviderID != "deepseek" {
-            snapshot.providers[i].accountLabel = AccountLabel.masked("\(["anna", "robert", "chris", "dora", "emil"][i % 5])@\(i % 2 == 0 ? "gmail.com" : "outlook.com")")
+            snapshot.providers[i].accountLabel = AccountLabel.masked("\(["anna", "robert", "chris", "dora", "emil"][i % 5])@example.com")
         }
         let content = MenuPanelContent(snapshot: snapshot), listed = content.rows.compactMap(\.source)
         let switchable = Set(listed.filter { $0.isCurrentLogin == false }.map(\.id)), account = listed.first { $0.isCurrentLogin == false }

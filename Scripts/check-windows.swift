@@ -39,6 +39,14 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         model.preferences.language = option("--language").flatMap(AppLanguage.init(rawValue:)) ?? .chinese
         model.preferences.appearance = args.contains("--dark") ? .dark : .light
         guard !args.contains("--empty") else { return model }
+        // "--demo" shows made-up accounts and figures only, for pictures that are published.
+        if args.contains("--demo") {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-demo-\(ProcessInfo.processInfo.processIdentifier)"), histories = folder.appendingPathComponent("History")
+            do { try DemoFigures.apply(to: model, histories: histories) } catch { print("No figures: \(error)"); exit(1) }
+            model.coordinator = ProviderRefreshCoordinator(adapters: [], publisher: SnapshotPublisher(shared: SnapshotStore(url: folder.appendingPathComponent("a.json")), display: SnapshotStore(url: folder.appendingPathComponent("b.json"))),
+                existing: model.snapshot, preferences: model.platform, history: QuotaHistoryStore(directory: histories), historyScope: { _ in nil })
+            return model
+        }
         do {
             let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/QuotaClock")
             // The saved accounts of Codex and Claude Code, without their logins.
@@ -118,6 +126,7 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         func cost(provider: String, days: Int) async throws -> Data? { try Data(contentsOf: folder.appendingPathComponent(provider + ".json")) }
     }
     static func loadActivity() async {
+        if args.contains("--demo") { model.activity = DemoFigures.activity(); return }
         guard let snapshot = model.snapshot else { return }
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent("quotaclock-activity-\(ProcessInfo.processInfo.processIdentifier).json")
         let folder = option("--logs").map { URL(fileURLWithPath: $0) }
