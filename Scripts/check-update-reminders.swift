@@ -3,6 +3,18 @@ import Combine
 import QuotaCore
 import Sparkle
 
+// What the updater needs of the rest of the app: a page to open and its texts.
+enum SettingsPage { case about }
+@MainActor final class AppNavigator {
+    static let shared = AppNavigator()
+    func showSettings(_ page: SettingsPage?) {}
+}
+struct WindowText {
+    let language: AppLanguage
+    func callAsFunction(_ key: String) -> String { AppText.value(key, language) }
+    func callAsFunction(_ key: String, _ values: CVarArg...) -> String { String(format: AppText.value(key, language), arguments: values) }
+}
+
 /// Disposable bundle only. Exercises the shipping updater's reminder state without downloads.
 @main struct UpdateReminderProbe {
     @MainActor static func main() {
