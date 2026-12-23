@@ -33,4 +33,36 @@ final class DeepSeekLocalUsageTests: XCTestCase {
             XCTAssertThrowsError(try DeepSeekLocalUsage.meters(data: data(input: input), at: now, calendar: calendar))
         }
     }
+    func testTheWholeLedgerBecomesAHistoryOnce() async throws {
+        let row = { (input: Any, cost: Double) -> [String: Any] in ["inputTokens": input, "outputTokens": 20, "cacheReadTokens": 200, "cacheWriteTokens": 30, "reasoningTokens": 15, "cost": cost] }
+        let days: [String: Any] = ["2026-09-20": ["deepseek-official": ["deepseek-v4-flash": row(100, 1.5), "deepseek-flash": row(50, 0.25)]],
+                                   "2026-09-22": ["deepseek-official": ["deepseek-flash": row(-1, 3)]], "2026-09-23": ["other-provider": ["model": row(1, 1)]]]
+        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "days": days])
+        let scan = try DeepSeekLocalUsage.scan(data)
+        XCTAssertEqual(scan.days, ["2026-09-20": ["deepseek-v4-flash": 350, "deepseek-flash": 300]], "a day that cannot be read is left out, and so are other services")
+        XCTAssertEqual(scan.cacheReads, ["2026-09-20": 400])
+        XCTAssertTrue(scan.costs.isEmpty, "yuan are no dollars")
+        XCTAssertEqual(try DeepSeekLocalUsage.spent(data, since: "2026-01-01") ?? 0, 4.75, accuracy: 1e-9)
+        XCTAssertEqual(try DeepSeekLocalUsage.spent(data, since: "2026-09-21") ?? 0, 3, accuracy: 1e-9)
+        XCTAssertNil(try DeepSeekLocalUsage.spent(data, since: "2026-09-24"))
+        XCTAssertNil(try DeepSeekLocalUsage.spent(self.data(model: "deepseek-v4-pro"), since: "2026-01-01"), "its price for Pro is outdated")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ledger-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = folder.appendingPathComponent("ledger.json"); try data.write(to: ledger)
+        let store = TokenActivityStore(url: folder.appendingPathComponent("tokens.json"), calendar: calendar, ledger: ledger)
+        var read = await store.readLogs(of: ["deepseek"], olderThan: 300, now: now)
+        XCTAssertEqual(read.tokens("deepseek", on: "2026-09-20"), 650)
+        XCTAssertFalse(read.knowsCosts)
+        // The current day also comes with the balance. It must not count twice.
+        var provider = ProviderQuota(id: "deepseek", displayName: "DeepSeek", planName: nil, limits: [], lastUpdated: now)
+        var product = ProductQuota(id: "deepseek.api", providerID: "deepseek", displayName: "DeepSeek API", meters: try DeepSeekLocalUsage.meters(data: self.data(), at: now, calendar: calendar), at: now)
+        product.defaultMeterID = nil; provider.products = [product]
+        try self.data().write(to: ledger)
+        _ = await store.record([provider], now: now)
+        read = await store.readLogs(of: ["deepseek"], olderThan: 300, now: now.addingTimeInterval(301))
+        XCTAssertEqual(read.tokens("deepseek", on: "2026-09-27"), 350)
+        XCTAssertEqual(read.tokens("deepseek", on: "2026-09-20"), 650, "a day stays after the ledger dropped it")
+    }
 }

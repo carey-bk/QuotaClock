@@ -12,6 +12,10 @@ struct SourceDetailView: View {
     @Bindable private var choices = DisplayChoices.shared
     private var range: UsageRange { choices.sourceRange }
     @State private var history: QuotaHistory?
+    /// What went out of a balance and what was paid in.
+    @State private var course: BalanceCourse?
+    /// What DeepSeek Harness puts down in yuan for the past year.
+    @State private var harnessCost: Double?
     /// The turns of every window of this source, those of five hours included.
     @State private var courses: [String: [QuotaCycle]] = [:]
     /// The turns of this source and of the others of its service, which the logs may not tell apart.
@@ -26,6 +30,8 @@ struct SourceDetailView: View {
     /// The product whose figures are shown.
     private var productID: String { model.productID(source.id) }
     private var enabled: Bool { model.enabled(source.id) }
+    /// The balance or the credits of a source without quotas.
+    private var balance: Meter? { source.windows.isEmpty ? provider.primaryMeter.flatMap { [.balance, .credits].contains($0.kind) ? $0 : nil } : nil }
     private var family: [SourcePresentation] { model.sources(now: now).filter { $0.familyID == source.familyID } }
     var body: some View {
         SteadyPage { room in
@@ -47,12 +53,17 @@ struct SourceDetailView: View {
         }
         .task(id: model.snapshot?.revision) {
             guard let coordinator = model.coordinator else { history = history ?? QuotaHistory(); return }
-            let known = await coordinator.history(productID), all = await model.turns(of: family, now: now), own = QuotaCycle.turns(of: source, history: known, now: now, withShort: true)
+            let known = await coordinator.history(productID), spending = balance.map {
+                BalanceCourse(history: known, meterID: $0.id, value: NSDecimalNumber(decimal: $0.value).doubleValue, readAt: source.updatedAt ?? now, now: now)
+            }
+            if balance != nil, source.familyID == "deepseek" { harnessCost = DeepSeekLocalUsage.spent(last: 365, now: now) }
+            let all = await model.turns(of: family, now: now), own = QuotaCycle.turns(of: source, history: known, now: now, withShort: true)
             interval = await coordinator.refreshInterval(productID)
             guard !Task.isCancelled else { return }
             // Together, so that the page does not change twice.
             if all != turns { turns = all }
             if own != courses { courses = own }
+            if spending != course { course = spending }
             history = known
         }
         .sheet(isPresented: $navigator.editingSource) { SourceSettingsView(model: model, source: source) }
@@ -157,21 +168,38 @@ struct SourceDetailView: View {
     }
     @ViewBuilder private var figures: some View {
         if source.windows.isEmpty {
-            HStack(alignment: .top, spacing: 28) {
+            HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(t(source.headlineLabel)).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                    Text(source.headline ?? "—").font(.system(size: 40, design: .serif)).lineLimit(1).minimumScaleFactor(0.6)
-                }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-                // Without a gift the balance is all topped up, so one figure says everything.
-                if let balance = provider.primaryBalance, (balance.granted ?? 0) > 0 {
-                    if let amount = balance.toppedUp { stat(t("Topped up"), balance.formatted(amount)) }
-                    if let amount = balance.granted { stat(t("Granted"), balance.formatted(amount)) }
+                    Text(source.headline ?? "—").font(.system(size: 40, design: .serif)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
+                    if let details = balanceDetails { Text(details).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(2) }
+                }.frame(minWidth: 150, maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                if let balance {
+                    HStack(alignment: .top, spacing: 16) {
+                        stat(t("Spent today"), course?.spent(last: 1).map(balance.formatted) ?? "—")
+                        stat(t("Spent in 7 days"), course?.spent(last: 7).map(balance.formatted) ?? "—")
+                        if let days = course?.lasts(NSDecimalNumber(decimal: balance.value).doubleValue) {
+                            stat(t("Lasts about"), days > 365 ? t("Over a year") : t.days(max(1, Int(days.rounded())))).help(t("At the pace of the last 7 days"))
+                        } else if let last = course?.lastSpent { stat(t("Last spent"), t.date(last, "MM/dd")) }
+                    }.frame(maxWidth: 360).layoutPriority(1) // The balance needs less than half.
                 }
             }
         } else {
             let windows = source.matrix.map { matrix in matrix.families.flatMap { family in matrix.windows.compactMap { matrix.item(family, $0) } } } ?? source.windows
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: min(2, windows.count)), spacing: 14) { ForEach(windows) { figure($0, size: windows.count > 2 ? 28 : 40) } }
         }
+    }
+    /// Without a gift the balance is all topped up, so one figure says everything.
+    private var balanceDetails: String? {
+        var parts: [String] = []
+        if let split = provider.primaryBalance, let gift = split.granted, gift > 0 {
+            if let paid = split.toppedUp { parts.append(t("Topped up") + " " + split.formatted(paid)) }
+            parts.append(t("Granted") + " " + split.formatted(gift))
+        }
+        // Accounts may hold several currencies.
+        parts += (provider.selectedProduct?.meters ?? []).filter { $0.kind == .balance && $0.id != balance?.id }.map(\.formattedValue)
+        if provider.balanceAvailable == false { parts.append(t("Not enough for API calls")) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     private func figure(_ window: QuotaWindowPresentation, size: CGFloat) -> some View {
         let tint = window.tone.color(scheme)
@@ -196,15 +224,17 @@ struct SourceDetailView: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 20, design: .serif)).lineLimit(1).minimumScaleFactor(0.7)
-        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+            Text(value).font(.system(size: 20, design: .serif)).monospacedDigit().contentTransition(.numericText())
+        }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 
     // MARK: Cycles and use
 
     @ViewBuilder private func cycles(_ width: CGFloat) -> some View {
-        if SourceCyclesCard.available(source, provider) {
-            SourceCyclesCard(source: source, provider: provider, history: history, turns: courses,
+        if let balance {
+            SourceBalanceCard(meter: balance, history: history, course: course, readAt: source.updatedAt ?? now, width: width, text: t)
+        } else if !source.windows.isEmpty {
+            SourceCyclesCard(source: source, history: history, turns: courses,
                              usage: { model.usage(of: $0, in: $1, among: family, turns: turns, now: now) }, cause: { model.cause(of: $0, in: $1, among: family, turns: turns) },
                              unit: unit, width: width, now: now, text: t)
         }
@@ -213,8 +243,11 @@ struct SourceDetailView: View {
         let shared = family.count > 1 && TokenActivity.countsPerAccount(source.familyID), year = model.activity.days(last: 365, of: source.id, in: source.familyID, shared: shared, now: now)
         // Without any price there is only one unit to speak of.
         let used = year.contains { $0.tokens > 0 }, unit = year.contains { $0.cost?.hasValue == true } ? unit : .tokens
-        let facts = facts(year, unit)
-        if used || !facts.isEmpty {
+        let facts = facts(year, unit), quiet = balance != nil && !year.suffix(30).contains { $0.tokens > 0 }, topUps = course?.topUps ?? []
+        if quiet, used || !topUps.isEmpty {
+            if !topUps.isEmpty, let balance { TopUpsCard(topUps: topUps, meter: balance, text: t) }
+            if used { past(year, width - 28) }
+        } else if used || !facts.isEmpty {
             // Logs do not tell which account used a model.
             let models = used && !shared && !model.activity.models(last: 30, of: [source.familyID], now: now).isEmpty, half = models ? ((width - 12) / 2).rounded(.down) : width
             let usage = UsageFacts(range: range, days: used ? Array(year.suffix(60)) : [], first: year.first { $0.tokens > 0 }?.date)
@@ -222,10 +255,22 @@ struct SourceDetailView: View {
                 SourceUsageCard(usage: usage, facts: facts, info: info(year), range: $choices.sourceRange, unit: unit, width: half - 28, text: t).frame(width: half)
                 if models { ModelsCard(activity: model.activity, services: [source.familyID], connected: Array(Set(model.sources(now: now).map(\.familyID))), now: now, unit: unit, range: range, text: t) }
             }.fixedSize(horizontal: false, vertical: true)
+            if !topUps.isEmpty, let balance { TopUpsCard(topUps: topUps, meter: balance, text: t) }
         }
+    }
+    /// A service that was not used for a month still has a year to tell of.
+    private func past(_ year: [ServiceTokens.Day], _ room: CGFloat) -> some View {
+        let days = year.filter { $0.tokens > 0 }, total = days.reduce(0) { $0 + $1.tokens }
+        let facts: [SourceUsageCard.Fact] = [days.last.map { .init(title: t("Last recorded"), value: t.date($0.date, "MM/dd")) }, .init(title: t("Active days"), value: t.days(days.count)),
+            days.max { $0.tokens < $1.tokens }.map { .init(title: t("Busiest day"), value: t.date($0.date, "MM/dd") + " · " + t.tokens($0.tokens)) },
+            model.activity.cacheShare(of: [source.familyID], last: 365, now: now).map { .init(title: t("Read from cache"), value: QuotaFormat.percentage($0)) },
+            harnessCost.flatMap { cost in cost > 0 ? .init(title: t("Estimated spending"), value: BalanceAmount(currency: "CNY", total: Decimal(cost)).formatted(Decimal(cost))) : nil }].compactMap { $0 }
+        return PastUseCard(title: t("Used on this Mac"), detail: t("Past year"), info: info(year) ?? "", total: t.tokens(total), facts: facts,
+                           models: Array(model.activity.models(last: 365, of: [source.familyID], now: now).prefix(5)), width: room, text: t)
     }
     private func info(_ year: [ServiceTokens.Day]) -> String? {
         guard year.contains(where: { $0.tokens > 0 }) else { return nil }
+        if source.familyID == "deepseek" { return t("Counted by DeepSeek Harness on this Mac: input, output and cache. Its newer versions may no longer keep this count. Whatever uses your API key still shows in the balance.") }
         let reported = source.familyID == "codex" && !(model.activity.reports[source.familyID] ?? [:]).isEmpty
         let several = !reported && family.count > 1
         return [t(reported ? "Counted for the whole account, other devices included." : "Counted from the logs on this Mac: input, output and cache. Ordinary desktop chats are not included."),

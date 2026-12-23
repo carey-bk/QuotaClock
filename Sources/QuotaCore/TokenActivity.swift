@@ -763,9 +763,11 @@ public actor TokenActivityStore {
     /// Counting failed, for instance because the logs take longer than the engine has. Trying again at every refresh would keep the Mac busy.
     private var failedAt: [String: Date] = [:]
     private static let pauseAfterFailure: TimeInterval = 900
+    /// DeepSeek Harness counts by itself, day by day, in one small file.
+    private let ledger: URL
 
-    public init(url: URL = TokenActivityStore.defaultURL, transport: any ProviderEngineTransport = BundledProviderEngine(), calendar: Calendar = .current) {
-        self.url = url; self.transport = transport; self.calendar = calendar
+    public init(url: URL = TokenActivityStore.defaultURL, transport: any ProviderEngineTransport = BundledProviderEngine(), calendar: Calendar = .current, ledger: URL = DeepSeekLocalUsage.ledgerURL) {
+        self.url = url; self.transport = transport; self.calendar = calendar; self.ledger = ledger
     }
     public func current() -> TokenActivity {
         if let value { return value }
@@ -796,6 +798,10 @@ public actor TokenActivityStore {
     }
     /// Counts the logs of the last week again unless that happened within `age`, and those of a year once a week.
     public func readLogs(of services: Set<String>, olderThan age: TimeInterval, now: Date = .now) async -> TokenActivity {
+        if services.contains("deepseek"), now.timeIntervalSince(readAt["deepseek"] ?? .distantPast) >= age {
+            readAt["deepseek"] = now
+            if let scan = DeepSeekLocalUsage.ledger(ledger).flatMap({ try? DeepSeekLocalUsage.scan($0) }) { _ = change(now) { $0.recordLogScan("deepseek", scan) } }
+        }
         for service in services.sorted() {
             guard let engineID = TokenLogs.engineIDs[service], !reading.contains(service), now.timeIntervalSince(readAt[service] ?? .distantPast) >= age,
                   now.timeIntervalSince(failedAt[service] ?? .distantPast) >= Self.pauseAfterFailure else { continue }

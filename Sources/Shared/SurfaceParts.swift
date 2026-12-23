@@ -30,6 +30,12 @@ struct WindowText: Equatable {
         let formatter = DateComponentsFormatter(); formatter.calendar = calendar; formatter.unitsStyle = .full
         return formatter.string(from: seconds) ?? ""
     }
+    /// "1 day", "24 days".
+    func days(_ count: Int) -> String {
+        var calendar = Calendar.current; calendar.locale = locale
+        let formatter = DateComponentsFormatter(); formatter.calendar = calendar; formatter.unitsStyle = .full; formatter.allowedUnits = [.day]
+        return formatter.string(from: DateComponents(day: count)) ?? String(count)
+    }
     func tokens(_ value: Int64) -> String {
         let number = Double(value)
         for (size, suffix, digits) in [(1e9, "B", 2), (1e6, "M", 1), (1e3, "K", 0)] where number >= size { return String(format: "%.\(digits)f%@", number / size, suffix) }

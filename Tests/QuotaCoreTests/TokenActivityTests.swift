@@ -188,7 +188,7 @@ final class TokenActivityTests: XCTestCase {
     }
     func testStoreReadsAYearOnceThenAWeekAndSurvivesRestart() async throws {
         let engine = Engine(), url = try folder().appendingPathComponent("tokens.json"), now = local(10, 6)
-        let store = TokenActivityStore(url: url, transport: engine, calendar: calendar)
+        let store = TokenActivityStore(url: url, transport: engine, calendar: calendar, ledger: url.appendingPathExtension("none"))
         let read = await store.readLogs(of: ["claude-code", "codex", "deepseek"], olderThan: 300, now: now)
         XCTAssertEqual(read.logs, ["2026-10-06": ["claude-code": ["m": 10, "": 2]]], "a broken answer changes nothing")
         _ = await store.readLogs(of: ["claude-code"], olderThan: 300, now: now.addingTimeInterval(60))

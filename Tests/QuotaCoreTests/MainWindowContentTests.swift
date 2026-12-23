@@ -79,7 +79,7 @@ final class MainWindowContentTests: XCTestCase {
         XCTAssertNil(early.recordedSince)
     }
     func testTopUpsDoNotSplitABalanceLine() {
-        let chart = QuotaChart(history: history([(-6_000, 1), (-5_000, 50)], kind: .balance), balance: "m", value: 49, range: .week, readAt: now, now: now)
+        let chart = QuotaChart(history: history([(-6_000, 1), (-5_000, 50)], kind: .balance), balance: "m", value: 49, domain: now.addingTimeInterval(-7 * 86_400)...now, readAt: now)
         XCTAssertEqual(Set(chart.points.map(\.segment)), [0])
         XCTAssertEqual(chart.points.map(\.value), [1, 50, 49])
     }

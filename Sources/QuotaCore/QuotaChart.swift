@@ -46,9 +46,8 @@ public struct QuotaChart: Equatable, Sendable {
                   projection: range == .window ? Self.projection(window, now: now) : nil)
     }
     /// Balances have no window, so there is nothing to project and a rise is simply a top-up.
-    public init(history: QuotaHistory, balance meterID: String, value: Double, range: Range, readAt: Date, now: Date) {
-        self.init(history: history, meterID: meterID, current: value, readAt: readAt,
-                  domain: now.addingTimeInterval(-(range.span ?? 7 * 86_400))...now, resets: false, projection: nil)
+    public init(history: QuotaHistory, balance meterID: String, value: Double, domain: ClosedRange<Date>, readAt: Date) {
+        self.init(history: history, meterID: meterID, current: value, readAt: readAt, domain: domain, resets: false, projection: nil)
     }
     /// One turn over the whole time it was to last, so that turns that ended early can be compared with others.
     public init(_ cycle: QuotaCycle, of window: QuotaWindowPresentation, now: Date) {

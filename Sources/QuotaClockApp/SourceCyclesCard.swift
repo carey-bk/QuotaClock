@@ -2,10 +2,9 @@ import SwiftUI
 import QuotaCore
 
 /// The course of one turn of a quota, over a list of the latest turns to choose from.
-/// A balance, or a quota that names no period, has no turns and shows its last days instead.
+/// A quota that names no period has no turns and shows its last days instead.
 struct SourceCyclesCard: View {
     let source: SourcePresentation
-    let provider: ProviderQuota
     /// Nil until it has been read.
     let history: QuotaHistory?
     /// Window → its turns, those of five hours included.
@@ -24,10 +23,6 @@ struct SourceCyclesCard: View {
 
     private struct Turn: Identifiable { let cycle: QuotaCycle, usage: CycleUsage?; var id: Date { cycle.id } }
 
-    static func available(_ source: SourcePresentation, _ provider: ProviderQuota) -> Bool { !source.windows.isEmpty || balance(source, provider) != nil }
-    private static func balance(_ source: SourcePresentation, _ provider: ProviderQuota) -> Meter? {
-        source.windows.isEmpty ? provider.primaryMeter.flatMap { [.balance, .credits].contains($0.kind) ? $0 : nil } : nil
-    }
     private var windows: [QuotaWindowPresentation] { source.rowWindows + source.windows.filter { window in !source.rowWindows.contains { $0.id == window.id } } }
 
     var body: some View {
@@ -37,7 +32,7 @@ struct SourceCyclesCard: View {
         OverviewCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 5) {
-                    CardTitle(title: text(window != nil ? "Cycles" : "Trend"))
+                    CardTitle(title: text("Cycles"))
                     if !cycles.isEmpty { InfoButton(text: text("What was left of the quota during a cycle. Dotted stretches have no records. Costs are estimated from the logs on this Mac with public API rates.")) }
                     Spacer(minLength: 8)
                     if let window { quotas(window) }
@@ -49,10 +44,10 @@ struct SourceCyclesCard: View {
                     line { about(cycle, chart, lane) }
                     list(cycles.prefix(unfolded ? Self.most : Self.few).map { cycle in Turn(cycle: cycle, usage: lane.flatMap { usage(cycle, $0) }) }, of: window, chosen: cycle.id, more: cycles.count - Self.few)
                 } else if let history {
-                    let shown = recent(history, window)
-                    if let shown { QuotaCurve(chart: shown.chart, width: width - 28, text: text, scale: 0...shown.top, format: shown.format) }
+                    let chart = window.map { QuotaChart(history: history, window: $0, range: range, readAt: source.updatedAt ?? now, now: now) }
+                    if let chart { QuotaCurve(chart: chart, width: width - 28, text: text, scale: 0...100, format: QuotaFormat.percentage) }
                     line {
-                        if let first = shown?.chart.recordedSince { if first > shown?.chart.domain.lowerBound ?? first { Text(text("Recorded since %@", text.date(first, "MM/dd HH:mm"))) } }
+                        if let first = chart?.recordedSince { if first > chart?.domain.lowerBound ?? first { Text(text("Recorded since %@", text.date(first, "MM/dd HH:mm"))) } }
                         else { Text(text("Recording starts with the next reading.")) }
                     }
                 } else { Color.clear.frame(height: QuotaCurve.height + 24) }
@@ -70,18 +65,6 @@ struct SourceCyclesCard: View {
             Picker(text("Quota"), selection: selection) { ForEach(windows) { Text(text.window($0, of: source)).tag($0.id) } }.labelsHidden().controlSize(.small).fixedSize()
         }
     }
-    private func recent(_ history: QuotaHistory, _ window: QuotaWindowPresentation?) -> (chart: QuotaChart, top: Double, format: (Double) -> String)? {
-        let readAt = source.updatedAt ?? now
-        if let window { return (QuotaChart(history: history, window: window, range: range, readAt: readAt, now: now), 100, QuotaFormat.percentage) }
-        guard let balance = Self.balance(source, provider) else { return nil }
-        let value = NSDecimalNumber(decimal: balance.value).doubleValue
-        let chart = QuotaChart(history: history, balance: balance.id, value: value, range: range, readAt: readAt, now: now)
-        return (chart, max(chart.points.map(\.value).max() ?? 0, value, 1) * 1.15, { number in
-            var shown = balance; shown.value = Decimal((number * 100).rounded() / 100)
-            return shown.formattedValue
-        })
-    }
-
     /// Where it is heading, or from when to when it lasted, and what was special about it.
     @ViewBuilder private func about(_ cycle: QuotaCycle, _ chart: QuotaChart, _ lane: CycleLane?) -> some View {
         let notes = text.notes(on: cycle, lane.flatMap { cause(cycle, $0) }, service: source.title)
@@ -183,11 +166,11 @@ struct QuotaCurve: View {
         func y(_ value: Double) -> CGFloat { plot.maxY - plot.height * min(1, max(0, (value - scale.lowerBound) / (scale.upperBound - scale.lowerBound))) }
         func point(_ point: QuotaChart.Point) -> CGPoint { CGPoint(x: x(point.at), y: y(point.value)) }
     }
-    private var levels: [Double] {
-        guard scale.upperBound != 100 else { return [0, 50, 100] }
-        // Two to four round steps.
-        let rough = scale.upperBound / 3, base = pow(10, floor(log10(rough))), step = [1, 2, 5, 10].map { $0 * base }.first { $0 >= rough } ?? rough
-        return Array(stride(from: 0, through: scale.upperBound, by: step))
+    private var levels: [Double] { scale.upperBound == 100 ? [0, 50, 100] : Self.levels(to: scale.upperBound) }
+    /// Two to four round steps.
+    static func levels(to top: Double) -> [Double] {
+        let rough = top / 3, base = pow(10, floor(log10(rough))), step = [1, 2, 5, 10].map { $0 * base }.first { $0 >= rough } ?? rough
+        return Array(stride(from: 0, through: top, by: step))
     }
     private var place: Place {
         let small = NSFont.systemFont(ofSize: 10), names = levels.map { Sketch.size(of: format($0), small).width }.max() ?? 0

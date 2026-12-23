@@ -592,7 +592,7 @@ struct ModelsCard: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let models = Array(activity.models(last: range?.rawValue ?? choices.modelDays, of: services, now: now).ranked(by: unit) { $0.value($1) }.prefix(5))
-        let top = max(1e-9, models.first?.value(unit) ?? 1), mixed = Set(models.map(\.makerID)).count > 1
+        let mixed = Set(models.map(\.makerID)).count > 1
         let anyCost = models.contains { ($0.cost?.usd ?? 0) > 0 }
         let infoText = text("Counted from the logs on this Mac. Use on other devices does not name its models.")
             + (anyCost ? "\n\n" + text("API-equivalent USD is estimated using public API rates. “+” marks tokens without public pricing.") : "")
@@ -607,26 +607,37 @@ struct ModelsCard: View {
                     if range == nil { ChoicePills(choices: UsageRange.allCases.map { ($0.rawValue, text.range($0)) }, selection: $choices.modelDays) }
                 }
                 if models.isEmpty { Text(text("No records yet")).font(.system(size: 12)).foregroundStyle(.secondary) }
-                VStack(spacing: 0) {
-                    ForEach(models) { model in
-                        // Rows move apart a little beside a taller card.
-                        if model.id != models.first?.id { Spacer(minLength: 8).frame(maxHeight: 16) }
-                        VStack(spacing: 4) {
-                            HStack(spacing: 6) {
-                                ServiceMark(familyID: model.makerID ?? "", size: 13).frame(width: 14)
-                                Text(model.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 4)
-                                let figures = text.figures(model.tokens, model.cost, unit, compact: true)
-                                Text(figures.main).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(anyCost ? .primary : .secondary).fixedSize()
-                                if anyCost {
-                                    Text(figures.other ?? "—").font(.system(size: 11.5, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                                        .frame(minWidth: 48, alignment: .trailing).help(costNote(model.cost, text: text))
-                                }
-                            }
-                            QuotaBar(remaining: 100 * model.value(unit) / top, tint: mixed ? ServiceInk.color(model.makerID ?? "", among: connected, scheme) : ServiceInk.alone, height: 3)
-                        }.accessibilityElement(children: .combine)
+                ModelList(models: models, unit: unit, ink: { mixed ? ServiceInk.color($0.makerID ?? "", among: connected, scheme) : ServiceInk.alone }, text: text)
+            }
+        }
+    }
+}
+/// Models by what they used, each with a bar next to the largest.
+struct ModelList: View {
+    let models: [ModelTokens]
+    let unit: UsageUnit
+    let ink: (ModelTokens) -> Color
+    let text: WindowText
+    var body: some View {
+        let top = max(1e-9, models.first?.value(unit) ?? 1), anyCost = models.contains { ($0.cost?.usd ?? 0) > 0 }
+        VStack(spacing: 0) {
+            ForEach(models) { model in
+                // Rows move apart a little beside a taller card.
+                if model.id != models.first?.id { Spacer(minLength: 8).frame(maxHeight: 16) }
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        ServiceMark(familyID: model.makerID ?? "", size: 13).frame(width: 14)
+                        Text(model.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        let figures = text.figures(model.tokens, model.cost, unit, compact: true)
+                        Text(figures.main).font(.system(size: 12, design: .serif)).monospacedDigit().foregroundStyle(anyCost ? .primary : .secondary).fixedSize()
+                        if anyCost {
+                            Text(figures.other ?? "—").font(.system(size: 11.5, design: .serif)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                                .frame(minWidth: 48, alignment: .trailing).help(costNote(model.cost, text: text))
+                        }
                     }
-                }
+                    QuotaBar(remaining: 100 * model.value(unit) / top, tint: ink(model), height: 3)
+                }.accessibilityElement(children: .combine)
             }
         }
     }

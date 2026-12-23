@@ -770,3 +770,21 @@ New account|新しいアカウント|새 계정|Nouveau compte
 Choose which Codex login to show.|表示する Codex のログインを選んでください。|표시할 Codex 로그인을 선택하세요.|Choisissez la connexion Codex à afficher.
 Restore default|標準に戻す|기본값으로 복원|Rétablir la vue
 Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.|左右にスワイプするかバーをドラッグすると、過去の週を表示できます。2 本指でピンチすると、表示する日数を増減できます。|좌우로 쓸어 넘기거나 막대를 드래그하면 이전 주를 볼 수 있습니다. 두 손가락으로 벌리거나 오므리면 표시하는 일수를 조절할 수 있습니다.|Balayez latéralement ou faites glisser les barres pour voir les semaines précédentes. Pincez avec deux doigts pour voir plus ou moins de jours.
+Balance and spending|残高と支出|잔액 및 지출|Solde et dépenses
+Worked out from the recorded balance: a drop is spending, a rise is a top-up. Between two readings only the difference is known. A gift that expires counts as spending.|記録した残高から計算しています。減った分は支出、増えた分はチャージです。2 回の読み取りの間は差額しかわかりません。期限切れの付与分も支出に数えます。|기록된 잔액으로 계산합니다. 줄어든 만큼은 지출, 늘어난 만큼은 충전입니다. 두 번의 읽기 사이에는 차액만 알 수 있습니다. 만료된 증정 금액도 지출로 계산됩니다.|Calculé à partir du solde enregistré : une baisse est une dépense, une hausse est une recharge. Entre deux relevés, seule la différence est connue. Un crédit offert qui expire compte comme une dépense.
+Nothing spent in this time|この期間の支出はありません|이 기간에는 지출이 없습니다|Aucune dépense sur cette période
+Spent per day|1 日ごとの支出|일별 지출|Dépenses par jour
+Spent today|今日の支出|오늘 지출|Dépensé aujourd’hui
+Spent in 7 days|7 日間の支出|7일간 지출|Dépensé en 7 jours
+Lasts about|残り目安|예상 사용 가능 기간|Durée estimée
+At the pace of the last 7 days|過去 7 日間のペースで計算|최근 7일의 속도 기준|Au rythme des 7 derniers jours
+Over a year|1 年以上|1년 이상|Plus d’un an
+Last spent|最後の支出|마지막 지출|Dernière dépense
+Last recorded|最後の記録|마지막 기록|Dernier relevé
+Active days|使用日数|사용한 날|Jours d’utilisation
+Estimated spending|推定支出|예상 지출|Coût estimé
+Used on this Mac|この Mac での使用量|이 Mac의 사용량|Utilisé sur ce Mac
+Not enough for API calls|API の呼び出しには残高が足りません|API 호출에 잔액이 부족합니다|Solde insuffisant pour les appels d’API
+Top-ups|チャージ|충전 내역|Recharges
+Counted by DeepSeek Harness on this Mac: input, output and cache. Its newer versions may no longer keep this count. Whatever uses your API key still shows in the balance.|この Mac の DeepSeek Harness が数えた入力、出力、キャッシュです。新しいバージョンではこの記録が残らないことがあります。API キーを使った分は、残高には必ず表れます。|이 Mac의 DeepSeek Harness가 집계한 입력, 출력, 캐시입니다. 새 버전에서는 이 기록을 남기지 않을 수 있습니다. API 키로 쓴 금액은 잔액에 그대로 나타납니다.|Compté par DeepSeek Harness sur ce Mac : entrée, sortie et cache. Ses versions récentes peuvent ne plus tenir ce compte. Tout ce qui utilise votre clé API apparaît quand même dans le solde.
+Spending|支出|지출|Dépenses

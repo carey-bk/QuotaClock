@@ -65,6 +65,7 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
             try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
             // "--history folder" stands in for what this Mac has recorded, as for a source with many cycles.
             try? FileManager.default.copyItem(at: option("--history").map { URL(fileURLWithPath: $0) } ?? support.appendingPathComponent("History"), to: copy.appendingPathComponent("History"))
+            if args.contains("--spending") { try spending(&snapshot, in: copy.appendingPathComponent("History/deepseek.api.json")); model.snapshot = snapshot }
             // The figures do not tell whose they are, which the app keeps histories apart by. The newest history of a product is the one of its login now.
             let folder = copy.appendingPathComponent("History")
             let kept = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).sorted {
@@ -84,6 +85,32 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         model.customAPIs = [api]; model.platform.enabledProducts.insert(api.productID)
         if let account = model.accounts.last { model.platform.enabledProducts.remove(account.productID) }
     }
+    /// Two months of a balance that is used, paid into twice and gone unread for a while. Only the copy of the histories is written to.
+    private static func spending(_ snapshot: inout QuotaSnapshot, in file: URL) throws {
+        let amounts: [Double] = [0.4, 1.1, 0, 0.7, 2.3, 0.2, 0, 0.9, 1.6, 0.5, 3.1, 0.3, 0, 0.8], now = Date.now, start = Calendar.current.startOfDay(for: now)
+        var balance = 38.0, history = QuotaHistory()
+        for ago in (0..<60).reversed() {
+            for hour in 0..<24 {
+                let at = start.addingTimeInterval(Double(hour - ago * 24) * 3_600)
+                if at >= now { break }
+                if hour >= 10, hour < 20 { balance -= amounts[ago % amounts.count] / 10 }
+                if ago == 41 && hour == 9 { balance += 20 }; if ago == 12 && hour == 15 { balance += 10 }
+                if (24...26).contains(ago) { continue }
+                let meter = Meter(id: "balance.CNY", displayName: "Balance", kind: .balance, value: Decimal((balance * 100).rounded() / 100), currency: "CNY", updatedAt: at, reliability: .officialPublicAPI)
+                _ = history.record(ProductQuota(id: "deepseek.api", providerID: "deepseek", displayName: "DeepSeek API", meters: [meter], at: at), at: at)
+            }
+        }
+        try JSONEncoder().encode(history).write(to: file)
+        guard let index = snapshot.providers.firstIndex(where: { $0.id == "deepseek" }) else { return }
+        let value = Decimal((balance * 100).rounded() / 100), split = [BalanceAmount(currency: "CNY", total: value, granted: 5, toppedUp: value - 5)]
+        var provider = snapshot.providers[index]; provider.balances = split
+        provider.products = provider.products?.map { product in
+            var product = product; product.balances = split
+            product.meters = product.meters.map { meter in var meter = meter; if meter.kind == .balance { meter.value = value }; return meter }
+            return product
+        }
+        snapshot.providers[index] = provider
+    }
     /// Token counts saved as "claude.json" and so on stand in for the engine, which this check does not bundle.
     private struct SavedLogs: ProviderEngineTransport {
         let folder: URL
@@ -97,6 +124,7 @@ private final class CheckDelegate: NSObject, NSApplicationDelegate {
         if folder == nil { try? FileManager.default.copyItem(at: TokenActivityStore.defaultURL, to: copy) }
         let store = TokenActivityStore(url: copy, transport: SavedLogs(folder: folder ?? copy))
         _ = await store.record(snapshot.providers)
+        if folder == nil { _ = await store.readLogs(of: ["deepseek"], olderThan: 0) }
         model.activity = folder == nil ? await store.current() : await store.readLogs(of: Set(snapshot.providers.map(\.baseProviderID)), olderThan: 0)
         try? FileManager.default.removeItem(at: copy)
     }
