@@ -66,7 +66,7 @@ Sparkle archive signing and from Apple notarization.
    and exercise Check for Updates in the installed app.
 
 The update ZIP includes the widget and an embedded `QuotaClock.saver`. Sparkle
-updates the application bundle only. About's screen saver install button opens
+updates the application bundle only. The install button under Widgets and Screen Saver opens
 the embedded saver with macOS's installer so the user's chosen system/user
 installation location and authorization are respected. No automatic privileged
 screen saver replacement runs during app update.
