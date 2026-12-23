@@ -26,11 +26,12 @@ if [[ "${1:-windows}" == windows ]]; then
   for entry in $languages; do
     folder="${entry%%:*}" language="${entry##*:}"
     for look in light dark; do
-      flags=(--demo --language "$language" --width 1000 --height 850 --only 1- --output "$raw/$folder/$look")
+      flags=(--demo --language "$language" --width 1000 --height 850 --output "$raw/$folder/$look")
       [[ "$look" == dark ]] && flags+=(--dark)
-      "$work/Windows.app/Contents/MacOS/Windows" $flags > "$raw/$folder-$look.log" & jobs+=($!)
+      for page in 1- 2-source; do
+        "$work/Windows.app/Contents/MacOS/Windows" $flags --only $page > "$raw/$folder-$look-$page.log" & jobs+=($!)
+      done
     done
-    "$work/Windows.app/Contents/MacOS/Windows" --demo --language "$language" --width 1000 --height 850 --only 2-source --output "$raw/$folder/light" > "$raw/$folder-sources.log" & jobs+=($!)
     # One language at a time keeps the computer usable.
     for job in $jobs; do wait "$job"; done
     jobs=()

@@ -12,12 +12,11 @@ zsh Scripts/render-website.sh
 
 | Files | What they show | Source |
 | --- | --- | --- |
-| `overview-light`, `overview-dark` | Main window, overview | `check-windows.sh --demo` |
-| `source-codex`, `source-claude` | Main window, pages of two sources | `check-windows.sh --demo` |
+| `overview-…`, `codex-…`, `claude-…`, `antigravity-light` and `-dark` | Main window: the overview and the pages of three sources | `check-windows.sh --demo` |
 | `menu-rest`, `menu-open-1` … `-4` | Menu bar panel, closed and with each row open | `render-website.swift` |
 | `switch-rest`, `-pointed`, `-asked`, `-busy`, `-done` | Switching the Codex account | `render-website.swift` |
 | `widget-small`, `-medium`, `-large`, `-overview` | Desktop widgets | `render-website.swift` |
-| `saver` | Screen saver, in the ratio of the MacBook frame | `render-website.swift` |
+| `saver`, `saver-portrait` | Screen saver on the display of a MacBook, and on an upright display for phones | `render-website.swift` |
 | `icon-clock`, `-provider`, `-detailed` | The three menu bar icons | `render-website.swift` |
 
 The desktop, the menu bar and its clock behind the panel are drawn by the script. Panel and screen saver are photographed from real windows, because live glass cannot be drawn offscreen. `Scripts/pack-website-images.py` scales everything and writes the WebP files.

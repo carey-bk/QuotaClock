@@ -1,16 +1,18 @@
 /* Chinese type. Simplified Chinese uses subsets of Source Han hosted here (assets/fonts/README.md), Traditional Chinese the system's own. */
 @font-face{font-family:"Source Han Serif";src:url("assets/fonts/source-han-serif-semibold.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
 @font-face{font-family:"Source Han Sans";src:url("assets/fonts/source-han-sans-regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-html:lang(zh-CN){--sans:"Source Han Sans",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;--title:"Source Han Serif",serif}
+html:lang(zh-CN){--serif:ui-serif,"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Source Han Serif",serif;--sans:"Source Han Sans",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;--title:"Source Han Serif",serif}
 html:lang(zh-TW){--sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;--title:var(--sans)}
-html:lang(zh) :is(h1,h2,h3,.faq-list summary,.switch-steps strong,.install-steps strong){font-family:var(--title);font-weight:600;letter-spacing:0}
-html:lang(zh-TW) :is(h1,h2,h3,.faq-list summary,.switch-steps strong,.install-steps strong){font-weight:500}
+html:lang(zh) :is(h1,h2,h3,.faq-list summary,.switch-steps li,.install-steps strong){font-family:var(--title);font-weight:600;letter-spacing:0}
+html:lang(zh-TW) :is(h1,h2,h3,.faq-list summary,.switch-steps li,.install-steps strong){font-weight:500}
 html:lang(zh) :is(h1,h2){line-height:1.2;letter-spacing:.01em}
 html:lang(zh) h1{font-size:clamp(42px,6.2vw,80px)}
 html:lang(zh) h2{font-size:clamp(34px,4.5vw,58px)}
 html:lang(zh) :is(dialog h2,.prose h2){font-size:28px}
 html:lang(zh) .faq h2{font-size:clamp(32px,3.6vw,46px)}
-html:lang(zh) :is(.surface-copy,.saver-copy) h3{font-size:clamp(28px,3vw,40px);line-height:1.25}
+html:lang(zh) .hero h1{font-size:clamp(38px,4.5vw,66px);line-height:1.22}
+html:lang(zh) :is(.surface-copy,.switch-copy) h2{font-size:clamp(32px,3.7vw,50px)}
+html:lang(zh) .surface-copy h3{font:400 15px/1.4 var(--sans)}
 html:lang(zh) .timeline-bar h3{font:400 16px/1.3 var(--sans)}
 /* Names of services stay in the serif of the app. */
-html:lang(zh) .provider-grid h3{font-family:var(--serif);font-weight:400}
+html:lang(zh) .services tbody th{font-family:var(--serif);font-weight:400}

@@ -103,7 +103,7 @@ values = {
  'REPOSITORY_URL': esc(repository_url or '#open-source'),
  'REPOSITORY':esc(repo or ''),
  'BASE_PATH':esc((urlparse(site_url).path if site_url else '/')),
- 'OG_META': (f'<meta property="og:image" content="{esc(site_url)}assets/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The overview of QuotaClock with made-up accounts"><meta name="twitter:card" content="summary_large_image">' if site_url else ''),
+ 'OG_META': (f'<meta property="og:image" content="{esc(site_url)}assets/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The QuotaClock screen saver with sample accounts"><meta name="twitter:card" content="summary_large_image">' if site_url else ''),
 }
 
 def render(text, table=values, strict=True):
@@ -179,7 +179,7 @@ def language_head(language, prefix, page):
     head += ''.join(f'<meta property="og:locale{"" if code == language else ":alternate"}" content="{og}">' for code, _, _, og in LOCALES)
     if page == 'index.html':
         data = {'@context':'https://schema.org','@type':'SoftwareApplication','name':'QuotaClock','url':url,
-                'description':translate('Your AI quota, at a glance. A native macOS app for the quotas of Codex, Claude, Antigravity and more, in your menu bar, widgets and screen saver.', language),
+                'description':translate('See what is left of Codex, Claude, Antigravity and more, and when it resets: on your screen saver, in your menu bar and in widgets. A free, open source macOS app.', language),
                 'applicationCategory':'UtilitiesApplication','operatingSystem':f'macOS {macos} or later','softwareVersion':release_version,
                 'downloadUrl':release_url,'fileSize':config.get('release_size') or None,'image':site_url+'assets/og-image.png','inLanguage':[tag for code, _, tag, _ in LOCALES if code == language][0],
                 'offers':{'@type':'Offer','price':'0','priceCurrency':'USD'}}

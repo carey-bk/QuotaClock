@@ -42,23 +42,21 @@ shareButton?.addEventListener('click',async()=>{
 });
 macDialog&&$('[data-download-anyway]',macDialog)?.addEventListener('click',()=>macDialog.close());
 
-// Light and dark window
-const heroStage=$('.hero-stage');
-$$('[data-set-appearance]').forEach(button=>button.addEventListener('click',async()=>{
- const appearance=button.dataset.setAppearance,next=$(`.window.is-${appearance}`,heroStage);
- $$('[data-set-appearance]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
- next.loading='eager';
- try{await next.decode();}catch{}
- if(button.getAttribute('aria-pressed')!=='true')return;
- heroStage.dataset.appearance=appearance;
- $$('.window',heroStage).forEach(image=>image.hidden=image!==next);
-}));
-
-// Tabs of the source pages
-const tabs=$$('[role=tab]');
-function selectTab(tab){
- for(const other of tabs){const chosen=other===tab;other.setAttribute('aria-selected',String(chosen));other.tabIndex=chosen?0:-1;$('#'+other.getAttribute('aria-controls')).hidden=!chosen;}
+// Pages of the app: one tab for each, and light or dark for all of them.
+const pages=$('.sources'),tabs=$$('[role=tab]');
+const panelOf=tab=>$('#'+tab.getAttribute('aria-controls'));
+const pictureOf=(tab,look=pages.dataset.appearance)=>{const image=$('.is-'+look,panelOf(tab));image.loading='eager';return image;};
+// Phones move the window sideways: begin at the page itself, with the sidebar to its left.
+function skipSidebar(tab){
+ const pan=$('[data-window-pan]',panelOf(tab));
+ if(!pan.dataset.placed&&pan.scrollWidth>pan.clientWidth){pan.scrollLeft=$('.window',pan).offsetWidth*.279;pan.dataset.placed='';}
 }
+function selectTab(tab){
+ pictureOf(tab);
+ for(const other of tabs){const chosen=other===tab;other.setAttribute('aria-selected',String(chosen));other.tabIndex=chosen?0:-1;panelOf(other).hidden=!chosen;}
+ skipSidebar(tab);
+}
+if(tabs.length)skipSidebar(tabs[0]);
 tabs.forEach((tab,index)=>{
  tab.addEventListener('click',()=>selectTab(tab));
  tab.addEventListener('keydown',event=>{
@@ -66,6 +64,14 @@ tabs.forEach((tab,index)=>{
   if(next){event.preventDefault();selectTab(next);next.focus();}
  });
 });
+// The other pages load as soon as somebody reaches for them, so that they are there after the click.
+for(const type of ['pointerenter','focusin'])$('[role=tablist]')?.addEventListener(type,()=>tabs.forEach(tab=>pictureOf(tab)));
+$$('[data-set-appearance]').forEach(button=>button.addEventListener('click',async()=>{
+ const look=button.dataset.setAppearance;
+ $$('[data-set-appearance]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+ try{await pictureOf(tabs.find(tab=>tab.getAttribute('aria-selected')==='true'),look).decode();}catch{}
+ if(button.getAttribute('aria-pressed')==='true')pages.dataset.appearance=look;
+}));
 
 // Hotspots sit on the pictures: [left, top, width, height] in the 1040 pixels of a scene.
 function placeOn(node,[x,y,width,height],sceneHeight){
@@ -161,19 +167,4 @@ if(switchScene){
   observer.disconnect();if(!run&&!reducedMotion.matches)play();
  },{threshold:.6});
  observer.observe(switchScene);
-}
-
-// GitHub stars are an extra: without them nothing is missing.
-const source=$('[data-repository]'),stars=$('[data-stars]');
-if(source?.dataset.repository&&stars){
- const observer=new IntersectionObserver(async entries=>{
-  if(!entries.some(entry=>entry.isIntersecting))return;
-  observer.disconnect();
-  try{
-   const response=await fetch(`https://api.github.com/repos/${source.dataset.repository}`,{signal:AbortSignal.timeout(5000),credentials:'omit',referrerPolicy:'no-referrer'});
-   const count=response.ok?(await response.json()).stargazers_count:0;
-   if(count>=10){stars.textContent=`★ ${count.toLocaleString()}`;stars.hidden=false;}
-  }catch{}
- },{rootMargin:'300px'});
- observer.observe(source);
 }

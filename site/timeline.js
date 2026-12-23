@@ -34,7 +34,7 @@
  const services = [...new Set(data.sources.map(source => source.service))];
  const rows = services.flatMap((service, index) => {
   const members = data.sources.filter(source => source.service === service);
-  const lanes = members.map((source, place) => ({source, grouped: members.length > 1, gap: index > 0 && place === 0 && members.length === 1}));
+  const lanes = members.map((source, place) => ({source, grouped: members.length > 1, gap: index > 0 && place === 0 && members.length === 1, spot: source.empty !== undefined}));
   return members.length > 1 ? [{title: members[0].title, service, gap: index > 0}, ...lanes] : lanes;
  });
  const names = make('div', 'timeline-names'), plot = make('div', 'timeline-plot'), card = make('div', 'timeline-card'), aside = make('div', 'timeline-actions');
@@ -50,7 +50,7 @@
  heading.setAttribute('aria-hidden', 'true');
  names.append(heading);
  for (const row of rows) {
-  const node = make('div', row.source ? 'timeline-row' : 'timeline-row is-heading');
+  const node = make('div', row.source ? row.spot ? 'timeline-row is-spot' : 'timeline-row' : 'timeline-row is-heading');
   const [, icon] = looks[row.service || row.source.service];
   const mark = make('span', 'timeline-mark');
   if (row.grouped) mark.textContent = row.source.current ? '✓' : '';
@@ -84,21 +84,25 @@
   row.node = node;
   names.append(node);
  }
+ // The words beside the source that runs out early. They stand in the page and move onto the chart.
+ const note = document.querySelector('[data-timeline-note]');
  host.replaceChildren(names, plot, aside, card);
+ if (note) host.append(note);
 
  // MARK: Geometry
  const state = {scale: 1, shift: 0};
- let size, hovered = null;
+ let size, hovered = null, spotlight = Boolean(note);
  const oldest = Math.min(...data.sources.flatMap(source => source.turns.map(turn => turn.start))) - 8;
  const farthest = Math.max(14 * 24, ...data.sources.flatMap(source => source.cards || []).map(hours => hours + 24));
  function measure() {
-  const narrow = host.clientWidth < 640, row = narrow ? 50 : 54;
-  size = {bar: narrow ? 30 : 34, axis: 30, width: plot.clientWidth};
+  const narrow = host.clientWidth < 640, row = narrow ? 50 : 58;
+  size = {bar: narrow ? 30 : 38, axis: 30, width: plot.clientWidth, left: plot.offsetLeft, whole: host.clientWidth, note: note?.offsetWidth};
   let y = size.axis;
   rows.forEach((entry, index) => {
    if (entry.gap) y += 12;
    entry.y = y; entry.height = entry.source ? row : 32; y += entry.height;
    entry.node.style.cssText = `top:${entry.y}px;height:${entry.height}px`;
+   if (entry.spot && note) { note.style.top = `${y + 10}px`; y += note.offsetHeight + 22; }
   });
   [...aside.children].forEach((node, index) => { const lane = rows.filter(entry => entry.source)[index]; node.style.cssText = `top:${lane.y}px;height:${lane.height}px`; });
   size.height = y + 4;
@@ -138,6 +142,7 @@
   }
   rows.forEach((row, index) => {
    if (!row.source) return;
+   if (spotlight && !row.spot) parts.push('<g opacity=".4">');
    const {source} = row, [color] = looks[source.service], top = row.y + (row.height - bar) / 2, level = left => top + bar * (1 - left / 100);
    source.turns.forEach((turn, number) => {
     const left = place(turn.start, v), right = place(turn.end, v) - 3;
@@ -154,7 +159,15 @@
    const spent = source.days * 24 - source.reset, leads = source.empty === undefined ? source.left - (100 - source.left) / spent * source.reset : 0;
    const goal = source.empty ?? source.reset, slope = (leads - source.left) / goal, from = (ends - zero) / v.unit;
    if (goal > from) parts.push(line(ends, level(source.left + slope * from), place(goal, v), level(leads), `stroke="${color}" stroke-width="1.75" stroke-dasharray="4 4"`));
-   if (source.empty !== undefined) parts.push(`<circle cx="${place(goal, v).toFixed(1)}" cy="${top + bar}" r="3.5" fill="${color}"/>`);
+   if (source.empty !== undefined) {
+    const x = place(goal, v), seen = x > 0 && x < width;
+    if (note) {
+     parts.push(line(x, top + bar, x, row.y + row.height + 12, `stroke="${color}" stroke-width="1.5"`));
+     note.classList.toggle('is-away', !seen);
+     if (seen) note.style.transform = `translateX(${clamp(size.left + x - 26, 0, size.whole - size.note).toFixed(1)}px)`;
+    }
+    parts.push(`<circle cx="${x.toFixed(1)}" cy="${top + bar}" r="4.5" fill="${color}"/>`);
+   }
    for (const hours of source.cards || []) {
     const x = place(hours, v);
     if (x < -10 || x > width + 10) continue;
@@ -162,7 +175,9 @@
     parts.push(`<path fill="#20211f" fill-opacity=".74" d="M${(x - 10).toFixed(1)} ${top - 6}h20v4a2.2 2.2 0 0 0 0 4.4v4h-20v-4a2.2 2.2 0 0 0 0-4.4z"/>`);
    }
    parts.push(`<text x="${label.toFixed(1)}" y="${top + bar / 2 + 6.5}" class="figure">${source.left}%</text>`);
+   if (spotlight && !row.spot) parts.push('</g>');
   });
+  host.classList.toggle('is-spotlit', spotlight);
   parts.push(line(zero, axis - 8, zero, bottom, 'stroke="#20211f" stroke-width="1.5" stroke-opacity=".86"'), `<text x="${zero.toFixed(1)}" y="13" text-anchor="middle" class="now">${t('Now')}</text>`);
   if (hovered?.turn) {
    const {row, turn, hours} = hovered, [color] = looks[row.source.service], top = row.y + (row.height - bar) / 2, x = place(hours, v), left = place(turn.start, v);
@@ -179,7 +194,7 @@
 
  // MARK: Moving
  let motion = 0, moving = false;
- function hold() { motion++; moving = false; }
+ function hold() { motion++; moving = false; spotlight = false; }
  function animate(duration, step) {
   hold();
   if (reduced.matches) { step(1); redraw(); return; }
@@ -216,6 +231,7 @@
   hide();
   const scale = Math.log(state.scale), {shift} = state;
   animate(400, progress => { state.scale = progress < 1 ? Math.exp(scale * (1 - progress)) : 1; state.shift = shift * (1 - progress); settle(); });
+  spotlight = Boolean(note);
  }
 
  // MARK: The floating card
@@ -237,6 +253,7 @@
   if (content.range) card.append(make('p', 'timeline-card-range', content.range));
   for (const [label, value] of content.lines) { const line = make('p', value === undefined ? 'timeline-card-note' : ''); line.append(make('span', '', label)); if (value !== undefined) line.append(make('strong', '', value)); card.append(line); }
   card.hidden = false;
+  if (spotlight) { spotlight = false; redraw(); }
   const box = host.getBoundingClientRect(), middle = typeof anchor === 'number' ? plot.offsetLeft + anchor : anchor.getBoundingClientRect().left - box.left + anchor.offsetWidth / 2;
   const below = row.y + row.height / 2 < size.height * .5;
   card.style.left = `${clamp(middle - card.offsetWidth / 2, 0, host.clientWidth - card.offsetWidth)}px`;
@@ -287,6 +304,8 @@
  for (const type of ['pointerup', 'pointercancel']) plot.addEventListener(type, release);
  plot.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && !pointers.size) hide(); });
  document.addEventListener('pointerdown', event => { if (!plot.contains(event.target)) hide(); });
+ // Left alone at its usual place, the chart points at the early end again.
+ host.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && !pointers.size && note && !host.closest('[data-away]')) { spotlight = true; redraw(); } });
  // Sideways scrolling moves the axis and pinching zooms it. Everything else scrolls the page.
  plot.addEventListener('wheel', event => {
   const [x] = local(event);
@@ -310,4 +329,6 @@
  });
  new ResizeObserver(() => { if (host.clientWidth && plot.clientWidth !== size?.width) { measure(); state.scale = limited(state.scale); settle(); draw(); } }).observe(host);
  measure(); draw();
+ // The words are higher or lower once their font is there.
+ document.fonts?.ready.then(() => { measure(); draw(); });
 })();

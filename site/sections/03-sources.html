@@ -1,23 +1,58 @@
-<section class="section wrap sources" id="sources" aria-labelledby="sources-title">
- <div class="section-heading"><h2 id="sources-title">A page for<br> every source.</h2><p>Open an account to see this cycle against the earlier ones, and what the tokens behind it were worth.</p></div>
- <div class="tabs" role="tablist" aria-label="Sources">
-  <button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="true"><img src="assets/codex.svg" width="18" height="18" alt=""><span>Codex <em>Alpha</em></span></button>
-  <button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="false" tabindex="-1"><img src="assets/claude.svg" width="18" height="18" alt=""><span>Claude <em>Studio</em></span></button>
+<section class="section wrap sources" id="sources" aria-labelledby="sources-title" data-appearance="light">
+ <div class="section-heading"><h2 id="sources-title">Open an account,<br> see what this cycle took.</h2><p>Compare this cycle with the earlier ones, in quota and in tokens. Amounts of money converted from tokens are estimates, and the app labels them “API equivalent”.</p></div>
+ <div class="sources-bar">
+  <div class="tabs" role="tablist" aria-label="Pages of the app">
+   <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true"><span>Overview</span></button>
+   <button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="false" tabindex="-1"><img src="assets/codex.svg" width="18" height="18" alt=""><span>Codex</span></button>
+   <button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="false" tabindex="-1"><img src="assets/claude.svg" width="18" height="18" alt=""><span>Claude</span></button>
+   <button type="button" role="tab" id="tab-antigravity" aria-controls="panel-antigravity" aria-selected="false" tabindex="-1"><img src="assets/antigravity.svg" width="18" height="18" alt=""><span>Antigravity</span></button>
+  </div>
+  <div class="segmented" role="group" aria-label="Appearance">
+   <button type="button" aria-pressed="true" data-set-appearance="light">Light</button><button type="button" aria-pressed="false" data-set-appearance="dark">Dark</button>
+  </div>
  </div>
- <div class="source-panel" role="tabpanel" id="panel-codex" aria-labelledby="tab-codex">
-  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Codex Alpha"><img class="window" src="@@NATIVE@@/source-codex.webp" width="2000" height="1700" loading="lazy" alt="Codex Alpha with 82% of the 5-hour quota and 43% of the weekly quota left, a forecast, and a list of earlier weeks."></div></div>
+ <div class="source-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="The overview of QuotaClock">
+   <img class="window is-light" src="@@NATIVE@@/overview-light.webp" width="2000" height="1700" loading="lazy" alt="Overview with today’s tokens, the quotas of five accounts on one timeline, daily activity and the most used models.">
+   <img class="window is-dark" src="@@NATIVE@@/overview-dark.webp" width="2000" height="1700" loading="lazy" alt="Overview with today’s tokens, the quotas of five accounts on one timeline, daily activity and the most used models.">
+  </div></div>
   <ul class="source-points">
-   <li><h3>Week by week</h3><p>How much each cycle took, in quota, tokens and API value.</p></li>
+   <li><h3>What today took</h3><p>Tokens of today, 7 or 30 days, service by service.</p></li>
+   <li><h3>Every quota</h3><p>The cycle, what is left and the next reset of all accounts, in one chart.</p></li>
+   <li><h3>Days and models</h3><p>On which days you used the most, and which models.</p></li>
+  </ul>
+ </div>
+ <div class="source-panel" role="tabpanel" id="panel-codex" aria-labelledby="tab-codex" hidden>
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Codex Alpha">
+   <img class="window is-light" src="@@NATIVE@@/codex-light.webp" width="2000" height="1700" loading="lazy" alt="Codex Alpha with 82% of the 5-hour quota and 43% of the weekly quota left, a forecast, and a list of earlier weeks.">
+   <img class="window is-dark" src="@@NATIVE@@/codex-dark.webp" width="2000" height="1700" loading="lazy" alt="Codex Alpha with 82% of the 5-hour quota and 43% of the weekly quota left, a forecast, and a list of earlier weeks.">
+  </div></div>
+  <ul class="source-points">
+   <li><h3>Week by week</h3><p>What each cycle took in quota and tokens, and their API equivalent.</p></li>
    <li><h3>A forecast</h3><p>At the current pace, about 26% would be left at the reset.</p></li>
    <li><h3>Reset credits</h3><p>How many you hold, and when each one expires.</p></li>
   </ul>
  </div>
  <div class="source-panel" role="tabpanel" id="panel-claude" aria-labelledby="tab-claude" hidden>
-  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Claude Studio"><img class="window" src="@@NATIVE@@/source-claude.webp" width="2000" height="1700" loading="lazy" alt="Claude Studio with 64% of the 5-hour quota and 58% of the weekly quota left, earlier weeks, tokens and models."></div></div>
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Claude Studio">
+   <img class="window is-light" src="@@NATIVE@@/claude-light.webp" width="2000" height="1700" loading="lazy" alt="Claude Studio with 64% of the 5-hour quota and 58% of the weekly quota left, earlier weeks, tokens and models.">
+   <img class="window is-dark" src="@@NATIVE@@/claude-dark.webp" width="2000" height="1700" loading="lazy" alt="Claude Studio with 64% of the 5-hour quota and 58% of the weekly quota left, earlier weeks, tokens and models.">
+  </div></div>
   <ul class="source-points">
    <li><h3>Both limits</h3><p>The 5-hour and the weekly quota, each with its own reset.</p></li>
    <li><h3>Model by model</h3><p>Tokens for today, 7 or 30 days, counted from the Code logs on this Mac.</p></li>
-   <li><h3>API value</h3><p>What the same tokens would cost at API prices. An estimate, not a bill.</p></li>
+   <li><h3>API equivalent</h3><p>What the same tokens would cost at API prices. An estimate, not a bill.</p></li>
+  </ul>
+ </div>
+ <div class="source-panel" role="tabpanel" id="panel-antigravity" aria-labelledby="tab-antigravity" hidden>
+  <div class="stage"><div class="window-pan" data-window-pan tabindex="0" role="region" aria-label="Page of Antigravity">
+   <img class="window is-light" src="@@NATIVE@@/antigravity-light.webp" width="2000" height="1700" loading="lazy" alt="Antigravity with 91% of the 5-hour quota and 31% of the weekly quota left, and a forecast that reaches zero before the reset.">
+   <img class="window is-dark" src="@@NATIVE@@/antigravity-dark.webp" width="2000" height="1700" loading="lazy" alt="Antigravity with 91% of the 5-hour quota and 31% of the weekly quota left, and a forecast that reaches zero before the reset.">
+  </div></div>
+  <ul class="source-points">
+   <li><h3>Runs out early</h3><p>The dashed line reaches zero before the reset, and the page tells when.</p></li>
+   <li><h3>Against earlier weeks</h3><p>This cycle already took 69%. The one before took 30% in all.</p></li>
+   <li><h3>Tokens and models</h3><p>Counted from the logs of Antigravity on this Mac.</p></li>
   </ul>
  </div>
 </section>

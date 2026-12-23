@@ -9,10 +9,10 @@ raw, target = Path(sys.argv[1]), root/'site/assets/native'
 # Name on the website → picture, greatest width in pixels, quality.
 pictures = {
     'overview-light': ('light/1-overview', 2000, 88), 'overview-dark': ('dark/1-overview-dark', 2000, 88),
-    'source-claude': ('light/2-source-0', 2000, 88), 'source-codex': ('light/2-source-1', 2000, 88),
+    **{f'{name}-{look}': (f'{look}/2-source-{place}{end}', 2000, 88) for name, place in (('claude', 0), ('codex', 1), ('antigravity', 3)) for look, end in (('light', ''), ('dark', '-dark'))},
     **{name: (name, 1040, 88) for name in ('menu-rest', 'menu-open-1', 'menu-open-2', 'menu-open-3', 'menu-open-4', 'switch-rest', 'switch-pointed', 'switch-asked', 'switch-busy', 'switch-done')},
     **{name: (name, 720, 90) for name in ('widget-small', 'widget-medium', 'widget-large', 'widget-overview')},
-    'saver': ('saver', 2268, 84), 'icon-clock': ('icon-clock', 400, 90), 'icon-provider': ('icon-provider', 400, 90), 'icon-detailed': ('icon-detailed', 400, 90)}
+    'saver': ('saver', 2268, 84), 'saver-portrait': ('saver-portrait', 1080, 84), 'icon-clock': ('icon-clock', 400, 90), 'icon-provider': ('icon-provider', 400, 90), 'icon-detailed': ('icon-detailed', 400, 90)}
 total = 0
 for language in ('en', 'zh-hans', 'zh-hant'):
     (target/language).mkdir(parents=True, exist_ok=True)

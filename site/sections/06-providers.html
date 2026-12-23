@@ -1,19 +1,21 @@
 <section class="section wrap" id="providers" aria-labelledby="providers-title">
- <div class="section-heading centered"><h2 id="providers-title">Your AI tools.<br> One place.</h2><p>Subscriptions, coding plans and API balances.</p></div>
- <div class="provider-grid">
-  <article><img src="assets/codex.svg" width="30" height="30" loading="lazy" alt=""><h3>Codex</h3><p>Quotas of several accounts, usage and reset credits</p></article>
-  <article><img src="assets/claude.svg" width="30" height="30" loading="lazy" alt=""><h3>Claude</h3><p>Subscription quotas from Claude Desktop or Claude Code</p></article>
-  <article><img src="assets/antigravity.svg" width="30" height="30" loading="lazy" alt=""><h3>Antigravity</h3><p>Model quotas of the app signed in on this Mac</p></article>
-  <article><img src="assets/gemini.svg" width="30" height="30" loading="lazy" alt=""><h3>Gemini</h3><p>Limits of the Gemini app, after you sign in to Google</p></article>
-  <article><img src="assets/deepseek.svg" width="30" height="30" loading="lazy" alt=""><h3>DeepSeek</h3><p>API balance, daily spending and top-ups</p></article>
-  <article><img src="assets/kimi.svg" width="30" height="30" loading="lazy" alt=""><h3>Kimi</h3><p>Kimi Code and the open platform</p></article>
-  <article><img src="assets/glm.svg" width="30" height="30" loading="lazy" alt=""><h3>GLM</h3><p>Coding Plan usage and resets</p></article>
-  <article><img src="assets/qwen.svg" width="30" height="30" loading="lazy" alt=""><h3>Qwen</h3><p>Coding Plan and Token Plan, through the Bailian CLI</p></article>
- </div>
- <div class="more-providers">
-  <div><h3>119 more ways to connect.</h3><p>Optional integrations through the bundled CodexBar engine. Each needs its own sign-in or key, and not every one was tested with a real account.</p><a class="text-link" href="@@REPOSITORY_URL@@/blob/main/docs/integrations/CODEXBAR_ENGINE.md">See the full list <span aria-hidden="true">↗</span></a></div>
-  <ul>
-   <li><img src="assets/grok-build.svg" width="20" height="20" loading="lazy" alt="">Grok Build</li><li><img src="assets/copilot.svg" width="20" height="20" loading="lazy" alt="">Copilot</li><li><img src="assets/openrouter.svg" width="20" height="20" loading="lazy" alt="">OpenRouter</li><li><img src="assets/windsurf.svg" width="20" height="20" loading="lazy" alt="">Windsurf</li><li><img src="assets/minimax.svg" width="20" height="20" loading="lazy" alt="">MiniMax</li><li><img src="assets/mistral.svg" width="20" height="20" loading="lazy" alt="">Mistral</li>
-  </ul>
- </div>
+ <div class="section-heading"><h2 id="providers-title">Which services are supported?</h2><p>Codex, Claude, Antigravity and others show the quotas of a subscription or its models. DeepSeek and similar services show an API balance. The table tells what you can see of each service, and how to connect it.</p></div>
+ <table class="services">
+  <thead><tr><th scope="col">Service</th><th scope="col">What you can see</th><th scope="col">How to connect</th></tr></thead>
+  <tbody>
+   <tr><th scope="row"><span><img src="assets/codex.svg" width="26" height="26" loading="lazy" alt="">Codex</span></th><td><small>What you can see</small>Quotas of several accounts, tokens on this Mac, reset credits</td><td><small>How to connect</small>Login of the Codex app, or a sign-in in the browser</td></tr>
+   <tr><th scope="row"><span><img src="assets/claude.svg" width="26" height="26" loading="lazy" alt="">Claude</span></th><td><small>What you can see</small>5-hour and weekly quota, tokens of Claude Code on this Mac</td><td><small>How to connect</small>Login of Claude Code or Claude Desktop</td></tr>
+   <tr><th scope="row"><span><img src="assets/antigravity.svg" width="26" height="26" loading="lazy" alt="">Antigravity</span></th><td><small>What you can see</small>5-hour and weekly quota, tokens on this Mac</td><td><small>How to connect</small>Antigravity signed in on this Mac</td></tr>
+   <tr><th scope="row"><span><img src="assets/gemini.svg" width="26" height="26" loading="lazy" alt="">Gemini</span></th><td><small>What you can see</small>Quotas of the Gemini app</td><td><small>How to connect</small>Google sign-in in QuotaClock</td></tr>
+   <tr><th scope="row"><span><img src="assets/deepseek.svg" width="26" height="26" loading="lazy" alt="">DeepSeek</span></th><td><small>What you can see</small>API balance, daily spending and top-ups</td><td><small>How to connect</small>API key</td></tr>
+   <tr><th scope="row"><span><img src="assets/kimi.svg" width="26" height="26" loading="lazy" alt="">Kimi</span></th><td><small>What you can see</small>Quota of Kimi Code, balance of the open platform</td><td><small>How to connect</small>API key, one for each</td></tr>
+   <tr><th scope="row"><span><img src="assets/glm.svg" width="26" height="26" loading="lazy" alt="">GLM</span></th><td><small>What you can see</small>Quota and resets of the Coding Plan</td><td><small>How to connect</small>API key of the Coding Plan</td></tr>
+   <tr><th scope="row"><span><img src="assets/qwen.svg" width="26" height="26" loading="lazy" alt="">Qwen</span></th><td><small>What you can see</small>Quotas of the Coding Plan and the Token Plan</td><td><small>How to connect</small>Login of the Bailian command line tool</td></tr>
+  </tbody>
+ </table>
+ <details class="more-services"><summary>119 more optional integrations, such as Grok Build, Copilot and OpenRouter</summary>
+  <ul><li><img src="assets/grok-build.svg" width="20" height="20" loading="lazy" alt="">Grok Build</li><li><img src="assets/copilot.svg" width="20" height="20" loading="lazy" alt="">Copilot</li><li><img src="assets/openrouter.svg" width="20" height="20" loading="lazy" alt="">OpenRouter</li><li><img src="assets/windsurf.svg" width="20" height="20" loading="lazy" alt="">Windsurf</li><li><img src="assets/minimax.svg" width="20" height="20" loading="lazy" alt="">MiniMax</li><li><img src="assets/mistral.svg" width="20" height="20" loading="lazy" alt="">Mistral</li></ul>
+  <p>Provided by the bundled CodexBar engine. Each needs its own sign-in or key, and not every one was tested with a real account.</p>
+  <a class="text-link" href="@@REPOSITORY_URL@@/blob/main/docs/integrations/CODEXBAR_ENGINE.md">See the full list <span aria-hidden="true">↗</span></a>
+ </details>
 </section>

@@ -1,7 +1,7 @@
-<section class="section wrap" id="timeline" aria-labelledby="timeline-title">
- <div class="section-heading centered">
-  <h2 id="timeline-title">Every quota<br> on one timeline.</h2>
-  <p>What you used, what is left now, and the resets ahead, for all accounts side by side. Drag it, zoom it, or point at a cycle.</p>
+<section class="section" id="timeline" aria-labelledby="timeline-title">
+ <div class="section-heading centered wrap">
+  <h2 id="timeline-title">Every account on one timeline.<br> Progress at a glance.</h2>
+  <p>Look back at the past cycles, follow the next reset, and estimate whether the present pace uses a quota up early.</p>
  </div>
  <div class="timeline" data-timeline>
   <div class="timeline-bar">
@@ -12,8 +12,9 @@
    </div>
   </div>
   <div class="timeline-chart" id="timeline-chart"><noscript><img src="@@NATIVE@@/overview-light.webp" width="2000" height="1700" loading="lazy" alt="Overview with the quotas of five accounts on one timeline."></noscript></div>
+  <p class="timeline-note" data-timeline-note><strong>Antigravity may run out before its reset</strong><span>Estimated from the usage so far. When that changes, so does the forecast.</span></p>
  </div>
- <ul class="timeline-legend">
+ <ul class="timeline-legend wrap">
   <li><svg viewBox="0 0 48 24" aria-hidden="true"><rect x=".5" y=".5" width="47" height="23" rx="5" fill="#37a585" fill-opacity=".14" stroke="#37a585" stroke-opacity=".3"/><path d="M1 5l14 3 16 5 16 3v3a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4z" fill="#37a585" fill-opacity=".85"/></svg><div><h3>One bar, one cycle</h3><p>Its height is the quota that was left.</p></div></li>
   <li><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M2 5l38 15" fill="none" stroke="#346faa" stroke-width="2" stroke-dasharray="4 4"/><circle cx="41" cy="20" r="3.5" fill="#346faa"/></svg><div><h3>At this pace</h3><p>The dashed line shows whether it lasts. Antigravity runs out early here.</p></div></li>
   <li><svg viewBox="0 0 48 24" aria-hidden="true"><rect x="1" y="1" width="46" height="22" rx="5" fill="none" stroke="#d97757" stroke-width="1.5" stroke-dasharray="4 4"/></svg><div><h3>The next cycle</h3><p>An empty frame begins where the quota is full again.</p></div></li>

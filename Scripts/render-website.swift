@@ -65,12 +65,12 @@ import WidgetKit
         }
         try write(framed(OverviewWidgetContent(snapshot: snapshot, family: .systemLarge, language: language, renderingMode: .fullColor, now: DemoFigures.now), .systemLarge), "widget-overview", folder)
     }
-    /// As wide and as high as the opening of the MacBook frame on the page.
-    @MainActor static func saver(_ snapshot: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage) -> some View {
+    /// On the display of a MacBook, and on an upright one for the page on a phone.
+    @MainActor static func saver(_ snapshot: QuotaSnapshot, _ activity: TokenActivity, _ language: AppLanguage, _ width: CGFloat = 1512, _ height: CGFloat = 964) -> some View {
         var snapshot = snapshot; snapshot.tokens = tokens(snapshot, activity)
         var preferences = AmbientPreferences(); preferences.setLanguage(language, for: .screenSaver)
         return AmbientDisplay(snapshot: snapshot, preferences: preferences, now: DemoFigures.now, page: 0, preview: false, accelerated: false, allowsMotion: false)
-            .frame(width: 1512, height: 964).background(.black).environment(\.colorScheme, .dark)
+            .frame(width: width, height: height).background(.black).environment(\.colorScheme, .dark)
     }
     @MainActor static func icon(_ snapshot: QuotaSnapshot, _ style: MenuBarIconStyle, _ language: AppLanguage, _ folder: URL) throws {
         try write(MenuBarStatusLabel(snapshot: snapshot, language: language, iconStyle: style).foregroundStyle(Color.black).frame(height: 18), "icon-\(style.rawValue)", folder, scale: 5)
@@ -100,7 +100,7 @@ import WidgetKit
             ("switch-asked", low, asked, .init(switchableIDs: others(low)), 548),
             ("switch-busy", low, .init(), .init(switchingSourceID: beta.id, switchingStage: "Opening Codex…"), 548),
             ("switch-done", switched, .init(), .init(switchableIDs: others(switched), feedback: "Codex login saved and app reopened. Verify the signed-in account in Codex."), 548)]
-        let windows = [("saver", show(saver(usual, activity, language)))] + all.map { name, snapshot, navigation, status, height -> (String, NSWindow) in
+        let windows = [("saver", show(saver(usual, activity, language))), ("saver-portrait", show(saver(usual, activity, language, 640, 1060)))] + all.map { name, snapshot, navigation, status, height -> (String, NSWindow) in
             (name, show(Desktop(snapshot: snapshot, language: language, navigation: navigation, status: status).frame(width: 520, height: height)))
         }
         try await Task.sleep(for: .milliseconds(1_500))

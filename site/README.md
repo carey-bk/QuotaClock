@@ -21,21 +21,21 @@ The Pages workflow builds, validates and deploys `_site/` on changes to the webs
 
 ## Editing
 
-- `sections/01-…10-*.html`: the homepage in order: overview, timeline, source pages, surfaces (menu bar, widgets, screen saver), switching, services, made for the Mac, privacy and source, FAQ, download. `@@NATIVE@@` stands for the picture folder of the page's language.
+- `sections/01-…08-*.html`: the homepage in order: screen saver, timeline, pages of the app, menu bar and widgets, switching, services, FAQ, download. `@@NATIVE@@` stands for the picture folder of the page's language.
 - `template.html`, `styles.css`, `fonts.css`: page shell, design and Chinese type. `styles.css` follows the order of the page.
-- `app.js`: navigation, dialogs, light and dark overview, source tabs, the rows of the menu panel, and the account switch.
-- `timeline.js`: the interactive timeline. It follows `Sources/QuotaClockApp/CycleChart.swift`: past cycles, what is left now, the pace, the next cycle and reset credits. Its figures come from `timeline.json`, which `Scripts/render-website.sh` exports with the pictures. They count in hours from now, so the dates are always today's. Without JavaScript the page shows a picture of the overview instead.
+- `app.js`: navigation, dialogs, the tabs of the app pages and their light and dark look, the rows of the menu panel, and the account switch.
+- `timeline.js`: the interactive timeline. It follows `Sources/QuotaClockApp/CycleChart.swift`: past cycles, what is left now, the pace, the next cycle and reset credits. Its figures come from `timeline.json`, which `Scripts/render-website.sh` exports with the pictures. They count in hours from now, so the dates are always today's. The chart starts with the source that runs out early in front and the others faded, until somebody touches it; the words beside it (`data-timeline-note`) stand in the section. Without JavaScript the page shows a picture of the overview instead.
 - The menu panel and the switch are complete pictures of the app, one for each state, with transparent buttons on top. The places of these buttons are at the head of each part in `app.js`, in the 1040 pixels of a picture. Check them after drawing new pictures.
 - `privacy.html`, `404.html`: supporting pages. The privacy page covers both the app and the website.
-- `og.html`: fixed 1200 × 630 composition behind `assets/og-image.png`. Refresh the PNG after changing it or the overview picture.
-- `assets/`: app icon, service marks, MacBook and their licences. Never include private source PSDs, Apple font files, personal account screenshots or credentials.
+- `og.html`: fixed 1200 × 630 composition behind `assets/og-image.png`. Refresh the PNG after changing it or the picture of the screen saver.
+- `assets/`: app icon, service marks and their licences. Never include private source PSDs, Apple font files, personal account screenshots or credentials.
 - `assets/native/`: the pictures of the app; see its README.
 
-Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available. Optional GitHub stars never gate anything. There are no analytics, third-party fonts, web frameworks or WebGL dependencies.
+Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available. The page itself requests nothing from other sites. There are no analytics, third-party fonts, web frameworks or WebGL dependencies.
 
 ## The demo accounts
 
-The whole site shows the same five made-up sources: Claude *Studio*, Codex *Alpha* and *Beta*, Antigravity and Grok Build, defined in `Scripts/demo-figures.swift`. Figures quoted in the text (64%, 58%, 82%, 43%, 26%, 6%, 100%, 67%) must match the pictures.
+The whole site shows the same five made-up sources: Claude *Studio*, Codex *Alpha* and *Beta*, Antigravity and Grok Build, defined in `Scripts/demo-figures.swift`. Figures quoted in the text (64%, 58%, 82%, 43%, 26%, 91%, 31%, 69%, 30%, 6%, 100%, 67%) must match the pictures.
 
 ## Languages
 
@@ -47,4 +47,4 @@ Add every new English string to `locales.json`; `check-site.py` fails when a tra
 
 ## Acceptance
 
-Look at 375, 768, 1024, 1211 and 1440 px in all three languages: no sideways scrolling of the page, readable pictures. Move, zoom and hover the timeline with mouse, touch and keyboard; the page must still scroll over it. Open the rows of the menu panel, play and click through the switch, try reduced motion and the 404 page. After deployment, repeat the main steps on the public URL and confirm the current DMG destination.
+Look at 375, 768, 1024, 1211 and 1440 px in all three languages: no sideways scrolling of the page, readable pictures. The first screen of a desktop shows the whole screen saver; a phone shows the upright one, with its clock and one whole card. Move, zoom and hover the timeline with mouse, touch and keyboard; the page must still scroll over it. Open the rows of the menu panel, play and click through the switch, try reduced motion and the 404 page. After deployment, repeat the main steps on the public URL and confirm the current DMG destination.
