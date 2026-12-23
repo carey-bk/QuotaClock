@@ -24,7 +24,7 @@ struct AddServiceView: View {
             case .service(let id): AddConnectionView(model: model, providerID: id, back: back, close: close)
             case .custom: AddCustomAPIView(model: model, back: back, close: close)
             }
-        }.frame(width: 420, height: 600)
+        }.frame(width: 500)
     }
     private func back() { step = .browse }
     /// Ends the dialog, showing the new source when there is one.
@@ -78,7 +78,7 @@ struct AddServiceView: View {
                 Spacer()
                 Button(t("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(.horizontal, 20).padding(.vertical, 14)
-        }
+        }.frame(height: 600)
         .onAppear { searching = true }
         .task { signedIn = model.onboardingPreview ? Set(Self.local) : await Task.detached { LocalLogins.found() }.value }
     }
@@ -162,38 +162,63 @@ enum LocalLogins {
 
 // MARK: Steps
 
-private struct StepHeader<Trailing: View>: View {
+/// One step: whose it is, what will happen, its settings on cards, and the button for it. As tall as it needs to be.
+private struct StepPage<Trailing: View, Cards: View, Actions: View>: View {
     let id: String, name: String
+    let lead: String
     let text: WindowText
-    let back: () -> Void
-    var backDisabled = false
-    @ViewBuilder var trailing: Trailing
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(6).contentShape(Rectangle()) }
-                .buttonStyle(.plain).padding(-6).disabled(backDisabled).accessibilityLabel(text("Back"))
-            ServiceLogo(id: id, name: name); Text(name).font(.system(size: 16, design: .serif)).accessibilityAddTraits(.isHeader); Spacer()
-            trailing
-        }.padding([.horizontal, .top], 20).padding(.bottom, 4)
-    }
-}
-private struct StepFooter<Actions: View>: View {
-    let text: WindowText
+    /// What is under way; nothing can be changed meanwhile.
     var busy: String?
+    var locked = false
+    let back: () -> Void
     let cancel: () -> Void
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var cards: Cards
     @ViewBuilder var actions: Actions
     var body: some View {
-        HStack(spacing: 8) {
-            if let busy { ProgressView().controlSize(.small); Text(busy).foregroundStyle(.secondary) }
-            Spacer()
-            Button(text("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
-            actions
-        }.padding(.horizontal, 20).padding(.vertical, 14)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(6).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(-6).disabled(locked).accessibilityLabel(text("Back"))
+                ServiceLogo(id: id, name: name)
+                Text(name).font(.system(size: 18, design: .serif)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                trailing
+            }.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
+            FittingScroll(limit: 460) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(lead).font(.system(size: 12)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    cards
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                if let busy { ProgressView().controlSize(.small); Text(busy).foregroundStyle(.secondary) }
+                Spacer()
+                Button(text("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
+                actions
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+        }
     }
+}
+private struct OutwardLink: View {
+    let title: String, url: URL
+    var body: some View { Link(destination: url) { Label(title, systemImage: "arrow.up.forward").font(.system(size: 11)) }.foregroundStyle(QuotaClockColors.accent) }
 }
 private struct Problem: View {
     let message: String
-    var body: some View { Label(message, systemImage: "exclamationmark.triangle").textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { OverviewCard(padding: 12) { Label(message, systemImage: "exclamationmark.triangle").font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
+}
+/// The name a new source goes by.
+private struct NewNicknameRow: View {
+    @Binding var name: String
+    let required: Bool
+    let text: WindowText
+    var focus: FocusState<Bool>.Binding?
+    var body: some View {
+        LabeledContent(text("Nickname")) { TextField(text("Nickname"), text: $name, prompt: Text(text(required ? "Required" : "Optional"))).cardField().focused(focus) }
+        if !name.isEmpty, !NicknameRow.isValid(name, required: required) { NoteRow(text: text("Use 1–16 letters and spaces for the nickname.")) }
+        else if required { NoteRow(text: text("The nickname tells your accounts apart, for example Work or Personal.")) }
+    }
 }
 
 private struct AddConnectionView: View {
@@ -203,7 +228,6 @@ private struct AddConnectionView: View {
     let close: (String?) -> Void
     @State private var drafts: [ConnectionDraft] = []
     @State private var selected = ""
-    private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
         VStack(spacing: 0) {
             if let draft = drafts.first(where: { $0.id == selected }) { ConnectionStep(model: model, draft: draft, choices: drafts, selected: $selected, back: back, close: close).id(selected) }
@@ -223,38 +247,30 @@ private struct ConnectionStep: View {
     @State private var nickname = ""
     @State private var problem: String?
     @State private var work: Task<Void, Never>?
+    @FocusState private var typing: Bool
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var name: String {
         if case .engine(let definition) = draft.kind { return definition.name }
         return t(ProviderCatalog.name(draft.product.providerID))
     }
     var body: some View {
-        VStack(spacing: 0) {
-            StepHeader(id: draft.product.providerID, name: name, text: t, back: { undo(); back() }) {
-                if case .engine = draft.kind {
-                    Link(destination: URL(string: "https://github.com/steipete/CodexBar/blob/\(ProviderEngineCatalog.revision)/docs/providers.md")!) { Label(t("Setup guide"), systemImage: "arrow.up.forward").font(.system(size: 11)) }
-                }
-            }
-            Form {
-                Section {
-                    if choices.count > 1 { Picker(t("Product"), selection: $selected) { ForEach(choices) { Text($0.product.displayName).tag($0.id) } } }
-                    ConnectionFields(draft: draft, text: t)
-                } footer: {
-                    Text(ConnectionFields.explanation(draft, t)).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Section {
-                    TextField(t("Nickname"), text: $nickname, prompt: Text(t("Optional")))
-                    if !NicknameRow.isValid(nickname, required: false) { Text(t("Use 1–16 letters and spaces for the nickname.")).font(.system(size: 11)).foregroundStyle(.secondary) }
-                }
-                if let problem { Section { Problem(message: t(problem)) } }
-            }.formStyle(.grouped).disabled(work != nil)
-            StepFooter(text: t, busy: work == nil ? nil : t("Validating…"), cancel: { undo(); close(nil) }) {
-                // A service can be down for a moment; its settings are still worth keeping.
-                if problem != nil, work == nil { Button(t("Add Anyway"), action: finish) }
-                Button(t("Connect"), action: connect).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(work != nil || !draft.isComplete || !NicknameRow.isValid(nickname, required: false))
-            }
-        }
+        StepPage(id: draft.product.providerID, name: name, lead: ConnectionFields.explanation(draft, t), text: t, busy: work == nil ? nil : t("Validating…"),
+                 back: { undo(); back() }, cancel: { undo(); close(nil) }) {
+            if case .engine = draft.kind { OutwardLink(title: t("Setup guide"), url: URL(string: "https://github.com/steipete/CodexBar/blob/\(ProviderEngineCatalog.revision)/docs/providers.md")!) }
+            else if let page = ConnectionFields.keyPage(draft.product.id) { OutwardLink(title: t("Get an API key"), url: page) }
+        } cards: {
+            SettingsCard(title: t("Connection")) {
+                if choices.count > 1 { LabeledContent(t("Product")) { Picker(t("Product"), selection: $selected) { ForEach(choices) { Text($0.product.displayName).tag($0.id) } }.labelsHidden().fixedSize() } }
+                ConnectionFields(draft: draft, text: t, inCard: true, focus: $typing)
+                NewNicknameRow(name: $nickname, required: false, text: t)
+            }.disabled(work != nil)
+            if let problem { Problem(message: t(problem)) }
+        } actions: {
+            // A service can be down for a moment; its settings are still worth keeping.
+            if problem != nil, work == nil { Button(t("Add Anyway"), action: finish) }
+            Button(t("Connect"), action: connect).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(work != nil || !draft.isComplete || !NicknameRow.isValid(nickname, required: false))
+        }.onAppear { if case .key = draft.kind { DispatchQueue.main.async { typing = true } } }
     }
     private func connect() {
         problem = nil
@@ -284,32 +300,51 @@ private struct AddCodexView: View {
     let back: () -> Void
     let close: (String?) -> Void
     @State private var nickname = ""
+    /// Reads the login this Mac already has, for as long as nobody asks for another one.
+    @State private var usesLocal = true
+    @FocusState private var typing: Bool
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var valid: Bool { NicknameRow.isValid(nickname, required: true) }
-    private var linked: Bool { model.accounts.contains { $0.identityKey == model.currentCodexIdentity } }
+    private var offersLocal: Bool { model.currentCodexIdentity != nil && !model.accounts.contains { $0.identityKey == model.currentCodexIdentity } }
+    private var local: Bool { offersLocal && usesLocal }
+    private static let saving = "Sign in and save credentials in QuotaClock for ongoing monitoring and one-click account switching."
     var body: some View {
-        VStack(spacing: 0) {
-            StepHeader(id: "codex", name: "Codex", text: t, back: back, backDisabled: model.signingIn) { }
-            Form {
-                Section {
-                    TextField(t("Nickname"), text: $nickname, prompt: Text(t("Required"))).disabled(model.signingIn)
-                    if !nickname.isEmpty, !valid { Text(t("Use 1–16 letters and spaces for the nickname.")).font(.system(size: 11)).foregroundStyle(.secondary) }
-                } footer: { caption(t("The nickname tells your accounts apart, for example Work or Personal.")) }
-                if model.signingIn { Section { CodexSignInProgress(model: model) } }
-                else if let feedback = model.accountFeedback { Section { Problem(message: t(feedback)) } }
-                if !model.signingIn, model.currentCodexIdentity != nil, !linked {
-                    Section {
-                        LabeledContent(t("Codex on this Mac")) { Button(t("Use Current Account")) { model.linkCodex(signature: nickname) }.disabled(!valid) }
-                    } footer: { caption(t("Read your current Codex login without saving credentials. Monitoring stops when you sign out of or switch Codex accounts.")) }
-                }
-            }.formStyle(.grouped)
-            StepFooter(text: t, cancel: { if model.signingIn { model.cancelCodexSignIn() }; close(nil) }) {
-                Button(t("Sign In") + "…") { model.signInCodex(signature: nickname) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || model.signingIn || model.switchingAccountID != nil)
-                    .help(t("Sign in and save credentials in QuotaClock for ongoing monitoring and one-click account switching."))
+        StepPage(id: "codex", name: "Codex", lead: t(offersLocal ? "Choose which Codex login to show." : Self.saving), text: t, locked: model.signingIn, back: back,
+                 cancel: { if model.signingIn { model.cancelCodexSignIn() }; close(nil) }) { } cards: {
+            if model.signingIn, !local { OverviewCard { CodexSignInProgress(model: model, cancels: false) } }
+            else {
+                Group {
+                    if offersLocal {
+                        SettingsCard(title: t("Login")) {
+                            choice(true, t("Codex on this Mac"), t("Read your current Codex login without saving credentials. Monitoring stops when you sign out of or switch Codex accounts."))
+                            choice(false, t("Browser sign-in"), t(Self.saving))
+                        }
+                    }
+                    SettingsCard(title: t("New account")) { NewNicknameRow(name: $nickname, required: true, text: t, focus: $typing) }
+                }.disabled(model.signingIn)
+                if let feedback = model.accountFeedback { Problem(message: t(feedback)) }
             }
-        }.onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
+        } actions: {
+            Button(local ? t("Connect") : t("Sign In") + "…") { if local { model.linkCodex(signature: nickname) } else { model.signInCodex(signature: nickname) } }
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || model.signingIn || model.switchingAccountID != nil)
+        }
+        .onAppear { DispatchQueue.main.async { typing = true } }
+        .onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
     }
-    private func caption(_ value: String) -> some View { Text(value).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+    private func choice(_ value: Bool, _ title: String, _ detail: String) -> some View {
+        CardRow {
+            Button { usesLocal = value } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Image(systemName: usesLocal == value ? "largecircle.fill.circle" : "circle").foregroundStyle(usesLocal == value ? AnyShapeStyle(QuotaClockColors.accent) : AnyShapeStyle(.tertiary))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(.vertical, 4).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(usesLocal == value ? .isSelected : [])
+        }
+    }
 }
 
 /// Saves another Claude Code account, for its own row and for switching Terminal's `claude` to it.
@@ -318,26 +353,26 @@ private struct AddClaudeAccountView: View {
     let back: () -> Void
     let close: (String?) -> Void
     @State private var nickname = ""
+    @State private var installed = true
+    @FocusState private var typing: Bool
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var valid: Bool { NicknameRow.isValid(nickname, required: true) }
     var body: some View {
-        VStack(spacing: 0) {
-            StepHeader(id: "claude-code", name: t("Claude Code account"), text: t, back: back, backDisabled: model.signingIn) { }
-            Form {
-                Section {
-                    TextField(t("Nickname"), text: $nickname, prompt: Text(t("Required"))).disabled(model.signingIn)
-                    if !nickname.isEmpty, !valid { Text(t("Use 1–16 letters and spaces for the nickname.")).font(.system(size: 11)).foregroundStyle(.secondary) }
-                } footer: { caption(t("Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are.")) }
-                if model.signingIn { Section { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(t("Finish signing in to Claude in your browser.")).foregroundStyle(.secondary) } } }
-                else if let feedback = model.accountFeedback { Section { Problem(message: t(feedback)) } }
-            }.formStyle(.grouped)
-            StepFooter(text: t, cancel: { model.signInTask?.cancel(); close(nil) }) {
-                Button(t("Sign In") + "…") { model.signInClaude(signature: nickname) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!valid || model.signingIn || model.switchingAccountID != nil || ClaudeCodeCLI.path() == nil)
-            }
-        }.onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
+        StepPage(id: "claude-code", name: t("Claude Code account"), lead: t("Claude Code signs this account in, in your browser, and keeps it in a folder of QuotaClock's own. Your Terminal and Claude Desktop logins stay as they are."),
+                 text: t, busy: model.signingIn ? t(CodexSignInProgress.claude) : nil, locked: model.signingIn, back: back, cancel: { model.signInTask?.cancel(); close(nil) }) { } cards: {
+            SettingsCard(title: t("New account")) { NewNicknameRow(name: $nickname, required: true, text: t, focus: $typing) }.disabled(model.signingIn)
+            if !installed { Problem(message: t("Claude Code is not installed in Terminal. Install it, then try again.")) }
+            else if !model.signingIn, let feedback = model.accountFeedback { Problem(message: t(feedback)) }
+        } actions: {
+            Button(t("Sign In") + "…") { model.signInClaude(signature: nickname) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(!valid || !installed || model.signingIn || model.switchingAccountID != nil)
+        }
+        .onAppear { look(); DispatchQueue.main.async { typing = true } }
+        // It may have been installed meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
+        .onChange(of: model.providerSetup.completedSourceID) { _, source in if let source { close(source) } }
     }
-    private func caption(_ value: String) -> some View { Text(value).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+    private func look() { installed = ClaudeCodeCLI.path() != nil }
 }
 
 private struct AddCustomAPIView: View {
@@ -346,31 +381,29 @@ private struct AddCustomAPIView: View {
     let close: (String?) -> Void
     @State private var config = GenericAPIConfiguration(name: "", baseURL: "", model: "")
     @State private var key = ""
+    @FocusState private var typing: Bool
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
-        VStack(spacing: 0) {
-            StepHeader(id: "custom", name: t("Custom API"), text: t, back: back, backDisabled: model.validatingAPI) {
-                InfoButton(text: t("Only requests made through QuotaClock are counted. Requests from other apps and account quotas are not available here."))
-            }
-            Form {
-                Section {
-                    TextField(t("Provider Name"), text: $config.name)
-                    TextField(t("Base URL"), text: $config.baseURL, prompt: Text(verbatim: "https://api.example.com/v1"))
-                    SecureField(t("API Key"), text: $key)
-                    TextField(t("Model"), text: $config.model)
-                    LabeledContent(t("Protocol"), value: "Responses")
-                } footer: {
-                    Text(t("Validation sends a tiny fixed request and may incur a small API charge. Automatic refresh sends no model requests.")).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if let feedback = model.apiFeedback, !model.validatingAPI { Section { Problem(message: t(feedback)) } }
-            }.formStyle(.grouped).disabled(model.validatingAPI)
-            StepFooter(text: t, busy: model.validatingAPI ? t("Validating…") : nil, cancel: { close(nil) }) {
-                Button(t("Connect")) {
-                    let pending = config
-                    Task { if await model.validateAndAdd(pending, key: key) { key = ""; close(pending.providerID) } }
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(model.validatingAPI || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? config.endpoint()) == nil)
+        StepPage(id: "custom", name: t("Custom API"), lead: t("Validation sends a tiny fixed request and may incur a small API charge. Automatic refresh sends no model requests."),
+                 text: t, busy: model.validatingAPI ? t("Validating…") : nil, locked: model.validatingAPI, back: back, cancel: { close(nil) }) {
+            InfoButton(text: t("Only requests made through QuotaClock are counted. Requests from other apps and account quotas are not available here."))
+        } cards: {
+            SettingsCard(title: t("Connection")) {
+                LabeledContent(t("Provider Name")) { TextField(t("Provider Name"), text: $config.name, prompt: Text(t("Required"))).cardField().focused($typing) }
+                LabeledContent(t("Base URL")) { TextField(t("Base URL"), text: $config.baseURL, prompt: Text(verbatim: "https://api.example.com/v1")).cardField() }
+                LabeledContent(t("API Key")) { SecureField(t("API Key"), text: $key, prompt: Text(t("Paste the key here"))).cardField() }
+                LabeledContent(t("Model")) { TextField(t("Model"), text: $config.model, prompt: Text(t("Required"))).cardField() }
+                LabeledContent(t("Protocol")) { Text(verbatim: "Responses").foregroundStyle(.secondary) }
             }.disabled(model.validatingAPI)
-        }.interactiveDismissDisabled(model.validatingAPI)
+            if let feedback = model.apiFeedback, !model.validatingAPI { Problem(message: t(feedback)) }
+        } actions: {
+            Button(t("Connect")) {
+                let pending = config
+                Task { if await model.validateAndAdd(pending, key: key) { key = ""; close(pending.providerID) } }
+            }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(model.validatingAPI || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? config.endpoint()) == nil)
+        }
+        .onAppear { DispatchQueue.main.async { typing = true } }
+        .interactiveDismissDisabled(model.validatingAPI)
     }
 }

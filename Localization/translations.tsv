@@ -103,7 +103,6 @@ Burn-in Protection|焼き付き防止|번인 방지|Protection contre le marquag
 Preview|プレビュー|미리보기|Aperçu
 Check Widgets|ウィジェットを確認|위젯 확인|Vérifier les widgets
 Settings|設定|설정|Réglages
-Updated|更新|업데이트|Mis à jour
 Last updated|最終更新|최근 업데이트|Dernière mise à jour
 never|未実行|없음|Jamais
 Quota unavailable|利用枠を取得できません|한도를 조회할 수 없습니다|Quota indisponible
@@ -415,8 +414,6 @@ All models|すべてのモデル|모든 모델|Tous les modèles
 Reset time unavailable|リセット時刻不明|초기화 시간 알 수 없음|Réinitialisation inconnue
 +%d more limits|他 %d 件の上限|추가 한도 %d개|+%d autres limites
 Choose the signed-in Claude app on this Mac. Desktop reads its encrypted login through macOS Keychain. Open the selected app to renew an expired session, then refresh. Accounts are never mixed.|この Mac でログイン済みの Claude アプリを選択します。Desktop はキーチェーンから暗号化された認証を読み取ります。期限切れの場合は選択したアプリで再ログインしてください。アカウントは混在しません。|이 Mac에서 로그인한 Claude 앱을 선택하세요. Desktop은 키체인에서 암호화된 로그인을 읽습니다. 만료되면 선택한 앱에서 다시 로그인하세요. 계정은 혼합되지 않습니다.|Choisissez l’application Claude connectée sur ce Mac. Desktop lit la connexion chiffrée via le Trousseau. Renouvelez la session dans l’application choisie. Les comptes ne sont jamais mélangés.
-Session Remaining|セッション残量|세션 잔여량|Session restante
-SESSION RESET|セッションリセット|세션 초기화|RÉINIT. SESSION
 WEEKLY ALL|全モデル週間|전체 주간 한도|HEBDO TOUS
 WEEKLY RESET|週間リセット|주간 초기화|RÉINIT. HEBDO
 FABLE WEEKLY|Fable 週間|Fable 주간|FABLE HEBDO
@@ -448,7 +445,6 @@ At this pace, the limit runs out around %@.|このペースでは %@ ごろに�
 At this pace, the limit lasts until reset.|このペースならリセットまで持ちます。|이 속도라면 리셋까지 충분합니다.|À ce rythme, la limite tiendra jusqu’à la réinitialisation.
 PACE|ペース|속도|RYTHME
 7D TOTAL|7日合計|7일 합계|TOTAL 7 J
-Notify when a quota runs low|残りが少なくなったら通知|한도가 부족하면 알림|Notifier quand un quota devient faible
 Below %@|%@ 未満|%@ 미만|Moins de %@
 Each window alerts once per cycle, while QuotaClock is running.|各枠につき1周期に1回、QuotaClock の実行中に通知します。|QuotaClock 실행 중에 한도별로 주기마다 한 번만 알립니다.|Une seule alerte par quota et par cycle, lorsque QuotaClock est ouvert.
 %@ is running low|%@ の残りがわずかです|%@ 한도가 부족합니다|%@ : quota faible
@@ -730,7 +726,6 @@ Most used today|今日の最多モデル|오늘 최다 모델|Le plus utilisé a
 Connect your services.|サービスを接続。|서비스를 연결하세요.|Connectez vos services.
 QuotaClock reads the logins already on this Mac and leaves them as they are. Other services take a sign-in or an API key.|この Mac にあるログインを読み取るだけで、変更はしません。ほかのサービスはログインまたは API キーで追加します。|이 Mac에 있는 로그인을 읽기만 하고 바꾸지 않습니다. 다른 서비스는 로그인하거나 API 키를 입력합니다.|QuotaClock lit les connexions déjà présentes sur ce Mac sans les modifier. Les autres services demandent une connexion ou une clé API.
 No login found on this Mac. Add a service with a sign-in or an API key.|この Mac にログインが見つかりません。ログインまたは API キーでサービスを追加してください。|이 Mac에서 로그인을 찾지 못했습니다. 로그인하거나 API 키로 서비스를 추가하세요.|Aucune connexion trouvée sur ce Mac. Ajoutez un service en vous connectant ou avec une clé API.
-Notify when a quota resets|枠がリセットされたら通知|한도가 초기화되면 알림|Notifier quand un quota se réinitialise
 %1$d of %2$d shown|%2$d件中%1$d件を表示|%2$d개 중 %1$d개 표시|%1$d sur %2$d affichées
 Choose in macOS…|macOSで選択…|macOS에서 선택…|Choisir…
 Install or Update…|インストール・更新…|설치 또는 업데이트…|Installer…
@@ -770,3 +765,8 @@ Writes the figures for the widgets and the screen saver anew.|ウィジェット
 Website|ウェブサイト|웹사이트|Site web
 Back to now|現在に戻る|지금으로 돌아가기|Revenir à maintenant
 Swipe sideways or drag the bars to see earlier weeks.|左右にスワイプするかバーをドラッグすると、過去の週を表示できます。|좌우로 쓸어 넘기거나 막대를 드래그하면 이전 주를 볼 수 있습니다.|Balayez latéralement ou faites glisser les barres pour voir les semaines précédentes.
+5-Hour Remaining|5 時間枠の残り|5시간 한도 잔여량|Restant sur 5 h
+Updated just now|たった今更新|방금 업데이트됨|Mis à jour à l’instant
+Get an API key|API キーを取得|API 키 발급받기|Obtenir une clé API
+New account|新しいアカウント|새 계정|Nouveau compte
+Choose which Codex login to show.|表示する Codex のログインを選んでください。|표시할 Codex 로그인을 선택하세요.|Choisissez la connexion Codex à afficher.

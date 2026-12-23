@@ -632,7 +632,7 @@ private struct CycleHoverLayer: View {
         if date < geometry.now.addingTimeInterval(-3_600), let value = turn.remaining(at: date) { line(text("Left at %@", text.date(date, "MM/dd HH:mm")), QuotaFormat.percentage(value)) }
         ForEach(text.notes(on: turn, cause(turn, lane), service: lane.source.title), id: \.self) { note($0) }
         if turn.isRunning, case .runsOut(let end) = lane.window?.pace, end > geometry.now { note(text("At this pace, the limit runs out around %@.", text.clock(end))) }
-        if turn.isRunning, lane.source.isStale, let read = lane.source.updatedAt { note(text("Updated %@", text.ago(read, now: geometry.now))) }
+        if turn.isRunning, lane.source.isStale, let read = lane.source.updatedAt { note(text.updated(read, now: geometry.now)) }
     }
     private func line(_ title: String, _ value: String, quiet: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -79,7 +79,6 @@ struct ProviderCard: View {
     var primaryLabel: String { AppText.value(provider.map(SourcePresentation.headlineLabel) ?? "Remaining", language) }
     var resetLabel: String {
         guard let primary else { return "" }
-        if isClaude { return AppText.value("SESSION RESET", language) }
         let key = primary.windowDuration == 18_000 || (primary.id.lowercased().contains("5h") || primary.id == "five_hour") ? "5H RESET" :
             primary.windowDuration == 604_800 || primary.displayName.lowercased().contains("week") ? "WEEK RESET" : "RESET"
         return AppText.value(key, language)

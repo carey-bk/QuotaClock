@@ -101,7 +101,7 @@ final class SourcePresentationTests: XCTestCase {
             limit("five_hour", "Session", 63, left: 1000, window: 18_000)]), now: now)
         XCTAssertEqual(value.title, "Claude")
         XCTAssertEqual(value.headline, "63%")
-        XCTAssertEqual(value.headlineLabel, "Session Remaining")
+        XCTAssertEqual(value.headlineLabel, "5-Hour Remaining")
     }
     func testStatusSeparatesStaleSignInAndEmpty() {
         let limits = [limit("s", "5-hour", 40, left: 9_000, window: 18_000, primary: true)]

@@ -270,7 +270,7 @@ final class Phase4Tests: XCTestCase {
         XCTAssertEqual(result.hero?.primaryMeter?.formattedValue, "¥88.20")
         XCTAssertTrue(result.hero?.limits.isEmpty == true)
         let json = String(decoding: try SnapshotStore.encode(result.displayProjection()), as: UTF8.self)
-        for forbidden in ["FIXTURE_SECRET", "Authorization", "lastAttempt", "profileID", "windowDuration"] { XCTAssertFalse(json.contains(forbidden)) }
+        for forbidden in ["FIXTURE_SECRET", "Authorization", "lastAttempt", "profileID"] { XCTAssertFalse(json.contains(forbidden)) }
         let roundTrip = try output.shared.read()
         XCTAssertEqual(roundTrip.hero?.selectedProduct?.id, api.id)
         XCTAssertEqual(roundTrip.hero?.primaryMeter?.id, "balance.CNY")

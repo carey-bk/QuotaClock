@@ -24,6 +24,7 @@ struct WindowText: Equatable {
         let formatter = RelativeDateTimeFormatter(); formatter.locale = locale
         return formatter.localizedString(for: date, relativeTo: now)
     }
+    func updated(_ date: Date, now: Date) -> String { now.timeIntervalSince(date) < 60 ? self("Updated just now") : self("Updated %@", ago(date, now: now)) }
     func duration(_ seconds: TimeInterval) -> String {
         var calendar = Calendar.current; calendar.locale = locale
         let formatter = DateComponentsFormatter(); formatter.calendar = calendar; formatter.unitsStyle = .full

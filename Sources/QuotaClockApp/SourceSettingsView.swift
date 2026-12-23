@@ -8,7 +8,6 @@ struct SourceSettingsView: View {
     let source: SourcePresentation
     @State private var drafts: [ConnectionDraft] = []
     @State private var confirmingRemoval = false
-    @State private var height: CGFloat = 240
     @Environment(\.dismiss) private var dismiss
     private var t: WindowText { WindowText(language: model.preferences.language) }
     private var account: ProviderAccount? { model.accounts.first { $0.sourceID == source.id } }
@@ -28,10 +27,7 @@ struct SourceSettingsView: View {
                 SourceTitle(source: source, label: source.accountLabel, size: 18)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
-            // As tall as its rows, up to what fits any screen.
-            ScrollView {
-                cards.padding(.horizontal, 20).padding(.vertical, 2).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            }.frame(height: min(height, 520)).scrollBounceBehavior(.basedOnSize)
+            FittingScroll { cards }
             HStack {
                 if source.isRememberedLogin {
                     // Its history and last figures only; the login itself stays with the service.

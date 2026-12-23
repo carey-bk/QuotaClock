@@ -3,7 +3,12 @@ import SwiftUI
 @testable import QuotaCore
 
 /// The app's own window scenes, fed with a copy of this Mac's exported figures. Nothing is refreshed, saved or signed in.
+/// Goes on without a window, as the app does.
+private final class CheckDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
 @main struct CheckWindows: App {
+    @NSApplicationDelegateAdaptor(CheckDelegate.self) private var delegate
     @StateObject private var model = Check.model
     var body: some Scene {
         Window("QuotaClock", id: AppNavigator.mainWindow) { QuotaClockRootView(model: model, flow: Check.flow) }
@@ -303,6 +308,32 @@ import SwiftUI
     private static func expect(_ condition: Bool, _ message: String) { print(condition ? "ok   \(message)" : "FAIL \(message)"); if !condition { failures += 1 } }
     private static var failures = 0
 
+    /// The window comes back as large as it was left, also with the sidebar hidden or on another page.
+    private static func checkReopening() async {
+        let navigator = AppNavigator.shared
+        func size() -> NSSize { front?.frame.size ?? .zero }
+        func reopen(_ what: String, _ open: () -> Void) async {
+            let before = size()
+            front?.close(); _ = await until { front == nil }; await settle(700)
+            open(); _ = await until { front.map(isMain) == true }; await settle(900)
+            expect(abs(size().width - before.width) < 1 && abs(size().height - before.height) < 1, "\(what): \(Int(before.width))x\(Int(before.height)) comes back as \(Int(size().width))x\(Int(size().height))")
+        }
+        await settle(900)
+        await reopen("closed and opened") { navigator.showMain(.overview) }
+        await reopen("a second time") { navigator.showMain() }
+        await reopen("on the settings") { navigator.showSettings(.about) }
+        navigator.destination = .overview; await settle()
+        NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil); await settle(900)
+        await reopen("with a hidden sidebar") { navigator.showMain(.overview) }
+        front?.setContentSize(NSSize(width: 1100, height: 860)); await settle()
+        await reopen("after another size") { navigator.showMain(.overview) }
+        navigator.addService(); _ = await until { front?.attachedSheet != nil }; await settle(700)
+        navigator.addingService = false; _ = await until { front?.attachedSheet == nil }; await settle()
+        await reopen("after a dialog") { navigator.showMain(.overview) }
+        front?.miniaturize(nil); await settle(1_200); navigator.showMain(); await settle(1_200)
+        expect(abs(size().width - 1100) < 1, "minimised and back: \(Int(size().width))")
+        print(failures == 0 ? "PASS" : "\(failures) failure(s)")
+    }
     static func run() async {
         await loadActivity()
         let navigator = AppNavigator.shared, tall = option("--height").flatMap(Double.init)
@@ -333,6 +364,7 @@ import SwiftUI
             front.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.minY + 10))
             front.setContentSize(NSSize(width: wide ?? 1020, height: tall ?? 720))
         }
+        if args.contains("--reopen") { await checkReopening(); exit(failures == 0 ? 0 : 1) }
         if let rounds = option("--sidebar").flatMap(Int.init) { await settle(800); await checkSidebar(rounds); exit(failures == 0 ? 0 : 1) }
         if let rounds = option("--swipes").flatMap(Int.init) { await settle(800); await checkSwipes(rounds); exit(failures == 0 ? 0 : 1) }
         // "--click" operates the overview when only that is photographed.
@@ -373,6 +405,34 @@ import SwiftUI
         }
         navigator.addService(); expect(await until { front?.attachedSheet != nil }, "adding a service opens the dialog"); await capture("3-add")
         navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        // Going on to a service and back again: the dialog follows what it holds, and the cursor is where to type.
+        if option("--only") == nil || option("--only") == "3-steps" {
+            navigator.addService(); _ = await until { front?.attachedSheet != nil }; await settle(900)
+            await click(200, 165, in: front?.attachedSheet)
+            expect(await until { (front?.attachedSheet?.frame.height ?? 999) < 450 }, "a chosen service makes the dialog as small as its step"); await settle(600)
+            expect(front?.attachedSheet?.firstResponder is NSTextView, "the cursor is in the first field"); await capture("3-steps-1")
+            await click(31, 34, in: front?.attachedSheet)
+            expect(await until { (front?.attachedSheet?.frame.height ?? 0) > 590 }, "the way back leads to the whole list"); await settle(600); await capture("3-steps-2")
+            navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        }
+        // Codex with a login of this Mac that is not listed yet, while someone signs in, and after that failed.
+        if option("--only").map({ $0 == "3-codex" }) ?? true {
+            let accounts = model.accounts, identity = model.currentCodexIdentity
+            model.currentCodexIdentity = "another"
+            navigator.addService(.codex); _ = await until { front?.attachedSheet != nil }; await capture("3-codex-local")
+            model.accountFeedback = "Request timed out"; await capture("3-codex-problem")
+            navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+            model.currentCodexIdentity = nil; model.accountFeedback = nil; model.signingIn = true
+            navigator.addService(.codex); _ = await until { front?.attachedSheet != nil }; await capture("3-codex-signing"); model.signingIn = false
+            navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+            model.accounts = accounts; model.currentCodexIdentity = identity
+        }
+        // Every kind of second step; "--empty" offers the services that are connected on this Mac as well.
+        let steps: [(String, AddServiceView.Step)] = [("codex", .codex), ("claude", .claudeAccount), ("custom", .custom)] + ["claude-code", "antigravity", "gemini", "deepseek", "kimi", "glm", "bailian", "engine-grok", "engine-openrouter"].map { ($0, .service($0)) }
+        for (name, step) in steps where option("--only").map({ "3-add-\(name)".hasPrefix($0) || $0.hasPrefix("3-add-\(name)") }) ?? true {
+            navigator.addService(step); expect(await until { front?.attachedSheet != nil }, "the step for \(name) opens"); await capture("3-add-\(name)")
+            navigator.addingService = false; _ = await until { front?.attachedSheet == nil }
+        }
         front?.close()
         expect(await until { front == nil }, "main window closes, the app goes on")
         for page in SettingsPage.allCases {

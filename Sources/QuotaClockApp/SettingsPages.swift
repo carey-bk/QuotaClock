@@ -113,7 +113,7 @@ private struct PictureRow<Pictures: View>: View {
     }
 }
 /// Remarks and problems, smaller than the rows.
-private struct NoteRow: View {
+struct NoteRow: View {
     let text: String
     var body: some View { CardRow { Text(text).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) } }
 }

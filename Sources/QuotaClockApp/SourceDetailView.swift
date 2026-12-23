@@ -66,7 +66,7 @@ struct SourceDetailView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if enabled { Text([source.updatedAt.map { t("Updated %@", t.ago($0, now: now)) }, pace].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2) }
+            if enabled { Text([source.updatedAt.map { t.updated($0, now: now) }, pace].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2) }
             Spacer(minLength: 0)
             Button { navigator.editingSource = true } label: { Label(t("Source Settings"), systemImage: "slider.horizontal.3") }.fixedSize()
         }.padding(.horizontal, 2)
@@ -258,6 +258,7 @@ struct SourceDetailView: View {
 struct CodexSignInProgress: View {
     static let claude = "Finish signing in to Claude in your browser."
     @ObservedObject var model: SnapshotController
+    var cancels = true
     @State private var copied = false
     private var t: WindowText { WindowText(language: model.preferences.language) }
     var body: some View {
@@ -276,7 +277,7 @@ struct CodexSignInProgress: View {
                     }
                 }
                 Spacer()
-                Button(t("Cancel")) { model.cancelCodexSignIn() }
+                if cancels { Button(t("Cancel")) { model.cancelCodexSignIn() } }
             }
         }.onChange(of: model.signInPrompt?.url) { _, _ in copied = false }
     }

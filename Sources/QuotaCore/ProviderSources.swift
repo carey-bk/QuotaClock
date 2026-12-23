@@ -155,7 +155,7 @@ public enum ClaudeQuotaParser {
         }
         var windows: [LimitWindow] = []
         // Named windows remain authoritative for session/all-model usage; scoped rows supplement them.
-        for (key, name) in [("five_hour", "Session"), ("seven_day", "Weekly"),
+        for (key, name) in [("five_hour", "5-hour"), ("seven_day", "Weekly"),
                              ("seven_day_opus", "Opus Weekly"), ("seven_day_sonnet", "Sonnet Weekly")] {
             guard let item = JSONField.object(buckets[key]) else { continue }
             windows.append(LimitWindow(id: key, displayName: name,
@@ -174,7 +174,7 @@ public enum ClaudeQuotaParser {
             let id: String
             let name: String
             switch kind {
-            case "session": id = "five_hour"; name = "Session"
+            case "session": id = "five_hour"; name = "5-hour"
             case "weekly_all": id = "seven_day"; name = "Weekly"
             default:
                 guard let identity = [modelID, label].compactMap({ $0 }).first(where: { !$0.isEmpty }) else {

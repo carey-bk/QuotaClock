@@ -138,9 +138,16 @@ struct ConnectionFields: View {
     var inCard = false
     /// Puts the explanation beside the field, where no heading carries it.
     var explains = false
+    /// Puts the cursor into the key, where that is all there is to enter.
+    var focus: FocusState<Bool>.Binding?
     @State private var showsAdvanced = false
     static func method(_ source: String, _ t: WindowText) -> String {
         t(["auto": "Automatic", "api": "API Key", "web": "Browser sign-in", "cli": "Command-line sign-in", "oauth": "Account authorization", "statusline": "App on this Mac"][source] ?? source)
+    }
+    /// Where a service hands out its keys.
+    static func keyPage(_ product: String) -> URL? {
+        ["deepseek.api": "https://platform.deepseek.com/api_keys", "glm.coding-plan": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys", "kimi.code": "https://www.kimi.com/code/console",
+         "kimi.api": "https://platform.kimi.com/console/api-keys", "kimi.api-international": "https://platform.kimi.ai/console/api-keys"][product].flatMap(URL.init)
     }
     /// The long explanation, shown on request.
     static func explanation(_ draft: ConnectionDraft, _ t: WindowText) -> String {
@@ -156,7 +163,7 @@ struct ConnectionFields: View {
     }
     var body: some View {
         switch draft.kind {
-        case .key: field("API Key", prompt: draft.hasSavedKey ? "Saved. Enter a new one to replace it" : "Paste the key here", $draft.key, secure: true)
+        case .key: field("API Key", prompt: draft.hasSavedKey ? "Saved. Enter a new one to replace it" : "Paste the key here", $draft.key, secure: true).focused(focus)
         case .engine(let definition): engine(definition)
         case .cli: field("CLI profile", prompt: nil, $draft.profile)
         case .claude: picker("Login source", $draft.claudeSource) { Text("Claude Code CLI").tag("code"); Text("Claude Desktop").tag("desktop") }
@@ -211,8 +218,9 @@ struct ConnectionFields: View {
 }
 
 extension View {
+    @ViewBuilder func focused(_ focus: FocusState<Bool>.Binding?) -> some View { if let focus { focused(focus) } else { self } }
     /// A text field in a settings card looks like the value it holds, at the end of its row.
-    func cardField() -> some View { labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: 320) }
+    func cardField() -> some View { labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).frame(maxWidth: 260) }
 }
 
 /// The Google sign-in that the Gemini app's usage page is read with.

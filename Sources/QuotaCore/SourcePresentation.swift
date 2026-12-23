@@ -159,7 +159,7 @@ public struct SourcePresentation: Identifiable, Equatable, Sendable {
         return nil
     }
     public static func headlineLabel(_ provider: ProviderQuota) -> String {
-        if provider.baseProviderID == "claude-code" { return "Session Remaining" }
+        if provider.baseProviderID == "claude-code" { return "5-Hour Remaining" }
         guard let meter = provider.primaryMeter else { return provider.primaryBalance == nil ? "Remaining" : "Balance" }
         return meter.kind == .usage || meter.kind == .spend ? meter.displayName : meter.label
     }

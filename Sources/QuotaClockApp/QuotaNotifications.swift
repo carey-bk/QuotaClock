@@ -156,8 +156,9 @@ struct QuotaNotificationSettings: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(t("Notify when a quota resets"), isOn: binding(\.reset))
-            Toggle(t("Notify when a quota runs low"), isOn: binding(\.low))
+            Text(t("Quota alerts")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            Toggle(t("Service quota resets"), isOn: binding(\.reset))
+            Toggle(t("Quota is low"), isOn: binding(\.low))
             if notifications.anyEnabled && !notifications.authorized { permission }
             if notifications.failed { Text(t("Notification request failed. Please try again.")).font(.system(size: 11)).foregroundStyle(.secondary) }
         }

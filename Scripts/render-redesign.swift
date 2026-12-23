@@ -218,7 +218,7 @@ enum RedesignFixtures {
         return value
     }
     static var claude: ProviderQuota {
-        quota("claude-code", "Claude Code", plan: "Pro", limits: [limit("five_hour", "Session", 63, resetIn: 1.8, window: 18_000, primary: true),
+        quota("claude-code", "Claude Code", plan: "Pro", limits: [limit("five_hour", "5-hour", 63, resetIn: 1.8, window: 18_000, primary: true),
             limit("seven_day", "Weekly", 72, resetIn: 60, window: 604_800)], nickname: "Studio") { $0.usage = usage(.claudeDesktop) }
     }
     static var antigravity: ProviderQuota {
@@ -235,8 +235,8 @@ enum RedesignFixtures {
         [("codex", codex("Alpha", 87, 20, current: true)),
          ("codex-plain", quota("codex", "Codex", plan: "Plus", limits: [limit("5h", "5-hour", 19, resetIn: 2, window: 18_000, primary: true)])),
          ("claude", claude),
-         ("claude-nologs", quota("claude-code", "Claude Code", plan: "Pro", limits: [limit("five_hour", "Session", 8, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800)])),
-         ("claude-max", quota("claude-code", "Claude Code", plan: "Max 20x", limits: [limit("five_hour", "Session", 55, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800), limit("weekly_scoped.fable", "Fable Weekly", 33, resetIn: 60, window: 604_800)]) { $0.usage = usage(.claudeCLI); $0.bankResetCount = 3 }),
+         ("claude-nologs", quota("claude-code", "Claude Code", plan: "Pro", limits: [limit("five_hour", "5-hour", 8, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800)])),
+         ("claude-max", quota("claude-code", "Claude Code", plan: "Max 20x", limits: [limit("five_hour", "5-hour", 55, resetIn: 3, window: 18_000, primary: true), limit("seven_day", "Weekly", 41, resetIn: 60, window: 604_800), limit("weekly_scoped.fable", "Fable Weekly", 33, resetIn: 60, window: 604_800)]) { $0.usage = usage(.claudeCLI); $0.bankResetCount = 3 }),
          ("antigravity", antigravity), ("deepseek", deepSeek),
          ("kimi", quota("kimi", "Kimi", plan: "Allegro", limits: [limit("5h", "5-hour", 71, resetIn: 2, window: 18_000, primary: true), limit("week", "Weekly", 38, resetIn: 80, window: 604_800)]) { $0.trend = trend("5h", [100, 96, 88, 71, 60, 41, 100, 93, 80, 80, 75, 71]) }),
          ("glm", quota("glm", "GLM / Zhipu", limits: [limit("tokens", "5-hour", 93, resetIn: 4, window: 18_000, primary: true)])),

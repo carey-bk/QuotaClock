@@ -93,7 +93,7 @@ final class Phase2Tests: XCTestCase {
         let data = try fixture("Claude/usage-object.json")
         let good = ClaudeProviderAdapter(credential: { "test-only" }, client: SequenceHTTPClient(data: data, statuses: [200]))
         let result = try await good.fetchQuota(at: .now)
-        XCTAssertEqual(result.primaryLimit?.displayName, "Session")
+        XCTAssertEqual(result.primaryLimit?.displayName, "5-hour")
         let auth = ClaudeProviderAdapter(credential: { "test-only" }, client: SequenceHTTPClient(data: data, statuses: [401]))
         do { _ = try await auth.fetchQuota(at: .now); XCTFail("Expected auth failure") }
         catch ProviderFetchError.authenticationRequired { }
@@ -127,7 +127,7 @@ final class Phase2Tests: XCTestCase {
         let coordinator = ProviderRefreshCoordinator(adapters: [adapter], publisher: writer, existing: nil, enabled: ["claude-code"])
         await coordinator.refreshAll(manual: true) { _ in }
         let first = await coordinator.current()
-        XCTAssertEqual(first.hero?.primaryLimit?.displayName, "Session")
+        XCTAssertEqual(first.hero?.primaryLimit?.displayName, "5-hour")
         await coordinator.refreshAll(manual: true) { _ in }
         let throttled = await coordinator.current()
         XCTAssertEqual(throttled.providers[0].health?.state, .healthy, "A 429 on fresh data keeps showing it as current")

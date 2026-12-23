@@ -224,7 +224,7 @@ public struct DisplaySnapshot: Sendable {
             let limits = source.limits.map {
                 LimitWindow(id: $0.id, displayName: $0.displayName,
                     remainingPercentage: $0.remainingPercentage, resetAt: $0.resetAt,
-                    windowDuration: nil, isPrimary: $0.isPrimary)
+                    windowDuration: $0.windowDuration, isPrimary: $0.isPrimary)
             }
             var safe = ProviderQuota(id: source.id, displayName: source.displayName,
                 planName: source.planName, limits: limits,
@@ -250,7 +250,7 @@ public struct DisplaySnapshot: Sendable {
                     meters: product.meters.map { meter in
                         Meter(id: meter.id, displayName: meter.displayName, kind: meter.kind, value: meter.value,
                               total: meter.total, remaining: meter.remaining, unit: meter.unit, currency: meter.currency,
-                              resetAt: meter.resetAt, primaryEligible: meter.primaryEligible, updatedAt: meter.updatedAt,
+                              resetAt: meter.resetAt, windowDuration: meter.windowDuration, primaryEligible: meter.primaryEligible, updatedAt: meter.updatedAt,
                               reliability: meter.reliability)
                     }, at: product.metricChangedAt, defaultMeterID: product.defaultMeterID, planName: product.planName)
                 if let health = product.health {

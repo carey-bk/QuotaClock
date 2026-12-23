@@ -106,6 +106,17 @@ struct ServiceLogo: View {
         }.frame(width: size, height: size).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
     }
 }
+/// As tall as what it holds, up to what fits any screen; from there on it scrolls.
+struct FittingScroll<Content: View>: View {
+    var limit: CGFloat = 520
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat = 160
+    var body: some View {
+        ScrollView {
+            content().padding(.horizontal, 20).padding(.vertical, 2).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }.frame(height: min(height, limit)).scrollBounceBehavior(.basedOnSize)
+    }
+}
 /// Keeps long explanations out of the page until someone asks.
 struct InfoButton: View {
     let text: String

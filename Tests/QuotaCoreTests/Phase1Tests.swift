@@ -40,6 +40,20 @@ final class Phase1Tests: XCTestCase {
             XCTAssertNil(value.bankResetExpiresAt); XCTAssertEqual(value.bankResetCount, 3)
         }
     }
+    /// The saver tells the 5-hour from the weekly quota by their length, whatever a service calls them.
+    func testDisplayExportKeepsTheLengthOfAWindow() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let quota = ProviderQuota(id: "gemini", displayName: "Gemini", planName: "Pro", limits: [
+            LimitWindow(id: "five-hour", displayName: "5 Hour", remainingPercentage: 80, resetAt: now.addingTimeInterval(7_200), windowDuration: 18_000),
+            LimitWindow(id: "weekly", displayName: "Weekly", remainingPercentage: 99, resetAt: now.addingTimeInterval(500_000), windowDuration: 604_800, isPrimary: true)
+        ], lastUpdated: now)
+        var source = quota; source.products = [ProductMigration.product(quota)]
+        let exported = DisplaySnapshot(from: QuotaSnapshot(generatedAt: now, providers: [source])).value.providers[0]
+        let columns = SourcePresentation(exported, now: now).rowColumns
+        XCTAssertEqual(columns?.fiveHour?.remaining, 80); XCTAssertEqual(columns?.weekly?.remaining, 99)
+        XCTAssertEqual(exported.products?.first?.meters.map(\.windowDuration), source.products?.first?.meters.map(\.windowDuration))
+        XCTAssertEqual(exported.products?.first?.meters.compactMap(\.windowDuration).count, 2)
+    }
     func testCodexMappingAndBounds() throws {
         let quota = try CodexQuotaParser.parse(fixture("Codex/rate-limits.json"), at: .now)
         XCTAssertEqual(quota.planName, "Plus")
@@ -67,10 +81,10 @@ final class Phase1Tests: XCTestCase {
     }
     func testClaudeTerminologyAndShapes() throws {
         let object = try ClaudeQuotaParser.parse(fixture("Claude/usage-object.json"), at: .now)
-        XCTAssertEqual(object.limits.map(\.displayName), ["Session", "Weekly", "Sonnet Weekly"])
+        XCTAssertEqual(object.limits.map(\.displayName), ["5-hour", "Weekly", "Sonnet Weekly"])
         XCTAssertEqual(object.limits.map(\.remainingPercentage), [91, 63.75, 50])
         let rows = try ClaudeQuotaParser.parse(fixture("Claude/usage-rows.json"), at: .now)
-        XCTAssertEqual(rows.limits.map(\.displayName), ["Session", "Weekly", "Fable Weekly"])
+        XCTAssertEqual(rows.limits.map(\.displayName), ["5-hour", "Weekly", "Fable Weekly"])
         XCTAssertEqual(rows.limits.map(\.remainingPercentage), [95, 86, 84])
     }
     func testQuotaChangeIgnoresFreshnessAndHealth() {
@@ -99,7 +113,6 @@ final class Phase1Tests: XCTestCase {
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("SECRET_FIXTURE_TOKEN"))
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("totalTokens"))
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("lastAttempt"))
-        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("windowDuration"))
     }
     func testPartialSuccessAndLastKnown() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

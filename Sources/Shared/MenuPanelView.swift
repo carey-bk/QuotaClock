@@ -248,7 +248,11 @@ struct MenuPanelView: View {
                 HStack(spacing: 3) { Text(t("Retry")); Text(retry, style: .relative) }.font(.system(size: 9))
             }
         } else if let date {
-            Text("\(t(sources.contains(where: \.isStale) ? "Stale" : "Updated")) \(date, style: .relative)").monospacedDigit().lineLimit(1)
+            let text = WindowText(language: language), stale = sources.contains(where: \.isStale)
+            TimelineView(.periodic(from: date, by: 60)) { context in
+                let now = max(context.date, Date())
+                Text(stale ? t("Stale") + " · " + text.ago(date, now: now) : text.updated(date, now: now)).monospacedDigit().lineLimit(1)
+            }
         }
     }
     private func glassButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
