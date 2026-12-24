@@ -275,12 +275,17 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
 
  // MARK: Size
  function size() {
-  const narrow = phone.matches, width = narrow ? host.clientWidth : 1040, scale = host.clientWidth / width;
+  // The three desktop sizes macOS offers on this screen: the default one, and the two with larger text for smaller pictures.
+  const narrow = phone.matches, wide = host.clientWidth, width = narrow ? wide : wide >= 1000 ? 1512 : wide >= 760 ? 1352 : 1147, scale = wide / width;
   mac.classList.toggle('is-phone', narrow); mac.style.setProperty('--panel', Math.min(.93, (width - 10) / 360).toFixed(3));
+  mac.style.setProperty('--glass', width / 1512); mac.style.setProperty('--bar', narrow ? '30px' : `${37 * width / 1512}px`);
   mac.style.width = `${width}px`; mac.style.height = `${host.clientHeight / scale}px`; mac.style.transform = narrow ? 'none' : `scale(${scale})`;
  }
  let before = null;
  const resized = () => { size(); const now = `${phone.matches}/${phone.matches ? host.clientWidth : ''}`; if (before !== now) { if (before?.split('/')[0] !== now.split('/')[0]) { axis = null; frame.classList.toggle('has-side', !phone.matches); } before = now; draw(); } };
  new ResizeObserver(resized).observe(host); resized();
+ // The window glides to its full size and back. Its curves are drawn for the width it ends with.
+ let settled = 0, width = frame.clientWidth;
+ new ResizeObserver(() => { clearTimeout(settled); settled = setTimeout(() => { if (width !== frame.clientWidth) { width = frame.clientWidth; draw(); } }, 80); }).observe(frame);
  let first = true; world.on(() => { if (first) first = false; else draw(); });
 }

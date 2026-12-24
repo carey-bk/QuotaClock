@@ -31,7 +31,7 @@ The Pages workflow builds, validates and deploys `_site/` on changes to the webs
 - `assets/native/`: pictures of the app for browsers without JavaScript; see its README.
 - `assets/devices/`: the two devices. `display.webp` is drawn by `Scripts/render-display.py` in Blender; the MacBook comes from LS Graphics, whose terms are beside it. Both are empty frames. The places of their screens are at the head of `demo/demo.css`.
 
-Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available. The page itself requests nothing from other sites. There are no analytics, third-party fonts, web frameworks or WebGL dependencies.
+Download buttons stay plain links. On a Mac, an installation guide opens after the click; on phones, tablets and other systems the button offers to share or copy the page link instead, with the DMG still available. The page itself requests nothing from other sites. There are no analytics, third-party fonts or web frameworks. The glass of the header, the download button and the service card is one WebGL script, loaded after the page; see `glass/README.md`.
 
 ## The interfaces of the app
 

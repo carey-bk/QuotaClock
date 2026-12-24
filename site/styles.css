@@ -72,10 +72,11 @@ main:focus{outline:none}
 
 /* Opening: words on the left, the screen saver on the right */
 .anchor{position:absolute;top:0}
-.hero{position:relative;display:grid;grid-template-columns:minmax(0,.6fr) minmax(0,1fr);gap:clamp(32px,3.6vw,64px);align-items:center;width:min(1680px,100% - 64px);margin-inline:auto;padding-block:clamp(36px,3.2vw,50px) clamp(24px,2.4vw,36px)}
+/* The words begin where every section begins; the display may reach further to the right. */
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,.5fr) minmax(0,1fr);gap:clamp(32px,3.6vw,64px);align-items:center;padding:clamp(36px,3.2vw,50px) max(32px,50% - 840px) clamp(24px,2.4vw,36px) max(32px,50% - 600px)}
 #timeline{padding-top:clamp(48px,4.4vw,68px)}
-.hero h1{font-size:clamp(42px,4.7vw,68px);line-height:1.06}
-@media(min-width:861px){html:lang(en) .hero h1{font-size:clamp(32px,3.8vw,68px)}}
+.hero h1{font-size:clamp(50px,6.2vw,96px);line-height:1.08}
+@media(min-width:861px){html:lang(en) .hero h1{font-size:clamp(34px,4.3vw,70px)}}
 .hero-copy>p:not(.system-note){max-width:520px;margin-top:24px;color:#565852;font-size:clamp(17px,1.4vw,20px);line-height:1.6;text-wrap:balance}
 .hero .actions{margin-top:32px}
 .system-note{margin-top:18px;color:var(--muted);font-size:14px}
@@ -149,6 +150,7 @@ main:focus{outline:none}
 .surface{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:clamp(40px,7vw,104px);align-items:center}
 .surface-copy>p{max-width:520px;margin-top:22px;color:var(--muted);font-size:clamp(18px,1.6vw,21px);line-height:1.5;text-wrap:pretty}
 .surface-copy h2,.switch-copy h2{font-size:clamp(36px,4.2vw,56px)}
+@media(min-width:981px){html:lang(en) :is(.surface-copy,.switch-copy) h2{font-size:clamp(32px,5vw - 17px,56px)}}
 .surface-copy h3{margin-top:36px;font:500 15px/1.4 var(--sans);letter-spacing:0;color:var(--muted)}
 .icon-styles{display:grid;margin-top:10px;border-bottom:1px solid var(--line)}
 .icon-styles button{display:grid;grid-template-columns:96px 1fr auto;align-items:center;gap:18px;min-height:54px;padding:0;border:0;border-top:1px solid var(--line);background:none;color:var(--muted);font-size:15px;text-align:left}
@@ -274,6 +276,10 @@ dialog .actions{margin:20px 0 6px}
  .nav-toggle[aria-expanded=true] span:first-child{transform:translateY(4.25px) rotate(45deg)}
  .nav-toggle[aria-expanded=true] span:last-child{transform:translateY(-4.25px) rotate(-45deg)}
  .nav-glass{inset:8px -12px}
+ .surface,.switching{grid-template-columns:minmax(0,1fr)}
+ .surface{gap:32px}
+ .surface-copy{order:-1}
+ .scene{width:100%;max-width:520px;margin-inline:auto}
  .site-header nav{display:none;position:absolute;top:calc(100% + 2px);inset-inline:-12px;border-radius:24px;flex-direction:column;align-items:stretch;gap:0;max-height:calc(100dvh - 86px);overflow:auto;padding:8px 24px 28px;border:1px solid var(--line);background:var(--paper);box-shadow:0 18px 30px -18px #3a322033;font-size:18px}
  .site-header nav.open{display:flex}
  .site-header nav>a:not(.button){padding:13px 0;border-bottom:1px solid var(--line)}
@@ -281,11 +287,8 @@ dialog .actions{margin:20px 0 6px}
  .site-header .button.small{min-height:48px;font-size:16px}
 }
 @media(max-width:860px){
- .hero,.surface,.switching,.faq{grid-template-columns:minmax(0,1fr)}
+ .hero,.faq{grid-template-columns:minmax(0,1fr)}
  .hero-copy>p:not(.system-note){max-width:620px}
- .surface{gap:32px}
- .surface-copy{order:-1}
- .scene{width:100%;max-width:520px;margin-inline:auto}
  .display{width:min(100%,680px)}
 }
 @media(max-width:640px){
@@ -294,7 +297,7 @@ dialog .actions{margin:20px 0 6px}
  :root{--radius:22px}
  html:lang(en) :is(.section-heading,.switch-copy,.surface-copy) br{display:none}
  /* A phone shows the upright display, down to the end of its first card: the clock and one whole card stay readable. */
- .hero{width:calc(100% - 40px);gap:30px;padding-top:26px}
+ .hero{gap:30px;padding:26px 20px 24px}
  html:lang(en) .hero h1{font-size:clamp(30px,10vw,54px)}
  .hero-copy>p:not(.system-note){margin-top:16px;font-size:16px}
  .hero .actions{gap:10px;margin-top:22px}

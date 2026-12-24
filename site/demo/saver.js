@@ -68,7 +68,7 @@ for (const host of document.querySelectorAll('[data-widgets]')) {
   for (const [tile, inner] of tiles) { const kind = tile.dataset.widget; inner.innerHTML = kinds[kind](); tile.setAttribute('aria-label', `${kind === 'overview' ? t('Overview') : sourceOf(picked).full} · ${t('Open in the app')}`); }
   pick.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.account === picked)));
  }
- pick.innerHTML = sources.map(source => `<button type="button" data-account="${source.id}">${mark(source.file)}<span>${named(source)}</span></button>`).join('');
+ pick.innerHTML = services.map(service => membersOf(service)[0]).map(source => `<button type="button" data-account="${source.id}">${mark(source.file)}<span>${source.title}</span></button>`).join('');
  pick.addEventListener('click', event => { const button = event.target.closest('button'); if (!button) return; picked = button.dataset.account; draw(); });
  draw();
 }

@@ -30,14 +30,15 @@ def material(name, color, metallic, rough, **more):
     b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Metallic'].default_value = metallic; b.inputs['Roughness'].default_value = rough
     for k, v in more.items(): b.inputs[k.replace('_', ' ')].default_value = v
     return mat
-alu = material('aluminium', (.80, .80, .81), 1, .34)
+# Blasted aluminium: it spreads the light, no lamp shows as a stripe in the bend.
+alu = material('aluminium', (.70, .70, .712), 1, .63)
 glass = material('glass', (.002, .002, .0025), 0, .5, Specular_IOR_Level=.05)
 
 body = rounded('body', W, H, 1.35, 0, D, .16); body.data.materials.append(alu)
 front = rounded('glass', W-.22, H-.22, 1.24, -.03, .3, .02); front.data.materials.append(glass)
 
 # The stand: one bent plate, down behind the display and forward along the desk.
-SW, T, REACH, R = 20.4, .85, 16.6, 1.9
+SW, T, REACH, R = 20.4, .85, 16.6, 2.2
 path = []                          # centre line in y/z, from the top down and forward
 back = D + 3.2
 path.append((back, CZ-2)); path.append((back, R+T/2))
@@ -58,7 +59,7 @@ mesh = bpy.data.meshes.new('stand'); mesh.from_pydata(verts, [], faces); mesh.up
 stand = bpy.data.objects.new('stand', mesh); scene.collection.objects.link(stand); stand.data.materials.append(alu)
 bpy.context.view_layer.objects.active = stand; stand.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-m = stand.modifiers.new('b', 'BEVEL'); m.width = .14; m.segments = 4; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(40)
+m = stand.modifiers.new('b', 'BEVEL'); m.width = .09; m.segments = 4; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(40)
 for p in mesh.polygons: p.use_smooth = True
 m = stand.modifiers.new('w', 'WEIGHTED_NORMAL'); m.keep_sharp = True
 # The arm between the plate and the display, only seen as a shade.
@@ -72,11 +73,11 @@ def light(loc, size, power, target, color=(1, 1, 1)):
     obj = bpy.data.objects.new('l', data); obj.location = loc; scene.collection.objects.link(obj)
     from mathutils import Vector
     obj.rotation_euler = (Vector(target)-Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); return obj
-light((0, -60, 150), (190, 110), 150000, (0, 0, 15), (1, .985, .96))
-light((-150, -90, 60), (70, 120), 60000, (0, 0, 15))
-light((150, -90, 60), (70, 120), 42000, (0, 0, 15))
+light((0, -60, 150), (190, 110), 95000, (0, 0, 15), (1, .985, .96))
+light((-150, -90, 60), (70, 120), 56000, (0, 0, 15))
+light((150, -90, 60), (70, 120), 40000, (0, 0, 15))
 world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
-world.node_tree.nodes['Background'].inputs[0].default_value = (.93, .92, .90, 1); world.node_tree.nodes['Background'].inputs[1].default_value = .55
+world.node_tree.nodes['Background'].inputs[0].default_value = (.93, .92, .90, 1); world.node_tree.nodes['Background'].inputs[1].default_value = .62
 
 # Far away with a long lens, a hand's width above the middle, so that the foot shows its top.
 from mathutils import Vector
