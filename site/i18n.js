@@ -3,7 +3,7 @@
 // text that JavaScript writes after load, using the same catalog. Pages without a fixed locale (404) follow
 // the visitor's saved choice.
 (() => {
- const catalog=window.QuotaClockLocales;
+ const catalog=window.QuotaClockLocales||[];
  const languages=['en','zh-CN','zh-TW'];
  const normalize=value=>value.trim().replace(/\s+/g,' ');
  const exact=new Map(catalog.filter(row=>!row.en.includes('{')).map(row=>[normalize(row.en),row]));

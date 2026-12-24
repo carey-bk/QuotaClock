@@ -12,7 +12,8 @@
    <button type="button" role="radio" aria-checked="true" data-set-appearance="light">Light</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-set-appearance="dark">Dark</button>
   </div>
  </div>
- <div class="macbook"><img src="assets/devices/macbook.webp" width="2400" height="1390" loading="lazy" alt=""><div class="macbook-screen" data-demo data-macbook role="group" aria-label="The window of QuotaClock with sample accounts. It works like the app."><noscript><img src="@@NATIVE@@/overview-light.webp" width="1600" height="1360" loading="lazy" alt="Overview with today’s tokens, the quotas of five accounts on one timeline, daily activity and the most used models."></noscript></div></div>
+ <div class="macbook"><img src="assets/devices/macbook.webp" srcset="assets/devices/macbook-1200.webp 1200w, assets/devices/macbook.webp 2400w" sizes="(max-width: 640px) 98vw, 1400px" width="2400" height="1390" loading="lazy" alt=""><div class="macbook-screen" data-demo data-macbook role="group" aria-label="The window of QuotaClock with sample accounts. It works like the app."><noscript><img src="@@NATIVE@@/overview-light.webp" width="1600" height="1360" loading="lazy" alt="Overview with today’s tokens, the quotas of five accounts on one timeline, daily activity and the most used models."></noscript></div></div>
+ <div class="closeup" data-closeup role="group" aria-label="The window of QuotaClock with sample accounts. It works like the app."></div>
  <p class="try wrap">Click around: accounts, cycles, tokens or cost. Everything answers as it does in the app.</p>
  <div class="wrap">
   <ul class="source-points" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
@@ -36,7 +37,7 @@
    <li><h3>Tokens and models</h3><p>Counted from the logs of Antigravity on this Mac.</p></li>
   </ul>
   <ul class="source-points" role="tabpanel" id="panel-grok" aria-labelledby="tab-grok" hidden>
-   <li><h3>A month at a time</h3><p>This quota resets every 30 days. The cycle is as long as the service makes it.</p></li>
+   <li><h3>One weekly quota</h3><p>This quota resets every 7 days. There is no 5-hour one, so that column stays empty.</p></li>
    <li><h3>Plenty left</h3><p>At the current pace, about 25% would be left at the reset.</p></li>
    <li><h3>Quota only</h3><p>Grok Build leaves no token logs QuotaClock can read, so the page shows the quota alone.</p></li>
   </ul>

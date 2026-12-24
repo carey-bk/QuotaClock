@@ -47,7 +47,7 @@ Download buttons stay plain links. On a Mac, an installation guide opens after t
 | `saver.js` | the screen saver and the widgets on the page | `AmbientDisplay.swift` |
 | `demo.css` | how all of them look | |
 
-- Everything is laid out in the app's points and scaled as a whole. On a phone the window is not scaled but takes the width there is.
+- Everything is laid out in the app's points and scaled as a whole. On a phone both devices stay whole; the laptop there is a picture that follows the tabs, and the same window stands below it once more (`data-closeup`), in the width there is, to be used.
 - Featuring an account or signing in with the other Codex account shows everywhere on the page at once. The switching section keeps its own accounts, with Codex *Alpha* nearly used up.
 - `figures.json` holds the made-up figures. `Scripts/render-website.sh` exports it. Times count in hours from now, so the dates are always today's.
 - `words.json` holds the app's wording. Run `python3 Scripts/demo-words.py` after changing a word in the app or using a new one in `demo/`. Words the app does not have go to `locales.json`.
@@ -56,7 +56,7 @@ Download buttons stay plain links. On a Mac, an installation guide opens after t
 
 ## The demo accounts
 
-The whole site shows the same five made-up sources: Claude *Studio*, Codex *Alpha* and *Beta*, Antigravity and Grok Build, defined in `Scripts/demo-figures.swift`. Figures quoted in the text (64%, 58%, 82%, 43%, 26%, 91%, 31%, 69%, 30%, 6%, 100%, 67%) must match `demo/figures.json`.
+The whole site shows the same five made-up sources: Claude *Studio*, Codex *Alpha* and *Beta*, Antigravity and Grok Build, defined in `Scripts/demo-figures.swift`. Grok Build has a weekly quota and no 5-hour one, as the subscriptions of today do (`cursorHasUnifiedWeeklyPool` in the engine). Figures quoted in the text (64%, 58%, 82%, 43%, 26%, 91%, 31%, 69%, 30%, 6%, 100%, 67%) must match `demo/figures.json`.
 
 ## Languages
 

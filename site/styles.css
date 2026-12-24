@@ -263,8 +263,8 @@ dialog .actions{margin:20px 0 6px}
 /* Narrower windows */
 @media(max-width:1080px){
  .service-stage{grid-template-columns:repeat(2,minmax(0,1fr))}
- .timeline-chart{grid-template-columns:230px minmax(0,1fr)}
- .timeline-actions{display:none}
+ .timeline-chart:not(.macbook *){grid-template-columns:230px minmax(0,1fr)}
+ .timeline-actions:not(.macbook *){display:none}
  .timeline-legend{grid-template-columns:1fr 1fr}
 }
 @media(max-width:980px){
@@ -286,14 +286,12 @@ dialog .actions{margin:20px 0 6px}
 @media(max-width:860px){
  .hero,.faq{grid-template-columns:minmax(0,1fr)}
  .hero-copy>p:not(.system-note){max-width:620px}
- .display{width:min(100%,680px)}
 }
 @media(max-width:640px){
  body{font-size:16px}
  .wrap{width:calc(100% - 40px)}
  :root{--radius:22px}
  html:lang(en) :is(.section-heading,.switch-copy,.surface-copy) br{display:none}
- /* A phone shows the upright display, down to the end of its first card: the clock and one whole card stay readable. */
  .hero{gap:30px;padding:26px 20px 24px}
  html:lang(en) .hero h1{font-size:clamp(30px,10vw,54px)}
  .hero-copy>p:not(.system-note){margin-top:16px;font-size:16px}
@@ -301,13 +299,14 @@ dialog .actions{margin:20px 0 6px}
  .hero .button{padding-inline:20px}
  .saver figcaption{margin-top:14px}
  .timeline{padding:16px 16px 18px}
- .timeline-chart{grid-template-columns:104px minmax(0,1fr);column-gap:8px;min-height:352px}
- .timeline-mark{width:16px}
- .timeline-mark :is(.q-mark,.q-icon){width:16px;height:16px}
- .timeline-row{gap:6px}
- .timeline-name{font-size:15.5px}
- .timeline-name em{display:block}
- .timeline-name small,.timeline-ring,.timeline-ticket,.timeline-five,.timeline-row:not(:has(.timeline-ring))::after{display:none}
+ /* Not the chart in the laptop's window, which stays a picture of the whole. */
+ .timeline-chart:not(.macbook *){grid-template-columns:104px minmax(0,1fr);column-gap:8px;min-height:352px}
+ :is(.timeline-mark,.timeline-mark .q-mark,.timeline-mark .q-icon):not(.macbook *){width:16px}
+ .timeline-mark :is(.q-mark,.q-icon):not(.macbook *){height:16px}
+ .timeline-row:not(.macbook *){gap:6px}
+ .timeline-name:not(.macbook *){font-size:15.5px}
+ .timeline-name em:not(.macbook *){display:block}
+ :is(.timeline-name small,.timeline-ring,.timeline-ticket,.timeline-five):not(.macbook *),.timeline-row:not(:has(.timeline-ring)):not(.macbook *)::after{display:none}
  .timeline-legend{grid-template-columns:1fr;gap:20px}
  .timeline-legend li{display:grid;grid-template-columns:48px 1fr;gap:18px}
  .timeline-legend svg{margin-top:2px}

@@ -67,7 +67,7 @@ const looks = {'claude-code': ['claude', 'claude'], codex: ['codex', 'codex'], a
 const ids = ['claude', 'alpha', 'beta', 'antigravity', 'grok'];
 const sources = figures.sources.map((source, index) => {
  const [ink, file] = looks[source.service];
- return {...source, id: ids[index], ink: `var(--q-${ink})`, file, full: [source.title, source.name].filter(Boolean).join(' '), monthly: source.days === 30};
+ return {...source, id: ids[index], ink: `var(--q-${ink})`, file, full: [source.title, source.name].filter(Boolean).join(' '), alone: source.five === undefined};
 });
 const sourceOf = id => sources.find(source => source.id === id);
 const services = [...new Set(sources.map(source => source.service))];

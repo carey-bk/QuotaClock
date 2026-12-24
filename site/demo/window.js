@@ -1,9 +1,9 @@
 // The app's window on the laptop: overview and account pages. Cards follow Sources/QuotaClockApp (OverviewView, SourceDetailView).
-let showPage = () => {};
+const pages = [], showPage = page => pages.forEach(go => go(page));
 /** Every replica opens accounts in this one window, wherever it stands on the page. */
 function openAccount(page) {
  showPage(page);
- document.querySelector('[data-macbook]')?.scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'center'});
+ document.querySelector(phone.matches ? '[data-closeup]' : '[data-macbook]')?.scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'center'});
 }
 
 /** A curve through all points that never swings past them. */
@@ -13,12 +13,13 @@ function smooth(points) {
  return points.map(([x, y], index) => { if (!index) return `M${x.toFixed(1)} ${y.toFixed(1)}`; const [px, py] = points[index - 1], third = (x - px) / 3; return `C${(px + third).toFixed(1)} ${(py + tangents[index - 1] * third).toFixed(1)} ${(x - third).toFixed(1)} ${(y - tangents[index] * third).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
 }
 
-for (const host of document.querySelectorAll('[data-macbook]')) {
+/** The window on the laptop's desktop. `near` is the window alone, laid out for the width of a phone, where the one on the laptop is a picture. */
+function mainWindow(host, near) {
  const section = host.closest('section');
- const mac = make('div', 'q-mac'), top = menuBar(world, 'QuotaClock'), holder = make('div', 'q-holder is-closed'), frame = make('div', phone.matches ? 'q-window' : 'q-window has-side'), again = make('button', 'q-again'), notice = make('p', 'q-notice');
+ const mac = make('div', 'q-mac'), top = menuBar(world, 'QuotaClock'), holder = make('div', 'q-holder is-closed'), frame = make('div', near ? 'q-window' : 'q-window has-side'), again = make('button', 'q-again'), notice = make('p', 'q-notice');
  const side = make('aside', 'q-side'), page = make('div', 'q-page'), head = make('header', 'q-head'), scroll = make('div', 'q-scroll'), sheet = make('div', 'q-sheet'), tip = make('div', 'q-tip');
  const state = {page: 'overview', unit: 'tokens', range: 1, days: 182, models: 30, own: 7, span: 'week', turn: 0, unfolded: false, info: null, busy: false};
- const panel = menuPanel(world, {open: target => { panelOpen(false); go(target); }, quit: () => { panelOpen(false); shut(true); }});
+ const panel = menuPanel(world, {open: target => { panelOpen(false); showPage(target); }, quit: () => { panelOpen(false); shut(true); }});
  again.type = 'button'; again.hidden = true;
  again.innerHTML = `<img src="${root}assets/app-icon.png" width="84" height="84" alt=""><span>${t('Open QuotaClock again')}</span>`;
  notice.setAttribute('role', 'status'); sheet.hidden = tip.hidden = true;
@@ -31,10 +32,13 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
  function go(target) {
   shut(false);
   if (target === 'settings') return tell();
-  if (state.page !== target) { Object.assign(state, {page: target, turn: 0, unfolded: false, info: null, span: 'week'}); draw(); scroll.scrollTop = 0; }
-  if (phone.matches) frame.classList.remove('has-side');
+  const moved = state.page !== target, beside = near && frame.classList.contains('has-side');
+  if (beside) frame.classList.remove('has-side');
+  if (moved) Object.assign(state, {page: target, turn: 0, unfolded: false, info: null, span: 'week'});
+  if (moved || beside) draw();
+  if (moved) scroll.scrollTop = 0;
  }
- showPage = go;
+ pages.push(go);
  function shut(closed) { frame.classList.toggle('is-shut', closed); frame.inert = closed; again.hidden = !closed; if (closed) again.focus({preventScroll: true}); }
  again.addEventListener('click', () => { shut(false); scroll.focus({preventScroll: true}); });
  function panelOpen(open) { holder.classList.toggle('is-closed', !open); holder.inert = !open; top.button.setAttribute('aria-expanded', String(open)); }
@@ -102,7 +106,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
  }
  const modelInfo = 'Counted from the logs on this Mac. Use on other devices does not name its models.';
  function overview(wide) {
-  const half = phone.matches ? wide - 28 : (wide - 12) / 2 - 28;
+  const half = near ? wide - 28 : (wide - 12) / 2 - 28;
   return `${usageCard()}${card('q-axis', t('Quotas and cycles'), about('axis', 'Swipe sideways or drag the bars to see earlier weeks. Pinch with two fingers to see more or fewer days.') + `<button type="button" class="q-home" data-do="home">${t('Restore default')}</button>`, '<div data-axis></div>')}
   <div class="q-halves">${activityCard(Math.floor(half))}${card('q-models', t('Top models'), about('models', modelInfo) + pills('models', spans(), state.models), modelRows(null, state.models, 5, true))}</div>`;
  }
@@ -119,8 +123,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
   const height = 138, left = 35, base = 116, right = wide - 4, over = 8, x = hours => left + (hours - turn.start) / (turn.end - turn.start) * (right - left), y = value => over + (1 - value / 100) * (base - over);
   const until = Math.min(turn.end, 0), points = turn.points.map((value, index) => [x(Math.min(until, turn.start + index * turn.step)), y(value)]), path = points.map(point => point.map(value => value.toFixed(1)).join(' ')).join('L'), running = turn.end > 0, [ex, ey] = points.at(-1);
   const ticks = [], date = at(turn.start); date.setMinutes(0, 0, 0); if (!short) date.setHours(0);
-  const every = source.monthly ? 5 : 1;
-  for (let index = 0; index < 60; index++) { if (short) date.setHours(date.getHours() + 1); else date.setDate(date.getDate() + 1); const hours = (date - opened) / 36e5; if (hours > turn.end) break; const place = x(hours); if (index % every === 0 && place > left + 8 && place < right - 10) ticks.push(`<text x="${place.toFixed(1)}" y="${height - 6}" text-anchor="middle">${short ? clock(date) : day(date)}</text>`); }
+  for (let index = 0; index < 60; index++) { if (short) date.setHours(date.getHours() + 1); else date.setDate(date.getDate() + 1); const hours = (date - opened) / 36e5; if (hours > turn.end) break; const place = x(hours); if (place > left + 8 && place < right - 10) ticks.push(`<text x="${place.toFixed(1)}" y="${height - 6}" text-anchor="middle">${short ? clock(date) : day(date)}</text>`); }
   let ahead = '', words = `${t('Left at the end')} ${Math.round(100 - turn.took)}%`;
   if (running) {
    const now = 100 - turn.took, leads = source.empty !== undefined && !short ? {hours: source.empty, left: 0, empty: true} : pace(now, -turn.start, turn.end);
@@ -133,14 +136,14 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
   const {short, list} = turnsOf(source), index = Math.min(state.turn, list.length - 1), shown = state.unfolded ? list : list.slice(0, 4), unit = state.unit === 'usd' ? ['usd', 'tokens'] : ['tokens', 'usd'];
   const names = {tokens: t('Tokens on this Mac'), usd: t('API equivalent')}, dates = turn => short ? `${stamp(turn.start)} – ${clock(at(turn.end))}` : `${day(at(turn.start))} – ${day(at(turn.end))}`;
   const figure = (turn, kind) => !turn.tokens ? '—' : kind === 'usd' ? dollars(turn.usd) : (turn.estimated ? '≈ ' : '') + tokens(turn.tokens);
-  return card('q-cycles', t('Cycles'), about('cycles', 'What was left of the quota during a cycle. Dotted stretches have no records. Costs are estimated from the logs on this Mac with public API rates.') + (source.monthly ? '' : pills('span', [['five', t('5H')], ['week', t('Weekly')]], state.span)),
+  return card('q-cycles', t('Cycles'), about('cycles', 'What was left of the quota during a cycle. Dotted stretches have no records. Costs are estimated from the logs on this Mac with public API rates.') + (source.alone ? '' : pills('span', [['five', t('5H')], ['week', t('Weekly')]], state.span)),
    `${turnChart(source, list[index], short, wide)}<div class="q-turns ${source.logs ? '' : 'is-plain'}"><p class="q-turn-heads"><span></span><i></i><span>${t('Used')}</span>${source.logs ? unit.map(kind => `<span>${names[kind]}</span>`).join('') : ''}</p>${shown.map((turn, place) => `<button type="button" data-do="turn" data-value="${place}" data-key="turn-${place}" aria-pressed="${place === index}"><span>${dates(turn)}${turn.end > 0 ? ` <small>${t('This cycle')}</small>` : ''}</span>${bar(turn.took)}<b>${turn.took}%</b>${source.logs ? unit.map(kind => `<b>${figure(turn, kind)}</b>`).join('') : ''}</button>`).join('')}${list.length > 4 ? `<button type="button" class="q-unfold ${state.unfolded ? 'is-open' : ''}" data-do="unfold" data-key="unfold">${state.unfolded ? t('Show fewer') : t('%d earlier cycles', list.length - 4)}${icon('chevron')}</button>` : ''}</div>`);
  }
  function account(source, wide) {
   const five = source.five, featured = world.state.hero === source.id, codex = source.service === 'codex', current = world.state.current === source.id;
   const quota = (value, name, hours) => `<div><p class="q-quota-name">${name}</p><p class="q-quota"><b class="${tone(value)}">${value}%</b>${hours ? `<span>${t('Resets in %@', countdown(hours))}<small>${at(hours).getDate() === new Date().getDate() ? clock(at(hours)) : stamp(hours)}</small></span>` : ''}</p>${bar(value)}</div>`;
   const header = `<section class="q-card q-account"><div class="q-account-head">${mark(source.file)}<div><p class="q-account-name">${named(source)}</p><p>${[source.label, source.plan].filter(Boolean).join(' · ')}</p></div>${source.cards ? `<span class="q-ticket-hold"><button type="button" class="q-ticket" data-do="info" data-value="credits" data-key="info-credits" aria-expanded="${state.info === 'credits'}" aria-label="${t('Reset credits')}: ${source.cards.length}">${source.cards.length}</button><span class="q-pop is-credits" ${state.info === 'credits' ? '' : 'data-hover'}><b>${t('Reset credits')}</b>${source.cards.map((hours, index) => `<span><i>${index + 1} · ${countdown(hours)}</i>${stamp(hours)}</span>`).join('')}</span></span>` : ''}${codex && current ? `<span class="q-signed">${icon('check')}${t('Signed in')}</span>` : ''}<span class="q-room"></span>${featured ? `<span class="q-featured">${icon('star', 'is-full')}${t('Featured')}</span>` : `<button type="button" class="q-button" data-do="feature" data-key="feature">${icon('star')}${t('Feature')}</button>`}${codex && !current ? `<button type="button" class="q-button" data-do="switch" data-key="switch">${icon('swap')}${t('Switch to This Account')}</button>` : ''}</div>
-   <div class="q-quotas">${source.monthly ? quota(source.left, t('Total'), source.reset) : quota(five, t('5-hour quota'), five < 100 && source.fiveReset) + quota(source.left, t('Weekly quota'), source.reset)}</div></section>`;
+   <div class="q-quotas">${source.alone ? quota(source.left, t('Weekly quota'), source.reset) : quota(five, t('5-hour quota'), five < 100 && source.fiveReset) + quota(source.left, t('Weekly quota'), source.reset)}</div></section>`;
   let rest = '';
   if (source.usage && codex) rest = card('q-sums', t('Usage'), '', `<p class="q-facts-line">${`<span>${t('All time')} <b>${tokens(source.usage.total)}</b></span><span>${t('Peak day')} <b>${tokens(source.usage.peak)}</b></span>`}</p>`);
   else if (source.logs) {
@@ -156,14 +159,14 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
   const place = scroll.querySelector('[data-axis]'); if (!place) return;
   if (!axis || signedIn !== world.state.current) {
    signedIn = world.state.current; axis = make('div', 'timeline-chart is-compact');
-   place.replaceWith(axis); axis.chart = timeline(axis, {compact: !phone.matches, open: go});
+   place.replaceWith(axis); axis.chart = timeline(axis, {compact: !near, open: showPage});
   } else { place.replaceWith(axis); axis.closest('.q-axis').toggleAttribute('data-away', axis.wasAway); }
  }
  const sideCell = value => `<span class="q-cell"><b class="${tone(value)}">${value}%</b>${bar(value)}</span>`;
  const sideButton = `<button type="button" class="q-round" data-do="side" data-key="side" aria-label="${t('Sidebar')}">${icon('sidebar')}</button>`;
  function sidebar() {
   side.inert = !frame.classList.contains('has-side');
-  const row = (source, grouped) => `<button type="button" class="q-side-row" data-do="go" data-value="${source.id}" data-key="side-${source.id}" ${state.page === source.id ? 'aria-current="page"' : ''}><span class="q-badge">${grouped ? world.state.current === source.id ? icon('check') : '' : mark(source.file)}</span><span class="q-who"><b>${grouped ? `<em>${source.name}</em>` : named(source)}</b><small>${source.label}</small></span>${source.monthly ? `<span class="q-cell"></span><span class="q-cell"><b>${source.left}%</b></span>` : sideCell(world.five(source)) + sideCell(source.left)}</button>`;
+  const row = (source, grouped) => `<button type="button" class="q-side-row" data-do="go" data-value="${source.id}" data-key="side-${source.id}" ${state.page === source.id ? 'aria-current="page"' : ''}><span class="q-badge">${grouped ? world.state.current === source.id ? icon('check') : '' : mark(source.file)}</span><span class="q-who"><b>${grouped ? `<em>${source.name}</em>` : named(source)}</b><small>${source.label}</small></span>${source.alone ? '<span class="q-cell"></span>' : sideCell(world.five(source))}${sideCell(source.left)}</button>`;
   rewrite(side, `<div class="q-lights"><button type="button" data-do="shut" data-key="shut" aria-label="${t('Close window')}"></button><button type="button" data-do="shut" data-key="hide" aria-label="${t('Minimize window')}"></button><button type="button" data-do="full" data-key="full" aria-label="${t('Zoom window')}"></button>${sideButton}</div>
   <nav><button type="button" class="q-side-row is-first" data-do="go" data-value="overview" data-key="side-overview" ${state.page === 'overview' ? 'aria-current="page"' : ''}>${icon('grid')}<span class="q-who"><b>${t('Overview')}</b></span></button>
   <p class="q-side-heads"><span>${t('Sources')}</span><span>${t('5H')}</span><span>${t('WEEKLY')}</span></p>${services.map(service => { const members = membersOf(service); return `<div>${members.length > 1 ? `<p class="q-side-group">${mark(members[0].file)}<b>${members[0].title}</b></p>${members.map(source => row(source, true)).join('')}` : row(members[0], false)}</div>`; }).join('')}</nav>
@@ -171,7 +174,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
  }
  function draw() {
   tip.hidden = true;
-  const source = state.page === 'overview' ? null : sourceOf(state.page), wide = Math.max(220, frame.clientWidth - (phone.matches ? 24 : frame.classList.contains('has-side') ? 263 + 44 : 44)), kept = scroll.scrollTop, name = source ? source.full : t('Overview');
+  const source = state.page === 'overview' ? null : sourceOf(state.page), wide = Math.max(220, frame.clientWidth - (near ? 24 : frame.classList.contains('has-side') ? 263 + 44 : 44)), kept = scroll.scrollTop, name = source ? source.full : t('Overview');
   sidebar();
   rewrite(head, `${frame.classList.contains('has-side') ? '' : sideButton}<b class="q-head-name">${name}</b><span class="q-switcher" role="group" aria-label="${t('Unit')}"><button type="button" data-do="set" data-name="unit" data-value="tokens" data-key="unit-tokens" aria-pressed="${state.unit === 'tokens'}">${t('Tokens')}</button><button type="button" data-do="set" data-name="unit" data-value="usd" data-key="unit-usd" aria-pressed="${state.unit === 'usd'}">${t('Cost')}</button></span><button type="button" class="q-round" data-do="refresh" data-key="refresh" aria-label="${t('Refresh')}">${state.busy ? spinner : icon('refresh')}</button>`);
   if (axis?.isConnected) { axis.wasAway = axis.closest('.q-axis').hasAttribute('data-away'); axis.remove(); }
@@ -184,7 +187,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
  // MARK: Acting
  const numbers = {range: Number, days: Number, models: Number, own: Number};
  const acts = {
-  go: value => go(value), shut: () => shut(true), only: () => tell(),
+  go: value => showPage(value), shut: () => shut(true), only: () => tell(),
   full: () => { frame.classList.toggle('is-full'); draw(); },
   side: () => { frame.classList.toggle('has-side'); draw(); mac.querySelector(frame.classList.contains('has-side') ? '.q-side [data-key=side]' : '.q-head [data-key=side]').focus({preventScroll: true}); },
   set: (value, node) => { const {name} = node.dataset; state[name] = numbers[name]?.(value) ?? value; if (name === 'span') state.turn = 0; draw(); },
@@ -265,7 +268,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
   for (const tab of buttons) { const chosen = tab.dataset.service === now; tab.setAttribute('aria-selected', String(chosen)); tab.tabIndex = chosen ? 0 : -1; document.getElementById(tab.getAttribute('aria-controls')).hidden = !chosen; }
  }
  buttons.forEach((tab, index) => {
-  const choose = tab => go(tab.dataset.page);
+  const choose = tab => showPage(tab.dataset.page);
   tab.addEventListener('click', () => choose(tab));
   tab.addEventListener('keydown', event => { const next = {ArrowRight: buttons[(index + 1) % buttons.length], ArrowLeft: buttons.at(index - 1), Home: buttons[0], End: buttons.at(-1)}[event.key]; if (next) { event.preventDefault(); choose(next); next.focus(); } });
  });
@@ -275,17 +278,24 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
 
  // MARK: Size
  function size() {
-  // The three desktop sizes macOS offers on this screen: the default one, and the two with larger text for smaller pictures.
-  const narrow = phone.matches, wide = host.clientWidth, width = narrow ? wide : wide >= 1000 ? 1512 : wide >= 760 ? 1352 : 1147, scale = wide / width;
-  mac.classList.toggle('is-phone', narrow); mac.style.setProperty('--panel', Math.min(.93, (width - 10) / 360).toFixed(3));
-  mac.style.setProperty('--glass', width / 1512); mac.style.setProperty('--bar', narrow ? '30px' : `${37 * width / 1512}px`);
-  mac.style.width = `${width}px`; mac.style.height = `${host.clientHeight / scale}px`; mac.style.transform = narrow ? 'none' : `scale(${scale})`;
+  // The three desktop sizes macOS offers on this screen: the default one, and the two with larger text for smaller pictures. On a phone it is a picture only, of the default one.
+  const wide = host.clientWidth, width = near ? wide : wide >= 1000 || phone.matches ? 1512 : wide >= 760 ? 1352 : 1147, scale = wide / width || 1;
+  mac.style.setProperty('--glass', width / 1512); mac.style.setProperty('--bar', near ? '0px' : `${37 * width / 1512}px`);
+  mac.style.width = `${width}px`; mac.style.height = `${host.clientHeight / scale}px`; mac.style.transform = near ? 'none' : `scale(${scale})`;
  }
- let before = null;
- const resized = () => { size(); const now = `${phone.matches}/${phone.matches ? host.clientWidth : ''}`; if (before !== now) { if (before?.split('/')[0] !== now.split('/')[0]) { axis = null; frame.classList.toggle('has-side', !phone.matches); } before = now; draw(); } };
- new ResizeObserver(resized).observe(host); resized();
+ mac.classList.toggle('is-near', near);
+ new ResizeObserver(size).observe(host); size(); draw();
  // The window glides to its full size and back. Its curves are drawn for the width it ends with.
  let settled = 0, width = frame.clientWidth;
  new ResizeObserver(() => { clearTimeout(settled); settled = setTimeout(() => { if (width !== frame.clientWidth) { width = frame.clientWidth; draw(); } }, 80); }).observe(frame);
  let first = true; world.on(() => { if (first) first = false; else draw(); });
+}
+
+for (const host of document.querySelectorAll('[data-macbook]')) {
+ mainWindow(host, false);
+ // On a phone the laptop is too small to read or to touch. It stays whole, and its window stands below it, in the size of the phone.
+ const near = host.closest('section').querySelector('[data-closeup]');
+ // The header's glass need not draw what is this small: behind the frost nobody sees it (data-glass-skip).
+ const bring = () => { host.inert = phone.matches; host.querySelectorAll('.q-side,.q-page').forEach(part => part.toggleAttribute('data-glass-skip', phone.matches)); if (phone.matches && !near.firstChild) mainWindow(near, true); };
+ phone.addEventListener('change', bring); bring();
 }

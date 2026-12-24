@@ -1,6 +1,6 @@
 // The cards of the menu bar panel, the screen saver and the widgets. Measures follow Sources/Shared and the pictures the app draws of itself.
 const usageOf = source => source.usage && {all: source.usage.total, peak: source.usage.peak, week: source.usage.week, last: source.usage.week.at(-1), seven: sum(source.usage.week)};
-const reset = (source, world) => world.main(source) === 100 && !source.fiveReset && !source.monthly ? null : source.monthly ? ['RESET', source.reset] : source.fiveReset ? ['5H RESET', source.fiveReset] : null;
+const reset = (source, world) => world.main(source) === 100 && !source.fiveReset && !source.alone ? null : source.alone ? ['WEEK RESET', source.reset] : source.fiveReset ? ['5H RESET', source.fiveReset] : null;
 const title = source => `<span class="q-title">${mark(source.file)}<b>${named(source)}</b></span>`;
 const when = (source, world) => { const found = reset(source, world); return found ? `<span class="q-when"><small>${t(found[0])}</small>${stamp(found[1])}</span>` : ''; };
 const columns = (values, extra = '') => { const most = Math.max(...values, 1); return `<span class="q-columns ${extra}">${values.map(value => `<i style="height:${Math.max(2, value / most * 100)}%"></i>`).join('')}</span>`; };
@@ -14,7 +14,7 @@ function mediumCard(source, world) {
  else if (source.cards) facts.push(['BANK RESET', source.cards.length], ['NEXT EXPIRY', stamp(source.cards[0])], ['LAST DAY', tokens(usage.last)]);
  else if (usage) facts.push(['7D TOTAL', tokens(usage.seven)], ['LAST DAY', tokens(usage.last)]);
  else facts.push(['Products', source.title]);
- const [name, value] = source.id === 'claude' ? [`${t('WEEKLY ALL')} · ${t('RESET')} ${stamp(source.reset)}`, `${source.left}%`] : [t(source.monthly ? 'TOTAL LIMIT' : 'WEEKLY LIMIT'), `${source.left}% ${t('Remaining')}`];
+ const [name, value] = source.id === 'claude' ? [`${t('WEEKLY ALL')} · ${t('RESET')} ${stamp(source.reset)}`, `${source.left}%`] : [t('WEEKLY LIMIT'), `${source.left}% ${t('Remaining')}`];
  return `<div class="q-medium">${title(source)}${when(source, world)}<b class="q-metric ${tone(main)}">${main}%</b><span class="q-label">${t(source.id === 'claude' ? '5-Hour Remaining' : 'Remaining')}</span><i class="q-rule"></i><dl class="${facts.length > 3 ? 'is-close' : ''}">${facts.map(([key, value]) => `<div><dt>${t(key)}</dt><dd>${value}</dd></div>`).join('')}</dl><div class="q-week"><span>${name}</span><span>${value}</span>${bar(source.left)}</div></div>`;
 }
 
@@ -35,13 +35,13 @@ function fullCard(source, world) {
 function listRow(source, world) {
  const cell = (value, note) => `<span class="q-cell"><b class="${tone(value)}">${value}%</b><small>${note}</small>${bar(value)}</span>`;
  const five = world.five(source);
- return `<span class="q-name">${title(source)}</span>${source.monthly ? cell(source.left, t('Total')) : cell(five, source.fiveReset && five < 100 ? countdown(source.fiveReset) : '') + cell(source.left, countdown(source.reset))}`;
+ return `<span class="q-name">${title(source)}</span>${source.alone ? '<span class="q-cell"></span>' : cell(five, source.fiveReset && five < 100 ? countdown(source.fiveReset) : '')}${cell(source.left, countdown(source.reset))}`;
 }
 
 function widget(source, size, world) {
- const main = world.main(source), five = !source.monthly, note = five ? source.fiveReset && main < 100 ? countdown(source.fiveReset) : '' : countdown(source.reset);
+ const main = world.main(source), five = !source.alone, note = five ? source.fiveReset && main < 100 ? countdown(source.fiveReset) : '' : countdown(source.reset);
  const figure = (value, name, rest, small) => `<div class="q-figure ${small ? 'is-small' : ''}"><b class="${tone(value)}">${value}%</b><p><span>${name}</span><span>${rest}</span></p>${bar(value)}</div>`;
- const first = figure(main, t(five ? '5-hour' : 'Total'), note), second = five ? figure(source.left, t('Weekly'), countdown(source.reset), true) : '';
+ const first = figure(main, t(five ? '5-hour' : 'Weekly'), note), second = five ? figure(source.left, t('Weekly'), countdown(source.reset), true) : '';
  if (size === 'small') return `<div class="q-widget is-small">${title(source)}${first}${five ? `<div class="q-second"><p><span>${t('Weekly')} <b>${source.left}%</b></span><span>${countdown(source.reset)}</span></p>${bar(source.left)}</div>` : ''}</div>`;
  const usage = usageOf(source), large = size === 'large', facts = [];
  let bars = '';

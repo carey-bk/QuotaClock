@@ -17,7 +17,5 @@ code = '\n'.join(path.read_text() for path in sorted((ROOT/'site/demo').glob('*.
 site = {row['en'] for row in json.loads((ROOT/'site/locales.json').read_text())}
 missing = sorted(key for key in re.findall(r"\bt\('([^']+)'", code) if key not in simplified and key not in site)
 words = {key: [simplified[key], traditional.get(key, simplified[key])] for key in sorted(simplified) if f"'{key}'" in code or f'"{key}"' in code}
-# The app shows this one in English only, as the service itself names it.
-words['TOTAL LIMIT'] = ['TOTAL LIMIT', 'TOTAL LIMIT']
 (ROOT/'site/demo/words.json').write_text(json.dumps(words, ensure_ascii=False, indent=1)+'\n')
 print(f'{len(words)} words of the app.', 'Not in locales.json either: '+', '.join(missing) if missing else 'Nothing is missing.')

@@ -15,7 +15,7 @@ enum DemoFigures {
         var duration: TimeInterval { days * 86_400 }
     }
     private static func uuid(_ n: Int) -> UUID { UUID(uuidString: "00000000-0000-4000-8000-00000000000\(n)")! }
-    /// One Claude, two Codex accounts, Antigravity, and Grok Build with a cycle of a month.
+    /// One Claude, two Codex accounts, Antigravity, and Grok Build, which has a weekly quota and no 5-hour one.
     static let sources: [Source] = [
         Source(id: nil, provider: "claude-code", name: "Claude Code", nickname: "Studio", email: "studio@example.com", plan: "Max 5x",
                five: 64, week: 58, reset: 71, earlier: [79, 88, 71, 94, 63], meters: ("five_hour", "seven_day")),
@@ -26,7 +26,7 @@ enum DemoFigures {
         Source(id: nil, provider: "antigravity", name: "Antigravity", nickname: nil, email: "gemini@example.com", plan: nil,
                five: 91, week: 31, reset: 86, earlier: [61, 38, 55, 47, 30], meters: ("gemini-5h", "gemini-weekly")),
         Source(id: nil, provider: "engine-cursor", name: "Grok Build", nickname: nil, email: "build@example.com", plan: "Pro",
-               five: nil, week: 67, reset: 402, earlier: [82], meters: ("", "primary"), weekName: "Total", days: 30)]
+               five: nil, week: 67, reset: 94, earlier: [72, 58, 84, 66, 77], meters: ("", "primary"))]
     static let accounts = sources.compactMap { source in source.id.map {
         ProviderAccount(id: $0, signature: source.current == true ? "Alpha" : "Beta", identityKey: "demo-\($0)", email: source.email, plan: source.plan, connection: .independent) } }
 
