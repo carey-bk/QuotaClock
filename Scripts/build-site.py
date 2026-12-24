@@ -40,6 +40,13 @@ LOCALES = [('en', '', 'en', 'en_US'), ('zh-CN', 'zh-hans/', 'zh-Hans', 'zh_CN'),
 PICTURES = {'en': 'assets/native/en', 'zh-CN': 'assets/native/zh-hans', 'zh-TW': 'assets/native/zh-hant'}
 LABELS = {'en': 'EN', 'zh-CN': '简体', 'zh-TW': '繁體'}
 
+def mark(name):
+    """A service's mark as part of the page, in the colour of the text around it."""
+    source = (SOURCE/'assets'/f'{name}.svg').read_text()
+    box, inner = re.search(r'viewBox="([^"]+)"', source)[1], re.search(r'<svg[^>]*>(.*)</svg>', source, re.S)[1]
+    inner = re.sub(r'<title>.*?</title>|\s(?:fill|fill-rule|style)="[^"]*"', '', inner)
+    return f'<svg viewBox="{box}" width="18" height="18" fill="currentColor" fill-rule="{"evenodd" if "evenodd" in source else "nonzero"}" aria-hidden="true">{" ".join(inner.split())}</svg>'
+
 def action(label, url, style='', download=False):
     classes = f'button {style}'.strip()
     if url:
@@ -105,6 +112,7 @@ values = {
  'DIALOGS': dialogs(),
  'REPOSITORY_URL': esc(repository_url or '#open-source'),
  'REPOSITORY':esc(repo or ''),
+ **{'MARK_'+name.upper().replace('-','_'): mark(name) for name in ('codex','claude','antigravity','grok-build')},
  'BASE_PATH':esc((urlparse(site_url).path if site_url else '/')),
  'OG_META': (f'<meta property="og:image" content="{esc(site_url)}assets/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The QuotaClock screen saver with sample accounts"><meta name="twitter:card" content="summary_large_image">' if site_url else ''),
 }

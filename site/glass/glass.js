@@ -3,6 +3,7 @@
 // The drawing is bilalgursen/liquid-glass (vendor/, MIT). Every element marked `data-glass` looks finished without
 // this file: styles.css gives it a frosted CSS look. app.js decides who gets this file at all (see "Liquid Glass" there).
 import {GlassLayer} from './vendor/glass-layer';
+import {GlassLens} from './vendor/glass-lens';
 import {GLOW, GLOW_SMALL, getGlassEngine} from './vendor/engine';
 import {mount} from './react.js';
 
@@ -20,8 +21,23 @@ GLOW.amount = GLOW_SMALL.amount = .55;
 
 const layers = new Map();
 
+/**
+ * A row of choices whose mark slides as a lens over the labels, bends them and settles. The mark is an element of the
+ * chosen one (`data-glass-highlight`), so it moves along with `aria-selected` or `aria-checked`, whoever sets them.
+ */
+function lens(host) {
+ const choices = [...host.querySelectorAll('[role=tab],[role=radio]')], mark = document.createElement('i');
+ const chosen = () => choices.findIndex(choice => choice.matches('[aria-selected=true],[aria-checked=true]'));
+ mark.dataset.glassHighlight = '';
+ choices[chosen()]?.prepend(mark);
+ const layer = mount(GlassLens, {value: chosen(), orientation: 'horizontal'}, host);
+ const watch = new MutationObserver(() => { const now = choices[chosen()]; if (now && mark.parentNode !== now) { now.prepend(mark); layer.update({value: chosen()}); } });
+ watch.observe(host, {subtree: true, attributeFilter: ['aria-selected', 'aria-checked']});
+ return {update: layer.update, remove() { watch.disconnect(); layer.remove(); mark.remove(); }};
+}
+
 function clear() {
- for (const layer of layers.values()) layer.remove();
+ for (const [host, layer] of layers) { layer.remove(); delete host.dataset.glassHost; }
  layers.clear();
 }
 
@@ -31,7 +47,7 @@ function start() {
  for (const host of document.querySelectorAll('[data-glass]')) {
   if (layers.has(host)) continue;
   host.dataset.glassHost = '';
-  layers.set(host, mount(GlassLayer, KINDS[host.dataset.glass], host));
+  layers.set(host, host.dataset.glass === 'lens' ? lens(host) : mount(GlassLayer, KINDS[host.dataset.glass], host));
  }
  return true;
 }

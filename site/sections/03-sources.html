@@ -1,15 +1,15 @@
 <section class="section sources" id="sources" aria-labelledby="sources-title" data-appearance="light">
  <div class="section-heading wrap"><h2 id="sources-title">Open an account<br> to see what this cycle took</h2><p>Compare this cycle with the earlier ones, in quota and in tokens. Amounts of money converted from tokens are estimates, and the app labels them “API equivalent”.</p></div>
  <div class="sources-bar wrap">
-  <div class="tabs" role="tablist" aria-label="Pages of the app">
+  <div class="tabs" role="tablist" aria-label="Pages of the app" data-glass="lens">
    <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-page="overview" data-service="overview"><span>Overview</span></button>
-   <button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="false" tabindex="-1" data-page="alpha" data-service="codex"><img src="assets/codex.svg" width="18" height="18" alt=""><span>Codex</span></button>
-   <button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="false" tabindex="-1" data-page="claude" data-service="claude-code"><img src="assets/claude.svg" width="18" height="18" alt=""><span>Claude</span></button>
-   <button type="button" role="tab" id="tab-antigravity" aria-controls="panel-antigravity" aria-selected="false" tabindex="-1" data-page="antigravity" data-service="antigravity"><img src="assets/antigravity.svg" width="18" height="18" alt=""><span>Antigravity</span></button>
-   <button type="button" role="tab" id="tab-grok" aria-controls="panel-grok" aria-selected="false" tabindex="-1" data-page="grok" data-service="engine-cursor"><img src="assets/grok-build.svg" width="18" height="18" alt=""><span>Grok Build</span></button>
+   <button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="false" tabindex="-1" data-page="alpha" data-service="codex">@@MARK_CODEX@@<span>Codex</span></button>
+   <button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="false" tabindex="-1" data-page="claude" data-service="claude-code">@@MARK_CLAUDE@@<span>Claude</span></button>
+   <button type="button" role="tab" id="tab-antigravity" aria-controls="panel-antigravity" aria-selected="false" tabindex="-1" data-page="antigravity" data-service="antigravity">@@MARK_ANTIGRAVITY@@<span>Antigravity</span></button>
+   <button type="button" role="tab" id="tab-grok" aria-controls="panel-grok" aria-selected="false" tabindex="-1" data-page="grok" data-service="engine-cursor">@@MARK_GROK_BUILD@@<span>Grok Build</span></button>
   </div>
-  <div class="segmented" role="group" aria-label="Appearance">
-   <button type="button" aria-pressed="true" data-set-appearance="light">Light</button><button type="button" aria-pressed="false" data-set-appearance="dark">Dark</button>
+  <div class="segmented" role="radiogroup" aria-label="Appearance" data-glass="lens">
+   <button type="button" role="radio" aria-checked="true" data-set-appearance="light">Light</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-set-appearance="dark">Dark</button>
   </div>
  </div>
  <div class="macbook"><img src="assets/devices/macbook.webp" width="2400" height="1390" loading="lazy" alt=""><div class="macbook-screen" data-demo data-macbook role="group" aria-label="The window of QuotaClock with sample accounts. It works like the app."><noscript><img src="@@NATIVE@@/overview-light.webp" width="1600" height="1360" loading="lazy" alt="Overview with today’s tokens, the quotas of five accounts on one timeline, daily activity and the most used models."></noscript></div></div>

@@ -106,7 +106,7 @@
 {"en": "Menu bar panel in which you can switch to Codex Beta.", "zh-CN": "可以切换到 Codex Beta 的菜单栏面板。", "zh-TW": "可以切換到 Codex Beta 的選單列面板。"},
 {"en": "Panel that asks whether to switch to Codex Beta.", "zh-CN": "面板正在询问是否切换到 Codex Beta。", "zh-TW": "面板正在詢問是否切換到 Codex Beta。"},
 {"en": "Which services are supported?", "zh-CN": "支持哪些服务？", "zh-TW": "支援哪些服務？"},
-{"en": "Codex, Claude, Antigravity and others show the quotas of a subscription or its models. DeepSeek and similar services show an API balance. The table tells what you can see of each service, and how to connect it.", "zh-CN": "Codex、Claude、Antigravity 等可以查看订阅或模型额度。DeepSeek 等服务可查看 API 余额。各服务能查看的数据和接入方式见下表。", "zh-TW": "Codex、Claude、Antigravity 等可以查看訂閱或模型額度。DeepSeek 等服務可查看 API 餘額。各服務能查看的資料和接入方式見下表。"},
+{"en": "Codex, Claude, Antigravity and others show the quotas of a subscription or its models. DeepSeek and similar services show an API balance. Below is what you can see of each service, and how to connect it.", "zh-CN": "Codex、Claude、Antigravity 等可以查看订阅或模型额度。DeepSeek 等服务可查看 API 余额。各服务能查看的数据和接入方式如下。", "zh-TW": "Codex、Claude、Antigravity 等可以查看訂閱或模型額度。DeepSeek 等服務可查看 API 餘額。各服務能查看的資料和接入方式如下。"},
 {"en": "What you can see", "zh-CN": "能看什么", "zh-TW": "能看什麼"},
 {"en": "How to connect", "zh-CN": "怎么接入", "zh-TW": "怎麼接入"},
 {"en": "Quotas of several accounts, tokens on this Mac, reset credits", "zh-CN": "多个账号的额度、本机 Token、重置卡", "zh-TW": "多個帳號的額度、本機 Token、重置卡"},

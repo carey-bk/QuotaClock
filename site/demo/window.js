@@ -270,7 +270,7 @@ for (const host of document.querySelectorAll('[data-macbook]')) {
   tab.addEventListener('keydown', event => { const next = {ArrowRight: buttons[(index + 1) % buttons.length], ArrowLeft: buttons.at(index - 1), Home: buttons[0], End: buttons.at(-1)}[event.key]; if (next) { event.preventDefault(); choose(next); next.focus(); } });
  });
  const appearance = [...section.querySelectorAll('[data-set-appearance]')];
- appearance.forEach(button => button.addEventListener('click', () => { mac.dataset.look = section.dataset.appearance = button.dataset.setAppearance; appearance.forEach(other => other.setAttribute('aria-pressed', String(other === button))); }));
+ const lit = radios(appearance, button => { mac.dataset.look = section.dataset.appearance = button.dataset.setAppearance; lit(button); });
  mac.dataset.look = 'light';
 
  // MARK: Size

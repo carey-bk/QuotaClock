@@ -66,9 +66,16 @@ main:focus{outline:none}
 .section-heading.centered{margin-inline:auto;text-align:center}
 .section-heading.centered p{margin-inline:auto}
 .stage{position:relative;border-radius:var(--radius);background:linear-gradient(165deg,#e9e6db,#d9d6cb 55%,#cfccc4)}
-.segmented{display:inline-flex;padding:3px;border-radius:19px;background:#fffc;box-shadow:0 1px 3px #3a32201a}
-.segmented button{min-width:76px;min-height:32px;padding:0 14px;border:0;border-radius:16px;background:none;color:var(--muted);font-size:14px}
-.segmented button[aria-pressed=true]{background:var(--ink);color:#fff}
+.segmented{--pill:var(--ink);display:inline-flex;padding:3px;border-radius:23px;background:#fffc;box-shadow:0 1px 3px #3a32201a}
+.segmented button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:76px;min-height:36px;padding:0 15px;border:0;border-radius:20px;background:none;color:#4d4f4a;font-size:14px;white-space:nowrap}
+.segmented button[aria-checked=true]{background:var(--pill);color:#fff}
+/* Rows of choices. glass.js puts the chosen one's ground into an element of its own and slides it over as a lens. */
+[data-glass=lens]{position:relative;isolation:isolate}
+[data-glass=lens]>button{position:relative;isolation:isolate}
+[data-glass-highlight]{position:absolute;z-index:-1;inset:0;border-radius:inherit;background:var(--pill)}
+[data-glass-moving] [data-glass-highlight]{opacity:0}
+[data-glass=lens][data-glass-host]>button:is([aria-selected=true],[aria-checked=true]){background:none;box-shadow:none}
+[data-glass-traveling]>button:is([aria-selected=true],[aria-checked=true]){color:var(--muted)}
 
 /* Opening: words on the left, the screen saver on the right */
 .anchor{position:absolute;top:0}
@@ -101,7 +108,7 @@ main:focus{outline:none}
 .is-spotlit .timeline-row:not(.is-spot){opacity:.6}
 .timeline-mark{flex:none;display:grid;place-items:center;width:20px}
 .timeline-mark :is(.q-mark,.q-icon){width:18px;height:18px}
-.tabs img,.services img,.more-services img{filter:brightness(0) opacity(.87)}
+.service-card img,.more-services img{filter:brightness(0) opacity(.87)}
 .timeline-name{flex:1;min-width:0;overflow:hidden;font:400 18px/1.2 var(--serif);text-overflow:ellipsis;white-space:nowrap}
 .timeline-name small{display:block;overflow:hidden;margin-top:1px;color:var(--muted);font:400 12px/1.35 var(--sans);text-overflow:ellipsis}
 .timeline-five{position:absolute;top:0;right:0;width:36px;color:var(--muted);font-size:12px;line-height:18px;text-align:center;white-space:nowrap}
@@ -138,10 +145,9 @@ main:focus{outline:none}
 
 /* Pages of the app */
 .sources-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-bottom:20px}
-.tabs{display:inline-flex;gap:4px;padding:4px;border-radius:24px;background:#eae8e0}
+.tabs{--pill:var(--card);display:inline-flex;gap:4px;padding:4px;border-radius:24px;background:#eae8e0}
 .tabs button{display:flex;align-items:center;gap:9px;white-space:nowrap;min-height:40px;padding:0 20px;border:0;border-radius:20px;background:none;color:var(--muted);font:400 17px var(--serif)}
-.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #3a322020}
-.tabs button:not([aria-selected=true]) img{opacity:.55}
+.tabs button[aria-selected=true]{background:var(--pill);color:var(--ink);box-shadow:0 1px 4px #3a322020}
 .try{margin-top:clamp(28px,3vw,44px);color:var(--muted);font-size:15px;text-align:center}
 .source-points{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,56px);margin-top:clamp(28px,3vw,44px);padding-top:clamp(24px,2.6vw,36px);border-top:1px solid var(--line)}
 .source-points p{margin-top:6px;color:var(--muted);font-size:16px;line-height:1.5}
@@ -167,10 +173,9 @@ main:focus{outline:none}
 .widget-stage button[data-widget=small]{width:47.2%}
 .widget-picker{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
 .widget-picker p{color:#55564f;font-size:15px}
-.widget-picker>div{display:flex;flex-wrap:wrap;gap:6px}
-.widget-picker button{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 15px;border:0;border-radius:19px;background:#ffffff70;font:400 15px var(--serif);white-space:nowrap}
-.widget-picker button:hover{background:#ffffffb0}
-.widget-picker button[aria-pressed=true]{background:var(--ink);color:#fff}
+.widget-picker .segmented{background:#ffffff80}
+.widget-picker button{min-width:0;font:400 15px var(--serif)}
+.widget-picker svg{width:16px;height:16px}
 
 /* Changing accounts */
 .switching{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:clamp(40px,7vw,104px);align-items:center;position:relative}
@@ -184,23 +189,14 @@ main:focus{outline:none}
 .switch-action p{color:var(--muted);font-size:15px}
 
 /* Services */
-/* A service on a pane of glass, over the dial. */
-.service-stage{display:grid;place-items:center;min-height:420px;margin-bottom:52px;padding:48px 24px;border-radius:var(--radius);background:url(assets/dial.svg) center/cover}
-.service-card{position:relative;width:min(340px,100%);padding:26px 28px 28px;border:1px solid #ffffffb3;border-radius:28px;background:#fdfdfb9e;box-shadow:0 16px 40px #4a37141f;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
-.service-card h3{display:flex;align-items:center;gap:13px;font:400 26px/1.2 var(--serif)}
-.service-card h3 img{filter:brightness(0) opacity(.87)}
-.service-card dl{margin:18px 0 0}
+/* Panes of glass over the dial, one for each service. */
+.service-stage{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:clamp(20px,3.4vw,44px);border-radius:var(--radius);background:#eadfc6 url(assets/dial.svg) center/cover}
+.service-card{position:relative;padding:22px 22px 24px;border:1px solid #ffffffb3;border-radius:24px;background:#fdfdfb9e;box-shadow:0 12px 30px #4a37141a;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.service-card h3{display:flex;align-items:center;gap:11px;font:400 22px/1.2 var(--serif)}
+.service-card dl{margin:16px 0 0}
 .service-card dt{color:#5a5548;font-size:13px}
-.service-card dd{margin:3px 0 0;font-size:16px;line-height:1.5}
-.service-card dd+dt{margin-top:14px}
-.services{width:100%;border-collapse:collapse;text-align:left}
-.services th,.services td{padding:20px 24px 20px 0;border-bottom:1px solid var(--line);vertical-align:middle}
-.services thead th{padding-block:0 12px;color:var(--muted);font-size:14px;font-weight:400}
-.services tbody th{width:27%;font:400 21px/1.25 var(--serif)}
-.services tbody th span{display:flex;align-items:center;gap:15px}
-.services td{color:#4b4d48;font-size:16px;line-height:1.5}
-.services td:last-child{width:33%;padding-right:0}
-.services small{display:none}
+.service-card dd{margin:2px 0 0;font-size:15px;line-height:1.45}
+.service-card dd+dt{margin-top:11px}
 .more-services{border-bottom:1px solid var(--line)}
 .more-services p{max-width:680px;margin:18px 0 10px;color:var(--muted);font-size:16px}
 .more-services a{display:inline-block;margin-bottom:26px;font-size:16px}
@@ -266,6 +262,7 @@ dialog .actions{margin:20px 0 6px}
 
 /* Narrower windows */
 @media(max-width:1080px){
+ .service-stage{grid-template-columns:repeat(2,minmax(0,1fr))}
  .timeline-chart{grid-template-columns:230px minmax(0,1fr)}
  .timeline-actions{display:none}
  .timeline-legend{grid-template-columns:1fr 1fr}
@@ -316,20 +313,21 @@ dialog .actions{margin:20px 0 6px}
  .timeline-legend svg{margin-top:2px}
  .source-points{grid-template-columns:1fr}
  .sources-bar{justify-content:center}
- .tabs{display:flex;width:100%;overflow-x:auto;scrollbar-width:none}
- .tabs button{flex:1 0 auto;justify-content:center;padding:0 11px;font-size:16px}
- .tabs img{display:none}
- /* Each service becomes a card with its two answers. */
- .services,.services tbody{display:block}
- .services thead{display:none}
- .services tr{display:block;padding:18px 0;border-bottom:1px solid var(--line)}
- .services tbody th{display:block;width:auto;padding:0;border:0}
- .services td,.services td:last-child{display:grid;width:auto;padding:0;border:0;grid-template-columns:76px 1fr;gap:12px;margin-top:10px}
- .services small{display:block;color:var(--muted);font-size:14px;line-height:24px}
+ /* All five fit the width: a row that scrolls would cut the lens off. */
+ .tabs{display:flex;width:100%;gap:0}
+ .tabs button{flex:1 0 auto;justify-content:center;padding:0 clamp(3px,1.4vw,11px);font-size:clamp(11px,3.7vw,16px)}
+ html:lang(en) .tabs button{font-size:clamp(10px,3.3vw,16px)}
+ .tabs svg,.widget-picker svg{display:none}
+ .service-stage{grid-template-columns:minmax(0,1fr);gap:12px;margin-inline:-8px;padding:14px}
+ .service-card{padding:16px 18px 18px}
+ .service-card dl{display:grid;grid-template-columns:76px 1fr;gap:6px 12px;margin-top:10px}
+ .service-card dd,.service-card dd+dt{margin:0}
+ .service-card dt{line-height:22px}
  .widget-stage{grid-template-columns:repeat(2,minmax(0,1fr));margin-inline:-8px;padding:16px;gap:12px}
  .widget-stage>div:last-of-type{grid-column:1/-1;grid-template-columns:67.9% 32.1%;gap:12px;padding-right:12px}
  .widget-stage button[data-widget=small]{width:100%}
- .widget-picker>div{flex-wrap:nowrap;margin-inline:-16px;padding-inline:16px;overflow-x:auto;scrollbar-width:none}
+ .widget-picker .segmented{display:flex}
+ .widget-picker button{flex:1 0 auto;padding:0 clamp(4px,1.8vw,12px);font-size:clamp(12px,3.8vw,15px)}
  .widget-picker{display:block}
  .widget-picker p{margin-bottom:10px}
  .site-footer{gap:14px 24px}

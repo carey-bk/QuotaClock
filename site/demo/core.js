@@ -107,6 +107,16 @@ const daily = (service, days) => range(days).map(index => ({ago: days - 1 - inde
 const ranked = (service, from, unit) => chosen(service).map(model => { const count = sum(model.days.slice(-from - 1)); return {...model, tokens: count, usd: count * model.rate / 1e6}; }).filter(model => model.tokens).sort((a, b) => b[unit] - a[unit]);
 const show = (entry, unit, whole) => unit === 'usd' ? dollars(entry.usd, whole) : tokens(entry.tokens);
 
+// MARK: Choosing
+/** A row of buttons of which one is chosen (role radio), with a click or the arrow keys. Returns how to show the choice. */
+function radios(buttons, choose) {
+ buttons.forEach((button, index) => {
+  button.addEventListener('click', () => choose(button));
+  button.addEventListener('keydown', event => { const next = {ArrowRight: buttons[(index + 1) % buttons.length], ArrowDown: buttons[(index + 1) % buttons.length], ArrowLeft: buttons.at(index - 1), ArrowUp: buttons.at(index - 1)}[event.key]; if (next) { event.preventDefault(); choose(next); next.focus(); } });
+ });
+ return chosen => { for (const button of buttons) { button.setAttribute('aria-checked', String(button === chosen)); button.tabIndex = button === chosen ? 0 : -1; } };
+}
+
 // MARK: Sizes
 /** Things keep the measures of the app, in points, and are enlarged or made smaller as a whole. `measure` gives width and height. */
 function fit(outer, inner, measure) {
