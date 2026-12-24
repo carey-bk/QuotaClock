@@ -43,7 +43,7 @@ LABELS = {'en': 'EN', 'zh-CN': '简体', 'zh-TW': '繁體'}
 def action(label, url, style='', download=False):
     classes = f'button {style}'.strip()
     if url:
-        return f'<a class="{classes}" href="{esc(url)}"{" data-download" if download else ""}>{label}</a>'
+        return f'<a class="{classes}" href="{esc(url)}"{" data-download" if download else ""}{" data-glass=button" if download and style == "accent" else ""}>{label}</a>'
     return f'<button class="{classes}" data-release-info>{label}</button>'
 
 def dialogs():
@@ -90,6 +90,7 @@ values = {
  'LOCALE_HASH':hashlib.sha256((SOURCE/'locales.json').read_bytes()).hexdigest()[:10],
  'I18N_HASH':hashlib.sha256((SOURCE/'i18n.js').read_bytes()).hexdigest()[:10],
  'JS_HASH':hashlib.sha256((SOURCE/'app.js').read_bytes()).hexdigest()[:10],
+ 'GLASS_HASH':hashlib.sha256((SOURCE/'glass.js').read_bytes()).hexdigest()[:10],
  'DEMO_HASH':hashlib.sha256(demo.encode()).hexdigest()[:10],
  'DEMO_CSS_HASH':hashlib.sha256((SOURCE/'demo'/'demo.css').read_bytes()).hexdigest()[:10],
  'VERSION': esc(release_version),
@@ -214,10 +215,11 @@ def build_page(source_text, page):
         target.write_text(text)
 
 args.output.mkdir(parents=True,exist_ok=True)
-for name in ('styles.css','fonts.css','app.js','i18n.js'):
+for name in ('styles.css','fonts.css','app.js','i18n.js','glass.js'):
     shutil.copyfile(SOURCE/name,args.output/name)
 (args.output/'demo.js').write_text(demo)
 shutil.copyfile(SOURCE/'demo'/'demo.css',args.output/'demo.css')
+shutil.copyfile(SOURCE/'glass'/'licenses.txt',args.output/'glass-licenses.txt')
 (args.output/'locales.js').write_text('window.QuotaClockLocales='+json.dumps(catalog,ensure_ascii=False)+';\n')
 shutil.copytree(SOURCE/'assets',args.output/'assets',dirs_exist_ok=True)
 build_page((SOURCE/'template.html').read_text(), 'index.html')

@@ -40,3 +40,44 @@ shareButton?.addEventListener('click',async()=>{
  }catch(error){if(error?.name!=='AbortError')shareStatus.textContent=url;}
 });
 macDialog&&$('[data-download-anyway]',macDialog)?.addEventListener('click',()=>macDialog.close());
+
+// Liquid Glass. The page is complete without it: elements marked data-glass have a frosted CSS look of their own.
+// glass.js draws the real thing over that, once the page has loaded and the browser has time, and only where it runs well.
+// ?glass=off and ?glass=on decide by hand.
+{
+ const root=document.documentElement,asked=new URLSearchParams(location.search).get('glass');
+ const quiet=['(prefers-reduced-motion: reduce)','(prefers-reduced-transparency: reduce)','(forced-colors: active)'].map(query=>matchMedia(query));
+ const refusal=()=>{
+  if(asked==='off'||quiet.some(query=>query.matches))return asked==='off'?'asked':'preference';
+  if(asked==='on')return '';
+  if(navigator.connection?.saveData||(navigator.hardwareConcurrency||8)<4||(navigator.deviceMemory||8)<4)return 'device';
+  const gl=document.createElement('canvas').getContext('webgl2',{failIfMajorPerformanceCaveat:true});
+  if(!gl)return 'webgl';
+  const name=String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|software|basic render/i.test(name)?'software':'';
+ };
+ const settle=why=>{root.dataset.look=why?'css':'webgl';root.dataset.lookWhy=why;if(why)window.QuotaClockGlass?.clear();};
+ const glaze=()=>{
+  const why=refusal();
+  if(why)return settle(why);
+  if(window.QuotaClockGlass)return settle(QuotaClockGlass.start()?'':'webgl');
+  const script=document.createElement('script');
+  script.src=(root.dataset.root||'')+$('[data-glass-script]').dataset.glassScript;
+  script.onload=()=>settle(QuotaClockGlass.start()?'':'webgl');script.onerror=()=>settle('load');
+  document.head.append(script);
+ };
+ quiet.forEach(query=>query.addEventListener('change',glaze));
+ // Glass that costs the page its smooth scrolling goes again: twelve slow frames in thirty.
+ let frames=0,slow=0,last=0,moved=0,watching=false;
+ const watch=at=>{
+  if(at-moved>160||root.dataset.look!=='webgl'){last=0;watching=false;return;}
+  if(last){frames++;if(at-last>34)slow++;if(frames===30){if(slow>=12)settle('slow');frames=slow=0;}}
+  last=at;requestAnimationFrame(watch);
+ };
+ if(!asked)addEventListener('scroll',()=>{moved=performance.now();if(!watching&&root.dataset.look==='webgl'){watching=true;requestAnimationFrame(watch);}},{passive:true});
+ if($('[data-glass-script]')){
+  const later=()=>(window.requestIdleCallback??(run=>setTimeout(run,200)))(glaze,{timeout:1500});
+  if(document.readyState==='complete')later();else addEventListener('load',later,{once:true});
+ }
+}

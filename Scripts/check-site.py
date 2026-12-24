@@ -108,9 +108,9 @@ for prefix,(code,tag) in languages.items():
     if -1 in positions or positions!=sorted(positions):errors.append(f'{prefix}index.html: section order incorrect')
     if release_url not in index.links:errors.append(f'{prefix}index.html: missing verified download')
 if pages['404.html'].base!=urlparse(site_url).path:errors.append('404 base path mismatch')
-for file in ('robots.txt','sitemap.xml','.nojekyll','assets/og-image.png'):
+for file in ('robots.txt','sitemap.xml','.nojekyll','assets/og-image.png','glass-licenses.txt'):
     if not (args.directory/file).exists():errors.append(f'Missing {file}')
-budgets=[('app.js',9000),('demo.js',130000),('demo.css',46000),('i18n.js',7000),('locales.js',66000),('styles.css',27000),('fonts.css',3000),('index.html',44000),('zh-hans/index.html',44000),('zh-hant/index.html',44000),('assets/og-image.png',400000),('assets/devices/display.webp',60000),('assets/devices/macbook.webp',60000)]
+budgets=[('app.js',9000),('demo.js',130000),('demo.css',46000),('glass.js',150000),('assets/dial.svg',16000),('i18n.js',7000),('locales.js',66000),('styles.css',27000),('fonts.css',3000),('index.html',44000),('zh-hans/index.html',44000),('zh-hant/index.html',44000),('assets/og-image.png',400000),('assets/devices/display.webp',60000),('assets/devices/macbook.webp',60000)]
 for name,budget in budgets:
     path=args.directory/name
     if not path.exists():errors.append(f'Missing {name}');continue

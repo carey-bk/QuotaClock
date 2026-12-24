@@ -26,12 +26,18 @@ img{height:auto}
 main:focus{outline:none}
 
 /* Header */
-.site-header{position:sticky;z-index:40;top:0;border-bottom:1px solid transparent;background:#f6f5f1e0;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);transition:border-color .2s}
-.site-header.scrolled{border-color:var(--line)}
-.nav-wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;width:min(1360px,100% - 48px);height:72px;margin:auto}
+/* A glass's canvas is larger than the glass. Clipped here, it never widens the page on a phone. */
+.site-header,.service-stage{overflow-x:clip}
+.site-header{position:sticky;z-index:40;top:0}
+/* The bar behind the links appears once the page moves. This is its CSS look; glass.js puts Liquid Glass in its place. */
+.nav-glass{position:absolute;z-index:-1;inset:8px -14px;border:1px solid #ffffffb3;border-radius:28px;background:#f6f5f1c4;box-shadow:0 8px 24px #3a32201f;-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);opacity:0;transition:opacity .3s}
+.site-header.scrolled .nav-glass{opacity:1}
+.nav-wrap{position:relative;z-index:0;display:flex;align-items:center;justify-content:space-between;gap:24px;width:min(1360px,100% - 48px);height:72px;margin:auto}
 .brand{display:inline-flex;align-items:center;gap:10px;font:400 21px/1 var(--serif);letter-spacing:-.02em;white-space:nowrap}
 .site-header nav{display:flex;align-items:center;gap:clamp(14px,1.9vw,28px);font-size:15px;white-space:nowrap}
 .site-header nav>a:not(.button){color:#464843;transition:color .15s}
+/* Dark pictures pass behind the bar: its links darken with it. */
+.site-header.scrolled :is(nav>a:not(.button),.language-switch a){color:var(--ink)}
 .site-header nav>a:not(.button):hover{color:var(--ink)}
 .nav-toggle{display:none}
 .language-switch{display:flex;align-items:center;gap:7px;padding-left:clamp(10px,1.4vw,22px);border-left:1px solid var(--line);color:#a3a59e;font-size:13px}
@@ -48,6 +54,8 @@ main:focus{outline:none}
 .button.secondary{border-color:#cfcfc6;background:transparent;color:var(--ink)}
 .button.secondary:hover{border-color:var(--ink)}
 .button.small{min-height:38px;padding:0 18px;font-size:14px}
+/* Glass swells and springs by itself. */
+.button[data-glass-ready]:active{transform:none}
 .button:disabled{opacity:.45;cursor:default}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .plain-link,.text-link{padding:0;border:0;background:none;text-decoration:underline;text-decoration-color:#b8b9b0;text-underline-offset:4px}
@@ -174,6 +182,15 @@ main:focus{outline:none}
 .switch-action p{color:var(--muted);font-size:15px}
 
 /* Services */
+/* A service on a pane of glass, over the dial. */
+.service-stage{display:grid;place-items:center;min-height:420px;margin-bottom:52px;padding:48px 24px;border-radius:var(--radius);background:url(assets/dial.svg) center/cover}
+.service-card{position:relative;width:min(340px,100%);padding:26px 28px 28px;border:1px solid #ffffffb3;border-radius:28px;background:#fdfdfb9e;box-shadow:0 16px 40px #4a37141f;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.service-card h3{display:flex;align-items:center;gap:13px;font:400 26px/1.2 var(--serif)}
+.service-card h3 img{filter:brightness(0) opacity(.87)}
+.service-card dl{margin:18px 0 0}
+.service-card dt{color:#5a5548;font-size:13px}
+.service-card dd{margin:3px 0 0;font-size:16px;line-height:1.5}
+.service-card dd+dt{margin-top:14px}
 .services{width:100%;border-collapse:collapse;text-align:left}
 .services th,.services td{padding:20px 24px 20px 0;border-bottom:1px solid var(--line);vertical-align:middle}
 .services thead th{padding-block:0 12px;color:var(--muted);font-size:14px;font-weight:400}
@@ -256,7 +273,8 @@ dialog .actions{margin:20px 0 6px}
  .nav-toggle span{width:22px;height:1.5px;background:var(--ink);transition:transform .25s var(--ease)}
  .nav-toggle[aria-expanded=true] span:first-child{transform:translateY(4.25px) rotate(45deg)}
  .nav-toggle[aria-expanded=true] span:last-child{transform:translateY(-4.25px) rotate(-45deg)}
- .site-header nav{display:none;position:absolute;top:100%;inset-inline:0;flex-direction:column;align-items:stretch;gap:0;max-height:calc(100dvh - 72px);overflow:auto;padding:8px 24px 28px;border-bottom:1px solid var(--line);background:var(--paper);box-shadow:0 18px 30px -18px #3a322033;font-size:18px}
+ .nav-glass{inset:8px -12px}
+ .site-header nav{display:none;position:absolute;top:calc(100% + 2px);inset-inline:-12px;border-radius:24px;flex-direction:column;align-items:stretch;gap:0;max-height:calc(100dvh - 86px);overflow:auto;padding:8px 24px 28px;border:1px solid var(--line);background:var(--paper);box-shadow:0 18px 30px -18px #3a322033;font-size:18px}
  .site-header nav.open{display:flex}
  .site-header nav>a:not(.button){padding:13px 0;border-bottom:1px solid var(--line)}
  .site-header .language-switch{gap:12px;margin-block:12px;padding:0;border:0;font-size:16px}
