@@ -8,6 +8,7 @@ html:lang(zh-TW) :is(h1,h2,h3,.faq-list summary,.switch-steps li,.install-steps 
 html:lang(zh) :is(h1,h2){line-height:1.2;letter-spacing:.01em}
 html:lang(zh) h1{font-size:clamp(42px,6.2vw,80px)}
 html:lang(zh) h2{font-size:clamp(34px,4.5vw,58px)}
+@media(max-width:350px){html:lang(zh) h2{font-size:30px}}
 html:lang(zh) :is(dialog h2,.prose h2){font-size:28px}
 html:lang(zh) .faq h2{font-size:clamp(32px,3.6vw,46px)}
 html:lang(zh) .hero h1{font-size:clamp(38px,4.5vw,66px);line-height:1.22}
