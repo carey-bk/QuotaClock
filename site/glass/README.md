@@ -8,4 +8,4 @@
 
 Every glass element has a frosted CSS look in `styles.css`. That look stays without WebGL2, with software rendering, on modest devices, with data saver, and for visitors who asked for reduced motion, reduced transparency or forced colours; `app.js` decides and then does not load `glass.js` at all. It also takes the glass away again when scrolling drops frames. `?glass=off` and `?glass=on` decide by hand; `<html data-look data-look-why>` tells the result.
 
-Glass needs something to bend. Put it over pictures, the dial (`assets/dial.svg`) or a colour, never over plain paper. Off-screen glass is not drawn. There are fourteen pieces on the page: the header, two buttons, eight services and three rows of choices. Keep it at about that.
+Glass needs something to bend. Put it over pictures, the dial (`assets/dial.svg`) or a colour, never over plain paper. Off-screen glass is not drawn. There are fourteen pieces on the page: the header, two buttons, eight services and three rows of choices. Keep it at about that. The services go by over the turning dial (`demo/parade.js`), so those on the stage, four at most, read the dial again on every frame (`live`).

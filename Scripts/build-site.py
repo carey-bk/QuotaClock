@@ -88,7 +88,7 @@ sections = '\n'.join(part.read_text() for part in parts)
 footer = '' if not repository_url else ''.join(f'<a href="{repository_url}{path}">{label}</a>' for label,path in [('GitHub',''),('Releases','/releases')])
 # The replicas of the app: their parts make one script, with the made-up figures and the app's own words in front.
 minified = lambda name: json.dumps(json.loads((SOURCE/'demo'/name).read_text()), ensure_ascii=False, separators=(',', ':'))
-demo = "'use strict';\n(() => {\nconst figures="+minified('figures.json')+',words='+minified('words.json')+';\n'+'\n'.join((SOURCE/'demo'/f'{name}.js').read_text() for name in ('core', 'cards', 'timeline', 'window', 'panel', 'saver'))+'})();\n'
+demo = "'use strict';\n(() => {\nconst figures="+minified('figures.json')+',words='+minified('words.json')+';\n'+'\n'.join((SOURCE/'demo'/f'{name}.js').read_text() for name in ('core', 'cards', 'timeline', 'window', 'panel', 'saver', 'parade'))+'})();\n'
 specs = [f'macOS {esc(macos)}+', esc(config['architectures'] or ''), f'v{esc(release_version)}', esc(config.get('release_size') or '')]
 values = {
  'SECTIONS': sections, 'MIN_MACOS': macos,

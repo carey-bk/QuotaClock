@@ -12,8 +12,8 @@ const KINDS = {
  bar: {surface: 'frosted', floating: true, swell: false, except: '.site-header', look: {amount: .3, color: 'rgb(246 245 241 / .5)', adaptive: true}},
  // A download button: painted in its own CSS colour. It swells under the pointer, grows under a press and springs back.
  button: {material: 'tinted', pull: false, optics: {inner: .3, fresnel: .8, shadow: .8}},
- // A service: a clear pane that keeps still. What lies behind bends at its rim; the paper in it keeps the text ahead.
- card: {surface: 'clear', swell: false, look: {color: 'rgb(253 252 248 / .7)', adaptive: true}}
+ // A service: a clear pane that goes by over the turning dial, so it reads the dial, and only that, on every frame. What lies behind bends at its rim; the paper in it keeps the text ahead.
+ card: {surface: 'clear', swell: false, live: true, backdrop: '[data-parade]', except: '.service-row,.service-halt', look: {color: 'rgb(253 252 248 / .7)', adaptive: true}}
 };
 
 // A press lights a button from inside. The kit's flash turns our dark gold pale, and the white label with it.

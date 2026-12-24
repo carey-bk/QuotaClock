@@ -44,10 +44,13 @@ Download buttons stay plain links. On a Mac, an installation guide opens after t
 | `timeline.js` | the large timeline and the one in the window | `CycleChart.swift` |
 | `window.js` | the MacBook's desktop and the main window | `MainWindowView.swift`, `OverviewView.swift`, `SourceDetailView.swift` |
 | `panel.js` | menu bar, panel, icon styles and the Codex switch | `MenuPanelView.swift`, `MenuSourceRow.swift`, `MenuBarStatusLabel.swift` |
-| `saver.js` | the screen saver and the widgets on the page | `AmbientDisplay.swift` |
+| `saver.js` | the screen saver, the desktop it unlocks to, and the widgets on the page | `AmbientDisplay.swift` |
+| `parade.js` | the services going by over the turning dial | – |
 | `demo.css` | how all of them look | |
 
 - Everything is laid out in the app's points and scaled as a whole. On a phone both devices stay whole; the laptop there is a picture that follows the tabs, and the same window stands below it once more (`data-closeup`), in the width there is, to be used.
+- The display of the opening shows the screen saver for three seconds after it comes into view, then unlocks to the desktop with the main window (`mainWindow(…, desk)`, 2048 points across, the window at its default 1000 × 800). Picking an account keeps the screen saver; the line below the display goes back and forth.
+- The services move only without `prefers-reduced-motion`. The cards repeat the table below them and are hidden from screen readers; under the pointer they stop, and a button stops everything.
 - Featuring an account or signing in with the other Codex account shows everywhere on the page at once. The switching section keeps its own accounts, with Codex *Alpha* nearly used up.
 - `figures.json` holds the made-up figures. `Scripts/render-website.sh` exports it. Times count in hours from now, so the dates are always today's.
 - `words.json` holds the app's wording. Run `python3 Scripts/demo-words.py` after changing a word in the app or using a new one in `demo/`. Words the app does not have go to `locales.json`.

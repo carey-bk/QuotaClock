@@ -75,6 +75,7 @@ macDialog&&$('[data-download-anyway]',macDialog)?.addEventListener('click',()=>m
   if(last){frames++;if(at-last>34)slow++;if(frames===30){if(slow>=12)settle('slow');frames=slow=0;}}
   last=at;requestAnimationFrame(watch);
  };
+ if(!asked)addEventListener('quotaclock-slow',()=>{if(root.dataset.look==='webgl')settle('slow');});
  if(!asked)addEventListener('scroll',()=>{moved=performance.now();if(!watching&&root.dataset.look==='webgl'){watching=true;requestAnimationFrame(watch);}},{passive:true});
  if($('[data-glass-script]')){
   const later=()=>(window.requestIdleCallback??(run=>setTimeout(run,200)))(glaze,{timeout:1500});

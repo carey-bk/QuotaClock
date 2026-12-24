@@ -13,8 +13,8 @@ function smooth(points) {
  return points.map(([x, y], index) => { if (!index) return `M${x.toFixed(1)} ${y.toFixed(1)}`; const [px, py] = points[index - 1], third = (x - px) / 3; return `C${(px + third).toFixed(1)} ${(py + tangents[index - 1] * third).toFixed(1)} ${(x - third).toFixed(1)} ${(y - tangents[index] * third).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
 }
 
-/** The window on the laptop's desktop. `near` is the window alone, laid out for the width of a phone, where the one on the laptop is a picture. */
-function mainWindow(host, near) {
+/** The window on the laptop's desktop. `near` is the window alone, laid out for the width of a phone, where the one on the laptop is a picture. `desk` is the large display of the opening. */
+function mainWindow(host, near, desk) {
  const section = host.closest('section');
  const mac = make('div', 'q-mac'), top = menuBar(world, 'QuotaClock'), holder = make('div', 'q-holder is-closed'), frame = make('div', near ? 'q-window' : 'q-window has-side'), again = make('button', 'q-again'), notice = make('p', 'q-notice');
  const side = make('aside', 'q-side'), page = make('div', 'q-page'), head = make('header', 'q-head'), scroll = make('div', 'q-scroll'), sheet = make('div', 'q-sheet'), tip = make('div', 'q-tip');
@@ -279,11 +279,12 @@ function mainWindow(host, near) {
  // MARK: Size
  function size() {
   // The three desktop sizes macOS offers on this screen: the default one, and the two with larger text for smaller pictures. On a phone it is a picture only, of the default one.
-  const wide = host.clientWidth, width = near ? wide : wide >= 1000 || phone.matches ? 1512 : wide >= 760 ? 1352 : 1147, scale = wide / width || 1;
-  mac.style.setProperty('--glass', width / 1512); mac.style.setProperty('--bar', near ? '0px' : `${37 * width / 1512}px`);
+  // The large display shows more, as macOS offers it one step above the default size: 2048 points across.
+  const wide = host.clientWidth, width = desk ? 2048 : near ? wide : wide >= 1000 || phone.matches ? 1512 : wide >= 760 ? 1352 : 1147, scale = wide / width || 1;
+  mac.style.setProperty('--glass', width / 1512); mac.style.setProperty('--bar', near ? '0px' : desk ? '30px' : `${37 * width / 1512}px`);
   mac.style.width = `${width}px`; mac.style.height = `${host.clientHeight / scale}px`; mac.style.transform = near ? 'none' : `scale(${scale})`;
  }
- mac.classList.toggle('is-near', near);
+ mac.classList.toggle('is-near', !!near); mac.classList.toggle('is-desk', !!desk);
  new ResizeObserver(size).observe(host); size(); draw();
  // The window glides to its full size and back. Its curves are drawn for the width it ends with.
  let settled = 0, width = frame.clientWidth;

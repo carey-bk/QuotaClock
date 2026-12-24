@@ -32,7 +32,39 @@ for (const host of document.querySelectorAll('[data-saver]')) {
   stage.classList.add('is-changing'); await pause(200);
   fill(world.state); stage.classList.remove('is-changing');
  }
- list.addEventListener('click', event => { const id = event.target.closest('[data-feature]')?.dataset.feature; if (id) world.set({hero: id}); });
+ list.addEventListener('click', event => { const id = event.target.closest('[data-feature]')?.dataset.feature; if (id) { stay(); world.set({hero: id}); } });
+
+ // MARK: Unlocking
+ // Three seconds after the display comes into view the Mac unlocks: the screen saver gives way to the desktop with the app's window.
+ // Whoever picks an account or steps in with the keyboard keeps the screen saver, a click beside the cards unlocks at once.
+ const desk = make('div', 'studio-desk'), words = host.closest('figure').querySelector('figcaption'), caption = make('span'), turn = make('button', 'saver-turn'), name = host.getAttribute('aria-label');
+ desk.inert = true; host.append(desk);
+ turn.type = 'button'; turn.hidden = true; caption.textContent = words.textContent.trim(); words.replaceChildren(caption, turn);
+ const saver = caption.textContent;
+ let due = 0, kept = false, seen = false;
+ const furnish = () => { if (desk.firstChild) return; mainWindow(desk, false, true); desk.querySelectorAll('.q-side,.q-page').forEach(part => part.toggleAttribute('data-glass-skip', true)); };
+ function stay() { kept = true; clearTimeout(due); turn.hidden = false; turn.textContent = t('Unlock'); }
+ function unlock(open) {
+  clearTimeout(due); kept = true; furnish();
+  // One frame with the desktop drawn but not shown, so that it can come up from there.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+   host.classList.toggle('is-awake', open); stage.inert = open; desk.inert = !open || phone.matches;
+   host.setAttribute('aria-label', open ? t('Desktop with the QuotaClock window and sample accounts. It works like the app.') : name);
+   caption.textContent = open ? t('QuotaClock overview') : saver; turn.hidden = false; turn.textContent = t(open ? 'Back to the screen saver' : 'Unlock');
+  }));
+ }
+ turn.addEventListener('click', () => unlock(!host.classList.contains('is-awake')));
+ stage.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) stay(); });
+ host.addEventListener('click', event => {
+  if (!host.classList.contains('is-awake')) { if (!event.target.closest('button')) unlock(true); }
+  // On a phone the desktop is a picture; the window it shows stands further down in a size to use.
+  else if (phone.matches) openAccount('overview');
+ });
+ const wait = () => { clearTimeout(due); if (kept || !seen || document.hidden) return; (window.requestIdleCallback ?? setTimeout)(furnish); due = setTimeout(() => unlock(true), 3000); };
+ new IntersectionObserver(([entry]) => { seen = entry.intersectionRatio >= .5; wait(); }, {threshold: .5}).observe(host);
+ document.addEventListener('visibilitychange', wait);
+ phone.addEventListener('change', () => { desk.inert = !host.classList.contains('is-awake') || phone.matches; });
+
  stage.style.width = `${width}px`; stage.style.height = `${height}px`;
  const apply = () => { stage.style.transform = `scale(${host.clientWidth / width})`; };
  new ResizeObserver(apply).observe(host);
