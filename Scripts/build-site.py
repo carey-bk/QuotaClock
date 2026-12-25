@@ -227,6 +227,8 @@ for name in ('styles.css','fonts.css','app.js','i18n.js','glass.js'):
     shutil.copyfile(SOURCE/name,args.output/name)
 (args.output/'demo.js').write_text(demo)
 shutil.copyfile(SOURCE/'demo'/'demo.css',args.output/'demo.css')
+# Safari looks for this one at the root of the host, too.
+shutil.copyfile(SOURCE/'apple-touch-icon.png',args.output/'apple-touch-icon.png')
 shutil.copyfile(SOURCE/'glass'/'licenses.txt',args.output/'glass-licenses.txt')
 (args.output/'locales.js').write_text('window.QuotaClockLocales='+json.dumps(catalog,ensure_ascii=False)+';\n')
 shutil.copytree(SOURCE/'assets',args.output/'assets',dirs_exist_ok=True)

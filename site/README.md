@@ -27,6 +27,7 @@ The Pages workflow builds, validates and deploys `_site/` on changes to the webs
 - `demo/`: the interfaces one can operate; see below.
 - `privacy.html`, `404.html`: supporting pages. The privacy page covers both the app and the website.
 - `og.html`: fixed 1200 × 630 composition behind `assets/og-image.png`. Refresh the PNG after changing it, the display or the picture of the screen saver.
+- `apple-touch-icon.png`: 180 × 180 without transparency, the app icon out to the edges. Safari uses it for favourites and the Home Screen and also asks for it at the root of the host.
 - `assets/`: app icon, service marks and their licences. Never include private source PSDs, Apple font files, personal account screenshots or credentials.
 - `assets/native/`: pictures of the app for browsers without JavaScript; see its README.
 - `assets/devices/`: the two devices. `display.webp` is drawn by `Scripts/render-display.py` in Blender; the MacBook comes from LS Graphics, whose terms are beside it. Both are empty frames. The places of their screens are at the head of `demo/demo.css`.
