@@ -4,7 +4,7 @@
 
 **AI 额度，一眼掌握。** 在 macOS 菜单栏、桌面小组件和屏幕保护程序中查看 AI 服务的剩余额度与余额。
 
-[官网](https://carey-bk.github.io/QuotaClock/) · [下载最新版](https://github.com/carey-bk/QuotaClock/releases/latest) · [技术文档（英文）](README.md)
+[官网](https://quotaclock.careybk.com/) · [下载最新版](https://github.com/carey-bk/QuotaClock/releases/latest) · [技术文档（英文）](README.md)
 
 ## 主要功能
 

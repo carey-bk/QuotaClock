@@ -13,7 +13,7 @@
 
 [English](#english) · [简体中文](#简体中文) · [繁體中文](docs/README.zh-Hant.md)
 
-[**Download / 下载**](https://github.com/carey-bk/QuotaClock/releases/latest) · [Website / 官网](https://carey-bk.github.io/QuotaClock/) · [Docs / 文档](docs/README.md)
+[**Download / 下载**](https://github.com/carey-bk/QuotaClock/releases/latest) · [Website / 官网](https://quotaclock.careybk.com/) · [Docs / 文档](docs/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark-en.webp">

@@ -4,7 +4,7 @@
 
 **English** · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-[Website](https://carey-bk.github.io/QuotaClock/) · [Download](https://github.com/carey-bk/QuotaClock/releases/latest) · [Documentation](README.md)
+[Website](https://quotaclock.careybk.com/) · [Download](https://github.com/carey-bk/QuotaClock/releases/latest) · [Documentation](README.md)
 
 ## Features
 
