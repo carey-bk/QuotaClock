@@ -116,6 +116,8 @@ for name,budget in budgets:
     if not path.exists():errors.append(f'Missing {name}');continue
     if path.stat().st_size>budget:errors.append(f'{name}: exceeds {budget} byte budget ({path.stat().st_size})')
 # The replicas say what the app says, in every language; demo-words.py takes the words from the app.
+switches=json.loads((args.directory/'iphone.json').read_text())
+if switches.get('version')!=1 or not isinstance(switches.get('off'),list) or not all(isinstance(i,str) and i in {'codex.subscription','deepseek.api','kimi.api','kimi.api-international','kimi.code','glm.coding-plan'} for i in switches['off']):errors.append('iphone.json: the iPhone app cannot read this')
 words=json.loads((root/'site/demo/words.json').read_text())
 for source in (root/'site/demo').glob('*.js'):
     for key in re.findall(r"\bt\('([^']+)'",source.read_text()):

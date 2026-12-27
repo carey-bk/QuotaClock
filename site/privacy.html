@@ -5,7 +5,13 @@
 <p>API keys and saved logins are kept in the macOS Keychain. Codex, Claude and Antigravity are read through the sign-in already on your Mac. Codex account switching saves and restores sign-ins locally.</p>
 <p>For the limits of the Gemini app, you sign in on Google’s own page in a window of QuotaClock. The cookies stay in a web storage that belongs to QuotaClock alone, apart from your browsers. Next to it, the app keeps only a masked address and a one-way key of the account. Signing out deletes all of it.</p>
 <h3>Usage history</h3>
-<p>To count tokens and estimate their API value, QuotaClock reads the usage records in the logs that Codex, Claude Code and Antigravity keep on this Mac. The counts and your quota history stay on this Mac.</p>
+<p>To count tokens and estimate their API value, QuotaClock reads the usage records in the logs that Codex, Claude Code and Antigravity keep on this Mac. The counts and your quota history stay on this Mac unless you turn on Sync to iPhone.</p>
+<h3>Sync to iPhone</h3>
+<p>From version 1.5 on, QuotaClock can sync your quotas to its iPhone app through your own iCloud. This is off until you turn it on. It covers quotas, balances, resets and plan names, nicknames, masked account names and the name of your Mac, up to half a year of daily token counts with the models used and their estimated cost, token totals and peak days, and up to 90 days of quota history. Sign-ins, API keys, full email addresses and your logs are never synced.</p>
+<p>The data is stored encrypted in the private part of your iCloud, where the author of QuotaClock cannot see it. Only an alert for the iPhone names the service and the quota in readable form, because the notification shows them. You can delete everything from iCloud at any time under Settings → iPhone.</p>
+<h3>The iPhone app</h3>
+<p>The iPhone app shows what your Mac syncs. It can also read Codex, DeepSeek, Kimi and GLM by itself, directly from each service. The API keys and the ChatGPT sign-in for that are kept in the Keychain of your iPhone. Neither they nor the figures read there are synced. Removing a key or signing out deletes it, along with the history read with it.</p>
+<p>Alerts are made on the iPhone or arrive through your own iCloud. A few times a day the app asks this website whether reading a service on the iPhone had to be switched off. The request contains nothing about you or your accounts. The iPhone app has no analytics or advertising either.</p>
 <h3>Feedback</h3>
 <p>The app sends no feedback by itself. It opens a filled-in GitHub issue in your browser, and you decide whether to post it. Issues are public. The optional error report holds versions, the state of every source, the app’s log of the last day and its crash reports. Names, email addresses, keys and quota figures are left out, and you can read the report first.</p>
 <h3>Updates</h3>
