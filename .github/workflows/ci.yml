@@ -9,8 +9,38 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Find What Changed
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.files.outputs.swift }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      # Macs are scarce at GitHub: a job that gets none within 15 minutes is cancelled and counts as failed.
+      # So the Swift tests stay out when nothing but the website, the documents or the workflows changed. In doubt they run.
+      - name: Look for anything besides website, documents and workflows
+        id: files
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [ "$IS_PULL_REQUEST" = true ]; then range="$BASE...HEAD"; else range="$BASE..HEAD"; fi
+          if files=$(git diff --name-only --no-renames "$range") && [ -n "$files" ] &&
+             ! grep -qvE '^(site/|docs/|\.github/workflows/|README\.md$|Scripts/(build|check)-site\.py$)' <<< "$files"; then
+            swift=false
+          else
+            swift=true
+          fi
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          printf 'Swift tests: %s\n%s\n' "$swift" "$files"
+
   swift-tests:
     name: QuotaCore Tests
+    needs: changes
+    # Also when the job above failed.
+    if: ${{ !cancelled() && needs.changes.outputs.swift != 'false' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
